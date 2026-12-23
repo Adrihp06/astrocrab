@@ -1,0 +1,34 @@
+id = "glade"
+title = "GLADE+ (galaxies)"
+country = "International"
+protocol = "vizier"
+urls = ["https://vizier.cds.unistra.fr/viz-bin/votable", "https://vizier.cfa.harvard.edu/viz-bin/votable"]
+table = "VII/291/gladep"
+radius = 60.0
+max_rows = 500
+error_floor = 1.0
+all_sky = true
+
+[columns]
+name = "HyperLEDA"
+ra = "RAJ2000"
+dec = "DEJ2000"
+class = "Type"
+
+[classes]
+galaxy = ["G", "C"]
+active-nucleus = ["Q"]
+
+[[canaries]]
+kind = "known"
+ra = 10.68471
+dec = 41.268749
+name = "NGC0224"
+class = "G"
+tolerance = 1.0
+
+[[canaries]]
+kind = "empty"
+ra = 187.3
+dec = 2.06
+radius = 2.0

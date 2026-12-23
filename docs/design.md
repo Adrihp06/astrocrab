@@ -1,0 +1,48 @@
+# Design
+
+Given a position in the sky, its error and a date, Ralmag says whether the object is listed in the public
+astronomical sources, what it is, and which sources could not be asked. It should run for years without
+care, so each source checks itself, and a fault can never look like "not found".
+
+The name joins Rust and the *Almagest*, Ptolemy's star catalogue.
+
+## Rules
+
+1. An error, an unreadable, cut or unexpected answer, or an HTML page with code 200 is a failure, never zero results.
+2. Each source ends in one status: `match`, `empty`, `not_covered`, `failed` or `quarantined`.
+3. Servers only get the position, the radius and, for asteroids, the date (plus the name in `find`). Never
+   anything about the user or the candidate. The User-Agent is the program name and version.
+4. Every active source is always asked. A match does not stop the others.
+5. A galaxy does not rule a supernova out.
+6. Built-in sources use HTTPS. Bounded size, time and redirects. Queries only carry numbers formatted by the
+   program. Registry addresses are third-party data: private networks are never reached. No `unsafe`.
+7. Tests are not loosened to pass. A catalogue that really changes is a warning.
+8. Do not work around a site that blocks us.
+
+## Facts learned (2026-12-23)
+
+- VizieR: an empty result is a table with columns and no data; a missing table is an error. It rejects
+  coordinates without decimals ("150 +40"). Asking many catalogues in one request times out: one by one works.
+- SkyBoT says "nothing here" with an empty 204. An empty 200 is a fault.
+- The TNS daily file ends when the day in its first line starts, and can be late. Hourly files only exist for the
+  current day. An hour without reports has its date and nothing else.
+- The NASA Exoplanet Archive blocks cone queries: the whole table is downloaded instead.
+- NED mixes in absorption lines (`AbLS`) at the position of the quasar behind them.
+- SIMBAD's error column is `coo_err_maj`. Its Harvard mirror goes silent at times.
+- Many registered examples are too narrow to contain anything, so an empty one is retried ten times wider.
+- Old services (MAST) announce an external DTD: it is dropped, never fetched. Entities are refused.
+- Repeated detections (XMM has 70 of 3C 273) become one record.
+- MAST says OVERFLOW even with one row. In the sweep, a cut answer keeps what it brought and never counts as empty.
+- NOIRLab's position service works for tables the registry does not list (`/scs/ls_dr10/tractor`); its TAP does not answer.
+- `gsss.stsci.edu` sends rows with one cell more than its header: refused (its catalogues are in VizieR too).
+- An outage quarantines a source after three failed checks in a row over at least 24 hours.
+- Some resolvers fail for names that exist (`archive.cefca.es`): 1.1.1.1 is the second option.
+- 3C 273 is `QSO` in NED, `BLL` in SIMBAD, `AGN` in VSX.
+
+## Known limits
+
+- Services outside the registry, or with only a web page, are not reached. Known ones: Lasair (needs an
+  account), Fink (same ZTF and Rubin alerts as ALeRCE), NOIRLab's NSC DR2 (too slow; DR1 is in the registry), CATS (Russia), the Russian half of eROSITA (not public).
+- SkyBoT is asked from the centre of the Earth: a very close asteroid may appear away from its place.
+- Very fast stars: only Gaia DR4 and SIMBAD look for them within 300".
+- `region` is limited to 2 degrees and 5,000 rows per source; beyond that it says it is incomplete.

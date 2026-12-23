@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<VOTABLE version="1.4" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xmlns="http://www.ivoa.net/xml/VOTable/v1.3"
+  xsi:schemaLocation="http://www.ivoa.net/xml/VOTable/v1.3 http://www.ivoa.net/xml/VOTable/v1.3">
+ <DESCRIPTION>
+   VizieR Astronomical Server vizier.cfa.harvard.edu
+    Date: 2026-12-23T20:47:29 [V7.6.1]
+   Explanations and Statistics of UCDs:			See LINK below
+   In case of problem, please report to:	cds-question@unistra.fr
+ </DESCRIPTION>
+<!-- VOTable description at http://www.ivoa.net/Documents/latest/VOT.html -->
+<INFO name="service_protocol" value="ASU">  IVOID of the protocol through which the data was retrieved</INFO>
+<INFO name="request_date" value="2026-12-23T20:47:30">  Query execution date</INFO>
+<INFO name="request" value="https://vizier.cfa.harvard.edu/viz-bin/votable?-source=VII/237/pgc&amp;-c=210.91067%20%2B54.31165&amp;-c.rs=7200&amp;logD25=%3E1.7&amp;-out.max=50&amp;-out=PGC,_RAJ2000,_DEJ2000,logD25,ANames,OType">  Full request URL</INFO>
+<INFO name="contact" value="cds-question@unistra.fr">  Email or URL to contact publisher</INFO>
+<INFO name="server_software" value="VizieR/7.6.1">  Software version</INFO>
+<INFO name="publisher" value="CDS">  Data centre that produced the VOTable</INFO>
+
+<!--
+Execution Reports
+ -->
+<INFO ID="Target" name="-c" value="210.910670+54.311650,rs=7200.">
+Constraint -out=PGC,_RAJ2000,_DEJ2000,logD25,ANames,OType</INFO>
+
+<RESOURCE ID="yCat_7237" name="VII/237" type="results">
+  <DESCRIPTION>HYPERLEDA. I. Catalog of galaxies (Paturel+, 2003)</DESCRIPTION>  <INFO name="ivoid" value="ivo://cds.vizier/vii/237">    IVOID of underlying data collection  </INFO>
+  <INFO name="data_ivoid" value="ivo://cds.vizier/vii/237">    IVOID of underlying data collection  </INFO>
+  <INFO name="creator" value="Paturel G.">    First author or institution  </INFO>
+  <INFO name="cites" value="bibcode:2003A&amp;A...412...45P">    Article or Data origin sources  </INFO>
+  <INFO name="journal" value="A&amp;A">    Journal name  </INFO>
+  <INFO name="original_date" value="2003">    Year of the article publication  </INFO>
+  <INFO name="reference_url" value="https://cdsarc.cds.unistra.fr/viz-bin/cat/VII/237">    Dataset landing page  </INFO>
+  <INFO name="publication_date" value="2017-09-22">    Date of first publication in the data centre  </INFO>
+  <INFO name="rights_uri" value="https://cds.unistra.fr/vizier-org/licences_vizier.html">    Licence URI  </INFO>
+
+  <COOSYS ID="J2000" system="eq_FK5" equinox="J2000"/>
+  <TABLE ID="VII_237_pgc" name="VII/237/pgc">
+    <DESCRIPTION>Catalog of galaxies (table 5 in the paper)</DESCRIPTION>
+    <!-- Definitions of GROUPs and FIELDs -->
+
+<!-- +++No column could be found to attach a LINK in table: VII/237/pgc -->
+    <FIELD name="PGC" ucd="meta.id;meta.main" datatype="int" width="7"><!-- ucd="ID_MAIN" -->
+      <DESCRIPTION>PGC number</DESCRIPTION>
+    </FIELD>
+    <FIELD name="_RAJ2000" ucd="pos.eq.ra" ref="J2000" datatype="double" width="10" precision="6" unit="deg"><!-- ucd="POS_EQ_RA" -->
+      <DESCRIPTION>Right ascension (FK5, Equinox=J2000.0) (computed by VizieR, not part of the original data. The format may include more digits than the original data because of internal accuracy requirements in VizieR and across other CDS services)</DESCRIPTION>
+    </FIELD>
+    <FIELD name="_DEJ2000" ucd="pos.eq.dec" ref="J2000" datatype="double" width="10" precision="6" unit="deg"><!-- ucd="POS_EQ_DEC" -->
+      <DESCRIPTION>Declination (FK5, Equinox=J2000.0) (computed by VizieR, not part of the original data. The format may include more digits than the original data because of internal accuracy requirements in VizieR and across other CDS services)</DESCRIPTION>
+    </FIELD>
+    <FIELD name="logD25" ucd="phys.angSize;src" datatype="float" width="5" precision="2" unit="log(0.1arcmin)"><!-- ucd="EXTENSION_DIAM" -->
+      <DESCRIPTION>? Apparent diameter (2)</DESCRIPTION>
+      <VALUES null="NaN" />
+    </FIELD>
+    <FIELD name="ANames" ucd="meta.id" datatype="char" arraysize="255*"><!-- ucd="ID_ALTERNATIVE" -->
+      <DESCRIPTION>Alternate names (4)</DESCRIPTION>
+    </FIELD>
+    <FIELD name="OType" ucd="src.class" datatype="char" arraysize="2"><!-- ucd="CLASS_OBJECT" -->
+      <DESCRIPTION>[GM ] Object type (1)</DESCRIPTION>
+    </FIELD>
+<DATA><TABLEDATA>
+<TR><TD>50063</TD><TD>210.801667</TD><TD>+54.348056</TD><TD>2.34</TD><TD>NGC5457               UGC8981               MCG9-23-028           CGCG272-21            (ARP26)               (VV344)               VV456                 KIG610                IRAS14013+5435</TD><TD>GM</TD></TR>
+</TABLEDATA></DATA>
+</TABLE>
+<INFO name="matches" value="1">matching records</INFO>
+
+<INFO name="Warning" value="vc_coo can't change epoch"/>
+<INFO name="Warning" value="increase the precision for computed column 7"/>
+<INFO name="Warning" value="increase the precision for computed column 7"/>
+</RESOURCE>
+</VOTABLE>

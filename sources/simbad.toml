@@ -1,0 +1,47 @@
+# The Harvard mirror goes silent at times: two short tries work better than a long one.
+id = "simbad"
+title = "SIMBAD"
+country = "France"
+protocol = "tap"
+seconds = 18
+urls = ["https://simbad.cds.unistra.fr/simbad/sim-tap/sync", "https://simbad.harvard.edu/simbad/sim-tap/sync", "https://simbad.harvard.edu/simbad/sim-tap/sync"]
+essential = "simbad"
+table = "basic"
+format = "votable/td"
+radius = 30.0
+fast_star_radius = 300.0
+error_floor = 0.3
+epoch = 2000.0
+all_sky = true
+
+[columns]
+name = "main_id"
+ra = "ra"
+dec = "dec"
+error = ["coo_err_maj"]
+class = "otype"
+pmra = "pmra"
+pmdec = "pmdec"
+
+[classes]
+star = ["*", "**", "PM*", "HB*", "AB*", "RG*", "RB*", "sg*", "s*r", "s*y", "s*b", "BS*", "WD*", "LM*", "BD*", "C*", "S*", "Pe*", "SB*", "HV*", "MS*", "TT*", "Or*", "pA*", "post-AGB*", "Ae*", "Be*", "Em*", "WR*", "Ma*", "cC*"]
+variable = ["V*", "RR*", "Ce*", "dS*", "LP*", "Mi*", "sr*", "Pu*", "Ro*", "RS*", "BY*", "a2*", "bC*", "gD*", "El*", "EB*", "Er*", "Ir*", "RV*", "WV*", "SX*", "CV*", "No*", "Sy*", "XB*", "LXB", "HXB", "Psr", "Ev*", "Fl*", "RCB*", "RC*", "cv*"]
+galaxy = ["G", "LSB", "bCG", "SBG", "H2G", "EmG", "rG", "GiC", "BiC", "GiG", "GiP", "IG", "PaG", "LeG", "LeI"]
+active-nucleus = ["AGN", "QSO", "Sy1", "Sy2", "SyG", "LIN", "Bla", "BLL", "LeQ"]
+transient = ["gB", "ev"]
+other = ["Cl*", "GlC", "OpC", "HII", "PN", "SNR", "ISM", "Neb", "DNe", "RNe", "MoC", "Cld", "GrG", "ClG", "PCG"]
+supernova = ["SN*"]
+
+[[canaries]]
+kind = "known"
+ra = 187.2779154
+dec = 2.0523883
+name = "3C 273"
+class = "BLL"
+tolerance = 1.0
+
+[[canaries]]
+kind = "empty"
+ra = 187.3
+dec = 2.06
+radius = 2.0

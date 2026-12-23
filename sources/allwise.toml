@@ -1,0 +1,28 @@
+id = "allwise"
+title = "AllWISE (infrared)"
+country = "USA"
+protocol = "vizier"
+urls = ["https://vizier.cds.unistra.fr/viz-bin/votable", "https://vizier.cfa.harvard.edu/viz-bin/votable"]
+table = "II/328/allwise"
+radius = 15.0
+max_rows = 500
+error_floor = 0.5
+all_sky = true
+
+[columns]
+name = "AllWISE"
+ra = "RAJ2000"
+dec = "DEJ2000"
+
+[[canaries]]
+kind = "known"
+ra = 187.2779067
+dec = 2.052393
+name = "J122906.69+020308.6"
+tolerance = 1.0
+
+[[canaries]]
+kind = "empty"
+ra = 187.3
+dec = 2.06
+radius = 2.0

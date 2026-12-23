@@ -1,0 +1,44 @@
+# Absorption lines in the spectrum of another object are not objects.
+id = "ned"
+title = "NED (extragalactic)"
+country = "USA"
+protocol = "tap"
+urls = ["https://ned.ipac.caltech.edu/tap/sync"]
+essential = "ned"
+table = "NEDTAP.objdir"
+format = "votable/td"
+frame = "J2000"
+radius = 30.0
+error_floor = 0.3
+all_sky = true
+ignore = ["AbLS"]
+
+[columns]
+name = "prefname"
+ra = "ra"
+dec = "dec"
+error = ["uncmaja"]
+class = "prefphytype"
+
+[classes]
+star = ["*", "**", "WD*", "C*", "WR*", "Blue*", "Red*", "exG*", "!*", "!**", "!C*", "!WR*", "!Red*", "!Blue*"]
+variable = ["V*", "Flare*", "Psr", "!V*", "!Flar*", "!Psr"]
+galaxy = ["G", "GPair", "GTrpl", "PofG", "G_Lens"]
+active-nucleus = ["QSO", "Q_Lens"]
+transient = ["Nova", "!Nova"]
+other = ["GGroup", "GClstr", "QGroup", "*Cl", "*Ass", "HII", "PN", "SNR", "RfN", "EmLS", "EmObj", "MCld", "Neb", "!HII", "!PN", "!SNR", "!Neb", "!*Cl"]
+supernova = ["SN", "!SN"]
+
+[[canaries]]
+kind = "known"
+ra = 187.2779154
+dec = 2.0523883
+name = "3C 273"
+class = "QSO"
+tolerance = 1.0
+
+[[canaries]]
+kind = "empty"
+ra = 187.3
+dec = 2.06
+radius = 2.0

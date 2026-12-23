@@ -1,0 +1,15 @@
+//! Ralmag: is this object already catalogued? The contract lives in PLAN.md.
+pub mod check;
+pub mod engine;
+pub mod geo;
+pub mod local;
+pub mod model;
+pub mod net;
+pub mod region;
+pub mod registry;
+pub mod resolve;
+pub mod skybot;
+pub mod sources;
+pub mod store;
+pub mod sweep;
+pub mod votable;

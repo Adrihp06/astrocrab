@@ -1,0 +1,29 @@
+id = "euclid"
+title = "Euclid DR1 (wide survey)"
+country = "Europe"
+protocol = "tap"
+urls = ["https://irsa.ipac.caltech.edu/TAP/sync"]
+seconds = 55
+table = "euclid_dr1_mer_catalogue_wide_survey"
+format = "votable"
+radius = 5.0
+error_floor = 0.1
+
+[columns]
+name = "object_id"
+ra = "ra"
+dec = "dec"
+
+
+[[canaries]]
+kind = "known"
+ra = 41.61660124
+dec = -43.21019741
+name = "-416166012432101974"
+tolerance = 0.5
+
+[[canaries]]
+kind = "empty"
+ra = 187.3
+dec = 2.06
+radius = 1.5

@@ -1,0 +1,31 @@
+id = "milliquas"
+title = "Milliquas (quasars and active nuclei)"
+country = "International"
+protocol = "vizier"
+urls = ["https://vizier.cds.unistra.fr/viz-bin/votable", "https://vizier.cfa.harvard.edu/viz-bin/votable"]
+table = "VII/294/catalog"
+radius = 10.0
+max_rows = 500
+error_floor = 1.0
+all_sky = true
+default_kind = "active-nucleus"
+
+[columns]
+name = "Name"
+ra = "RAJ2000"
+dec = "DEJ2000"
+class = "Type"
+
+[[canaries]]
+kind = "known"
+ra = 187.2779154
+dec = 2.0523883
+name = "3C 273"
+class = "QRX"
+tolerance = 1.0
+
+[[canaries]]
+kind = "empty"
+ra = 187.3
+dec = 2.06
+radius = 2.0

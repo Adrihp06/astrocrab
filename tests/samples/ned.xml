@@ -1,0 +1,233 @@
+<?xml version="1.0" encoding="utf-8"?>
+<VOTABLE version="1.3" xmlns="http://www.ivoa.net/xml/VOTable/v1.3" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.ivoa.net/xml/VOTable/v1.3 http://www.ivoa.net/xml/VOTable/v1.3">
+<RESOURCE type="results">
+<INFO name="QUERY_STATUS" value="OK"/>
+<INFO name="PROVIDER" value="NASA/IPAC Extragalatic Database (NED)">NED VO Table Access Protocol (TAP) Service</INFO>
+<INFO name="QUERY" value="SELECT TOP 50 prefname,prefphytype,ra,dec,uncmaja,uncmina,z FROM NEDTAP.objdir WHERE CONTAINS(POINT('J2000',ra,dec),CIRCLE('J2000',187.2779,2.0524,0.003))=1"/>
+<TABLE name="result_S1798055878467">
+<FIELD arraysize="*" datatype="char" name="prefname" ucd="meta.id.cross">
+<DESCRIPTION>preferred object name</DESCRIPTION>
+</FIELD>
+<FIELD arraysize="*" datatype="char" name="prefphytype" ucd="src.class">
+<DESCRIPTION>NED preferred object type</DESCRIPTION>
+</FIELD>
+<FIELD datatype="double" name="ra" ucd="pos.eq.ra" unit="deg">
+<DESCRIPTION>RA in decimal degrees of the object Equatorial Coordinate System, J2000.0</DESCRIPTION>
+</FIELD>
+<FIELD datatype="double" name="dec" ucd="pos.eq.dec" unit="deg">
+<DESCRIPTION>DEC in decimal degrees of the object Equatorial Coordinate System, J2000.0</DESCRIPTION>
+</FIELD>
+<FIELD datatype="double" name="uncmaja" ucd="stat.error;pos.errorEllipse;stat.max" unit="arcsec">
+<DESCRIPTION>Uncertainty Ellipse, Semimajor Axis in arcseconds</DESCRIPTION>
+</FIELD>
+<FIELD datatype="double" name="uncmina" ucd="stat.error;pos.errorEllipse;stat.min" unit="arcsec">
+<DESCRIPTION>Uncertainty Ellipse, Semiminor Axis in arcseconds</DESCRIPTION>
+</FIELD>
+<FIELD datatype="double" name="z" ucd="src.redshift">
+<DESCRIPTION>Redshift in z.</DESCRIPTION>
+</FIELD>
+<DATA>
+<TABLEDATA>
+  <TR>
+    <TD>[HB89] 1226+023 ABS08</TD>
+    <TD>AbLS</TD>
+    <TD>187.27770916996</TD>
+    <TD>2.05229440996</TD>
+    <TD>0.173</TD>
+    <TD>0.125</TD>
+    <TD>0.146599993</TD>
+  </TR>
+  <TR>
+    <TD>[HB89] 1226+023 ABS17</TD>
+    <TD>AbLS</TD>
+    <TD>187.27770919771</TD>
+    <TD>2.05229440308</TD>
+    <TD>0.173</TD>
+    <TD>0.125</TD>
+    <TD>0.0876000002</TD>
+  </TR>
+  <TR>
+    <TD>[HB89] 1226+023 ABS05</TD>
+    <TD>AbLS</TD>
+    <TD>187.27770916996</TD>
+    <TD>2.05229440996</TD>
+    <TD>0.173</TD>
+    <TD>0.125</TD>
+    <TD>0.0489999987</TD>
+  </TR>
+  <TR>
+    <TD>[HB89] 1226+023 ABS16</TD>
+    <TD>AbLS</TD>
+    <TD>187.27770916996</TD>
+    <TD>2.05229440996</TD>
+    <TD>0.173</TD>
+    <TD>0.125</TD>
+    <TD>0.0215620007</TD>
+  </TR>
+  <TR>
+    <TD>[VFK2015] J187.27616+02.05035</TD>
+    <TD></TD>
+    <TD>187.276160833333</TD>
+    <TD>2.05036</TD>
+    <TD>0.5</TD>
+    <TD>0.5</TD>
+    <TD></TD>
+  </TR>
+  <TR>
+    <TD>[HB89] 1226+023 ABS11</TD>
+    <TD>AbLS</TD>
+    <TD>187.27770916996</TD>
+    <TD>2.05229440996</TD>
+    <TD>0.173</TD>
+    <TD>0.125</TD>
+    <TD>0.0610000007</TD>
+  </TR>
+  <TR>
+    <TD>[HB89] 1226+023 ABS12</TD>
+    <TD>AbLS</TD>
+    <TD>187.27770916996</TD>
+    <TD>2.05229440996</TD>
+    <TD>0.173</TD>
+    <TD>0.125</TD>
+    <TD>0.0487999991</TD>
+  </TR>
+  <TR>
+    <TD>[HB89] 1226+023 ABS06</TD>
+    <TD>AbLS</TD>
+    <TD>187.27770916996</TD>
+    <TD>2.05229440996</TD>
+    <TD>0.173</TD>
+    <TD>0.125</TD>
+    <TD>0.00520000001</TD>
+  </TR>
+  <TR>
+    <TD>[HB89] 1226+023 ABS04</TD>
+    <TD>AbLS</TD>
+    <TD>187.27770916996</TD>
+    <TD>2.05229440996</TD>
+    <TD>0.173</TD>
+    <TD>0.125</TD>
+    <TD>0.0665000007</TD>
+  </TR>
+  <TR>
+    <TD>3C 273</TD>
+    <TD>QSO</TD>
+    <TD>187.27791541667</TD>
+    <TD>2.05238833333</TD>
+    <TD>1.0E-4</TD>
+    <TD>7.0E-5</TD>
+    <TD>0.158338994</TD>
+  </TR>
+  <TR>
+    <TD>[HB89] 1226+023 ABS02</TD>
+    <TD>AbLS</TD>
+    <TD>187.27770916996</TD>
+    <TD>2.05229440996</TD>
+    <TD>0.173</TD>
+    <TD>0.125</TD>
+    <TD>0.0899000019</TD>
+  </TR>
+  <TR>
+    <TD>[HB89] 1226+023 ABS03</TD>
+    <TD>AbLS</TD>
+    <TD>187.27770916996</TD>
+    <TD>2.05229440996</TD>
+    <TD>0.173</TD>
+    <TD>0.125</TD>
+    <TD>0.0834999979</TD>
+  </TR>
+  <TR>
+    <TD>[HB89] 1226+023 ABS09</TD>
+    <TD>AbLS</TD>
+    <TD>187.27770916996</TD>
+    <TD>2.05229440996</TD>
+    <TD>0.173</TD>
+    <TD>0.125</TD>
+    <TD>0.0900999978</TD>
+  </TR>
+  <TR>
+    <TD>[HB89] 1226+023 ABS07</TD>
+    <TD>AbLS</TD>
+    <TD>187.27770916996</TD>
+    <TD>2.05229440996</TD>
+    <TD>0.173</TD>
+    <TD>0.125</TD>
+    <TD>0.00329999998</TD>
+  </TR>
+  <TR>
+    <TD>2XMM J122907.0+020317</TD>
+    <TD></TD>
+    <TD>187.27943708333</TD>
+    <TD>2.05488</TD>
+    <TD>2.92</TD>
+    <TD>2.92</TD>
+    <TD></TD>
+  </TR>
+  <TR>
+    <TD>GALEXMSC J122906.78+020306.1</TD>
+    <TD></TD>
+    <TD>187.278253512403</TD>
+    <TD>2.05170571462257</TD>
+    <TD>1.26159</TD>
+    <TD>1.26159</TD>
+    <TD></TD>
+  </TR>
+  <TR>
+    <TD>[HB89] 1226+023 ABS10</TD>
+    <TD>AbLS</TD>
+    <TD>187.27770916996</TD>
+    <TD>2.05229440996</TD>
+    <TD>0.173</TD>
+    <TD>0.125</TD>
+    <TD>0.063500002</TD>
+  </TR>
+  <TR>
+    <TD>[HB89] 1226+023 ABS18</TD>
+    <TD>AbLS</TD>
+    <TD>187.27770919771</TD>
+    <TD>2.05229440308</TD>
+    <TD>0.173</TD>
+    <TD>0.125</TD>
+    <TD>0.00728000002</TD>
+  </TR>
+  <TR>
+    <TD>[HB89] 1226+023 ABS13</TD>
+    <TD>AbLS</TD>
+    <TD>187.27770916996</TD>
+    <TD>2.05229440996</TD>
+    <TD>0.173</TD>
+    <TD>0.125</TD>
+    <TD>0.0323860012</TD>
+  </TR>
+  <TR>
+    <TD>[HB89] 1226+023 ABS15</TD>
+    <TD>AbLS</TD>
+    <TD>187.27770916996</TD>
+    <TD>2.05229440996</TD>
+    <TD>0.173</TD>
+    <TD>0.125</TD>
+    <TD>0.0258750003</TD>
+  </TR>
+  <TR>
+    <TD>[HB89] 1226+023 ABS14</TD>
+    <TD>AbLS</TD>
+    <TD>187.27770916996</TD>
+    <TD>2.05229440996</TD>
+    <TD>0.173</TD>
+    <TD>0.125</TD>
+    <TD>0.0290070008</TD>
+  </TR>
+  <TR>
+    <TD>[HB89] 1226+023 ABS01</TD>
+    <TD>AbLS</TD>
+    <TD>187.27770916996</TD>
+    <TD>2.05229440996</TD>
+    <TD>0.173</TD>
+    <TD>0.125</TD>
+    <TD>0.119999997</TD>
+  </TR>
+</TABLEDATA>
+</DATA>
+</TABLE>
+</RESOURCE>
+</VOTABLE>

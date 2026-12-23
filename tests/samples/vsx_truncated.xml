@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<VOTABLE version="1.4" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xmlns="http://www.ivoa.net/xml/VOTable/v1.3"
+  xsi:schemaLocation="http://www.ivoa.net/xml/VOTable/v1.3 http://www.ivoa.net/xml/VOTable/v1.3">
+ <DESCRIPTION>
+   VizieR Astronomical Server vizier.cfa.harvard.edu
+    Date: 2026-12-23T19:57:03 [V7.6.1]
+   Explanations and Statistics of UCDs:			See LINK below
+   In case of problem, please report to:	cds-question@unistra.fr
+ </DESCRIPTION>
+<!-- VOTable description at http://www.ivoa.net/Documents/latest/VOT.html -->
+<INFO name="service_protocol" value="ASU">  IVOID of the protocol through which the data was retrieved</INFO>
+<INFO name="request_date" value="2026-12-23T19:57:04">  Query execution date</INFO>
+<INFO name="request" value="https://vizier.cfa.harvard.edu/viz-bin/votable?-source=B/vsx/vsx&amp;-c=291.36629+%2b42.78436&amp;-c.rs=5&amp;-out.max=1">  Full request URL</INFO>
+<INFO name="contact" value="cds-question@unistra.fr">  Email or URL to contact publisher</INFO>
+<INFO name="server_software" value="VizieR/7.6.1">  Software version</INFO>
+<INFO name="publisher" value="CDS">  Data centre that produced the VOTable</INFO>
+
+<!--
+Execution Reports
+ -->
+<INFO ID="Target" name="-c" value="291.366290+42.784360,rs=5.">
+Constraint -out.max=1</INFO>
+
+<RESOURCE ID="yCat_102027" name="B/vsx" type="results">
+  <DESCRIPTION>AAVSO International Variable Star Index VSX (Watson+, 2006-)</DESCRIPTION>  <INFO name="ivoid" value="ivo://cds.vizier/b/vsx">    IVOID of underlying data collection  </INFO>
+  <INFO name="data_ivoid" value="ivo://cds.vizier/b/vsx">    IVOID of underlying data collection  </INFO>
+  <INFO name="creator" value="Watson C.">    First author or institution  </INFO>
+  <INFO name="cites" value="bibcode:2006SASS...25...47W">    Article or Data origin sources  </INFO>
+  <INFO name="journal" value="SASS">    Journal name  </INFO>
+  <INFO name="original_date" value="2006">    Year of the article publication  </INFO>
+  <INFO name="reference_url" value="https://cdsarc.cds.unistra.fr/viz-bin/cat/B/vsx">    Dataset landing page  </INFO>
+  <INFO name="publication_date" value="2026-10-19">    Date of first publication in the data centre  </INFO>
+  <INFO name="rights_uri" value="https://cds.unistra.fr/vizier-org/licences_vizier.html">    Licence URI  </INFO>
+
+  <COOSYS ID="J2000" system="eq_FK5" equinox="J2000"/>
+  <TABLE ID="B_vsx_vsx" name="B/vsx/vsx">
+    <DESCRIPTION>Variable Star indeX, Version 2026-10-18 (\originalcolumnnames)</DESCRIPTION>
+    <!-- RowName: ${OID} -->
+    <!-- Definitions of GROUPs and FIELDs -->
+
+<!-- +++No column could be found to attach a LINK in table: B/vsx/vsx -->
+    <FIELD name="OID" ucd="meta.id" datatype="int" width="8"><!-- ucd="ID_NUMBER" -->
+      <DESCRIPTION>Internal identifier, can be used to link out to the VSX database (1)</DESCRIPTION>
+      <LINK href="http://www.aavso.org/vsx/index.php?view=detail.top&amp;oid=${OID}"/>
+    </FIELD>
+    <FIELD name="Name" ucd="meta.id;meta.main" datatype="char" arraysize="30"><!-- ucd="?" -->
+      <DESCRIPTION>Variable star identifier</DESCRIPTION>
+      <VALUES null=" " />
+    </FIELD>
+    <FIELD name="V" ucd="src.var" datatype="unsignedByte" width="1"><!-- ucd="?" -->
+      <DESCRIPTION>Variability flag (2) (VarFlag)</DESCRIPTION>
+    </FIELD>
+    <FIELD name="RAJ2000" ucd="pos.eq.ra;meta.main" ref="J2000" datatype="float" width="9" precision="5" unit="deg"><!-- ucd="POS_EQ_RA_MAIN" -->
+      <DESCRIPTION>Right ascension (J2000)</DESCRIPTION>
+    </FIELD>
+    <FIELD name="DEJ2000" ucd="pos.eq.dec;meta.main" ref="J2000" datatype="float" width="9" precision="5" unit="deg"><!-- ucd="POS_EQ_DEC_MAIN" -->
+      <DESCRIPTION>Declination (J2000)</DESCRIPTION>
+    </FIELD>
+    <FIELD name="Type" ucd="src.class" datatype="char" arraysize="30"><!-- ucd="?" -->
+      <DESCRIPTION>? Variability type, ariability type, as in GCVS catalog Variability type (see details of VSX type list)</DESCRIPTION>
+      <VALUES null=" " />
+
+<!-- No link in: \sed{s!/! / !g}{${}} -->
+    </FIELD>
+    <FIELD name="l_max" ucd="meta.code.error;src.var.amplitude" datatype="char" arraysize="1"><!-- ucd="?" -->
+      <DESCRIPTION>? Limit flag on max (LimitFlagOnMax)</DESCRIPTION>
+      <VALUES null=" " />
+    </FIELD>
+    <FIELD name="max" ucd="src.var.amplitude" datatype="double" width="7" precision="3" unit="mag"><!-- ucd="?" -->
+      <DESCRIPTION>[-6.0/25.2]? Magnitude at maximum, or amplitude (MagMax)</DESCRIPTION>
+      <VALUES null="NaN" />
+    </FIELD>
+    <FIELD name="u_max" ucd="meta.code.error;src.var.amplitude" datatype="char" arraysize="1"><!-- ucd="?" -->
+      <DESCRIPTION>? Uncertainty flag on max (MaxUncertaintyFlag)</DESCRIPTION>
+      <VALUES null=" " />
+    </FIELD>
+    <FIELD name="n_max" ucd="meta.note;src.var.amplitude" datatype="char" arraysize="10"><!-- ucd="?" -->
+      <DESCRIPTION>? Passband on max magnitude (4) (MaxPassband)</DESCRIPTION>
+      <VALUES null=" " />
+      <LINK href="http://vizier.cfa.harvard.edu/viz-bin/VizieR?-6N&amp;-info=XML&amp;-out.add=.&amp;&amp;lt;&amp;quot;Note&amp;quot;&amp;catid=102027&amp;notid=3&amp;-out.emph=${n_max}"/>
+    </FIELD>
+    <FIELD name="f_min" ucd="meta.code;src.var.amplitude" datatype="char" arraysize="1"><!-- ucd="?" -->
+      <DESCRIPTION>? Flag to indicate an amplitude (MinIsAmplitude)</DESCRIPTION>
+      <VALUES null=" " />
+    </FIELD>
+    <FIELD name="l_min" ucd="meta.code.error;src.var.amplitude" datatype="char" arraysize="1"><!-- ucd="?" -->
+      <DESCRIPTION>? Limit flag on min (LimitFlagOnMin)</DESCRIPTION>
+      <VALUES null=" " />
+    </FIELD>
+    <FIELD name="min" ucd="src.var.amplitude" datatype="double" width="7" precision="3" unit="mag"><!-- ucd="?" -->
+      <DESCRIPTION>[-0.02/28.0]? Magnitude at minimum, or amplitude (MagMin)</DESCRIPTION>
+      <VALUES null="NaN" />
+    </FIELD>
+    <FIELD name="u_min" ucd="meta.code.error;src.var.amplitude" datatype="char" arraysize="1"><!-- ucd="?" -->
+      <DESCRIPTION>? Uncertainty flag on min (MinUncertaintyFlag)</DESCRIPTION>
+      <VALUES null=" " />
+    </FIELD>
+    <FIELD name="n_min" ucd="meta.note;src.var.amplitude" datatype="char" arraysize="8"><!-- ucd="?" -->
+      <DESCRIPTION>? Passband on min magnitude (MinPassband)</DESCRIPTION>
+      <VALUES null=" " />
+    </FIELD>
+    <FIELD name="l_Period" ucd="time.period" datatype="char" arraysize="1"><!-- ucd="?" -->
+      <DESCRIPTION>? Limit flag on period (3) (LimitFlagOnPeriod)</DESCRIPTION>
+      <VALUES null=" " />
+      <LINK href="http://vizier.cfa.harvard.edu/viz-bin/VizieR?-6N&amp;-info=XML&amp;-out.add=.&amp;&amp;lt;&amp;quot;Note&amp;quot;&amp;catid=102027&amp;notid=4&amp;-out.emph=${l_Period}"/>
+    </FIELD>
+    <FIELD name="Period" ucd="time.period" datatype="double" width="19" precision="12" unit="d"><!-- ucd="?" -->
+      <DESCRIPTION>[0.0/27400.0]? Period of the variable in days</DESCRIPTION>
+      <VALUES null="NaN" />
+    </FIELD>
+    <FIELD name="u_Period" ucd="meta.code.error" datatype="char" arraysize="1"><!-- ucd="?" -->
+      <DESCRIPTION>? Uncertainty flag on Period (3) (PeriodUncertaintyFlag)</DESCRIPTION>
+      <VALUES null=" " />
+      <LINK href="http://vizier.cfa.harvard.edu/viz-bin/VizieR?-6N&amp;-info=XML&amp;-out.add=.&amp;&amp;lt;&amp;quot;Note&amp;quot;&amp;catid=102027&amp;notid=5&amp;-out.emph=${u_Period}"/>
+    </FIELD>
+    <FIELD name="Sp" ucd="src.spType" datatype="char" arraysize="29"><!-- ucd="SPECT_TYPE_MK" -->
+      <DESCRIPTION>? Spectral type (SpectralType)</DESCRIPTION>
+      <VALUES null=" " />
+    </FIELD>
+<DATA><TABLEDATA>
+<TR><TD>18050</TD><TD>RR Lyr</TD><TD>0</TD><TD>291.36630</TD><TD>42.78436</TD><TD>RRAB/BL</TD><TD></TD><TD>7.170</TD><TD></TD><TD>V</TD><TD></TD><TD></TD><TD>8.140</TD><TD></TD><TD>V</TD><TD></TD><TD>0.566775000000</TD><TD></TD><TD>A5.0-F7.0</TD></TR>
+</TABLEDATA></DATA>
+</TABLE>
+<INFO name="matches" value="1">matching records</INFO>
+
+<INFO name="Warning" value="truncated result (maxtup=1)"/><INFO name="QUERY_STATUS" value="OVERFLOW"> value="truncated result (maxtup=1)"</INFO>
+
+</RESOURCE>
+</VOTABLE>

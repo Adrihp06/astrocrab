@@ -1,0 +1,26 @@
+id = "delve"
+title = "DELVE DR2 (southern sky)"
+country = "USA"
+protocol = "cone"
+urls = ["https://datalab.noirlab.edu/scs/delve_dr2/objects"]
+seconds = 55
+radius = 5.0
+error_floor = 0.2
+
+[columns]
+name = "quick_object_id"
+ra = "ra"
+dec = "dec"
+
+[[canaries]]
+kind = "known"
+ra = 41.598851
+dec = -43.2021
+name = "11031800381965"
+tolerance = 0.5
+
+[[canaries]]
+kind = "empty"
+ra = 41.6
+dec = -43.2
+radius = 1.5

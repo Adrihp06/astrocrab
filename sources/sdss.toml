@@ -1,0 +1,37 @@
+# 3 and 6 come from the shape in the image: a hint, not an identification.
+id = "sdss"
+title = "SDSS DR16"
+country = "USA"
+protocol = "vizier"
+urls = ["https://vizier.cds.unistra.fr/viz-bin/votable", "https://vizier.cfa.harvard.edu/viz-bin/votable"]
+table = "V/154/sdss16"
+radius = 10.0
+max_rows = 500
+error_floor = 0.1
+moc = "CDS/V/154/sdss16"
+reliable = false
+
+[columns]
+name = "objID"
+ra = "RA_ICRS"
+dec = "DE_ICRS"
+error = ["e_RA_ICRS", "e_DE_ICRS"]
+class = "class"
+
+[classes]
+galaxy = ["3"]
+star = ["6"]
+
+[[canaries]]
+kind = "known"
+ra = 187.277928
+dec = 2.052396
+name = "1237651735760142393"
+class = "6"
+tolerance = 1.0
+
+[[canaries]]
+kind = "empty"
+ra = 187.3
+dec = 2.06
+radius = 2.0

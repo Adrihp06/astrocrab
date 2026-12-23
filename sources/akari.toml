@@ -1,0 +1,28 @@
+id = "akari"
+title = "AKARI/IRC (infrared)"
+country = "Japan"
+protocol = "vizier"
+urls = ["https://vizier.cds.unistra.fr/viz-bin/votable", "https://vizier.cfa.harvard.edu/viz-bin/votable"]
+table = "II/297/irc"
+radius = 15.0
+max_rows = 500
+error_floor = 1.5
+all_sky = true
+
+[columns]
+name = "objName"
+ra = "RAJ2000"
+dec = "DEJ2000"
+
+[[canaries]]
+kind = "known"
+ra = 10.68393
+dec = 41.26868
+name = "0042441+411607"
+tolerance = 1.0
+
+[[canaries]]
+kind = "empty"
+ra = 187.3
+dec = 2.06
+radius = 2.0

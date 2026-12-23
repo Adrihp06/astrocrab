@@ -1,0 +1,143 @@
+<div align="center">
+
+# ralmag
+
+**Is this object in the sky already known?**
+
+One command asks the world's public astronomical databases and tells you what it is,
+who lists it, and which sources could not answer.
+
+[![CI](https://github.com/Adrihp06/ralmag/actions/workflows/ci.yml/badge.svg)](https://github.com/Adrihp06/ralmag/actions/workflows/ci.yml)
+[![Source health](https://img.shields.io/github/issues/Adrihp06/ralmag/source-health?label=broken%20sources&color=orange)](https://github.com/Adrihp06/ralmag/labels/source-health)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Unsafe: forbidden](https://img.shields.io/badge/unsafe-forbidden-success.svg)
+
+</div>
+
+```console
+$ ralmag look 187.27792 2.05239
+IDENTIFIED: vsx lists it as AGN
+Warning: no answer from simbad
+
+Matches
+  vsx         3C 273                         AGN                            0.00"
+  milliquas   3C 273                         QRX                            0.02"
+  ned         3C 273                         QSO                            0.02"
+  gaia        3700386905605055360            -                              0.02"
+  legacy      10995475558695725              -                              0.02"
+  ...
+```
+
+The name joins **R**ust and the ***Almag**est*, Ptolemy's star catalogue.
+
+## Why
+
+You have a strange point of light. Before calling it new, you need to know that nobody has it. That
+means many archives, each with its own format, and one trap: **a server that fails looks just like a
+server that found nothing.**
+
+- **A failure is never "not found".** Broken, cut or unexpected answers are reported as failures.
+- **28 main sources in under a minute**: stars, variables, galaxies, active nuclei, supernovae, transients,
+  exoplanets and asteroids, from radio to X-rays.
+- **About 3,000 catalogues with `--all`**: every VizieR table that covers the point and every position service in
+  the Virtual Observatory registry.
+- **It watches itself.** Each main source is tested against a known object and a known gap in the sky.
+- **Light.** One binary, no database to install, no accounts, no API keys.
+
+## Install
+
+With a recent [Rust](https://rustup.rs):
+
+```sh
+cargo install --git https://github.com/Adrihp06/ralmag
+```
+
+## Use
+
+```sh
+ralmag look 210.91067 54.31165                      # degrees
+ralmag look 19:25:27.91 +42:47:03.7 --error 0.5     # sexagesimal, error in arcseconds
+ralmag look 210.91067 54.31165 --type supernova     # show only one kind
+ralmag look 187.27792 2.05239 --all                 # every catalogue there is
+ralmag find "SN 2023ixf"                            # by name
+ralmag region 210.8 54.35 --radius 15m --type supernova
+ralmag sources                                      # the sources and their health
+```
+
+Add `--json` to any of them to use it from another program, and `--date` with the date of the
+observation: without it today is used, and asteroids will not be where they were.
+
+**Types:** `supernova`, `transient` (supernovae included), `star` (variables included), `variable`,
+`galaxy` (active nuclei included), `active-nucleus`, `exoplanet`, `solar-system`.
+`--type` only hides results: every source is still asked and the verdict does not change.
+
+### Verdicts
+
+| Verdict | Meaning |
+|---|---|
+| `identified` | some source says what it is |
+| `listed` | it is in catalogues, unclassified |
+| `uncertain` | sources disagree, or the match is marginal |
+| `not_found` | every essential source answered and none has it |
+| `inconclusive` | not found, but some essential source failed |
+
+A galaxy does not explain a supernova away: it is listed as a possible host.
+
+## Sources
+
+| | |
+|---|---|
+| **Everything** | SIMBAD, NED |
+| **Transients** | Transient Name Server, ALeRCE (ZTF and Rubin alerts), ZTF DR24 |
+| **Solar system** | SkyBoT |
+| **Stars and variables** | Gaia DR4 and DR3, VSX, GCVS, LAMOST DR5 |
+| **Exoplanets** | NASA Exoplanet Archive |
+| **Galaxies and active nuclei** | GLADE+, PGC/HyperLEDA, Milliquas |
+| **Optical surveys** | Pan-STARRS1, SDSS DR16, SkyMapper DR4, Legacy Surveys DR10, DELVE DR2, Euclid DR1 |
+| **Infrared** | AllWISE, 2MASS, AKARI |
+| **X-rays** | Chandra, XMM-Newton, eROSITA |
+| **Radio** | RACS-mid (ASKAP) |
+
+`--all` takes around ten minutes. In a full run on 3C 273 (December 2026), 2,978 of 3,077 catalogues
+answered; `--json` names each one that did not. Those records are not vetted one by one, so alone they
+give at most `uncertain`.
+
+### Add or fix a source
+
+A source is a small [TOML file](sources). Put yours, or a corrected copy, in
+`~/.config/ralmag/sources/`: no need to compile.
+
+## When a source changes
+
+`ralmag check` tests every main source. If the format or the data change, the source is quarantined and its
+silence stops counting. `--rotate 100` also tests 100 registry services in turns.
+It exits with `0` if all is well, `3` after a temporary outage and `4` if a source is quarantined.
+
+To run it every day with systemd:
+
+```sh
+cp systemd/ralmag-check.* ~/.config/systemd/user/
+systemctl --user daemon-reload && systemctl --user enable --now ralmag-check.timer
+```
+
+This project runs it daily and [opens an issue](https://github.com/Adrihp06/ralmag/labels/source-health)
+for each quarantined source, which closes itself on recovery ([script](scripts/daily-check.sh)).
+
+## Limits
+
+- It says whether something is **catalogued**, not whether it is real. `not_found` is not a discovery.
+- It does not choose the host galaxy of a transient. For that, see [Sherlock](https://github.com/thespacedoctor/sherlock).
+- Services that need an account, or only have a web page, are not asked.
+
+The rest, and what was learned about each archive, is in the [design notes](docs/design.md).
+
+## Privacy
+
+Servers receive the position, the radius and, for asteroids, the date. `find` also sends the name you type.
+TNS and the exoplanet list are searched in local copies. If your computer cannot resolve a server name, Cloudflare's
+public DNS is asked for that name only. Some registry services, used only with `--all`, have no HTTPS.
+
+## Credits and license
+
+The code is under the [MIT license](LICENSE). The data belong to their authors: cite each catalogue and
+service you use. Ralmag is not affiliated with any of them.

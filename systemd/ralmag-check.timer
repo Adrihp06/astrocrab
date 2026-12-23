@@ -1,0 +1,10 @@
+[Unit]
+Description=Ralmag: daily check of the sources
+
+[Timer]
+OnCalendar=*-*-* 07:40:00
+RandomizedDelaySec=20min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

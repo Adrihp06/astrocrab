@@ -1,0 +1,361 @@
+//! Statuses, matches and the verdict. Pure: no network, no disk.
+use crate::geo::Position;
+use crate::sweep::Sweep;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+
+pub const SCHEMA_VERSION: u32 = 2;
+pub const SIGMA_COMPATIBLE: f64 = 3.0;
+pub const SIGMA_MARGINAL: f64 = 5.0;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, clap::ValueEnum)]
+#[serde(rename_all = "kebab-case")]
+pub enum Kind {
+    Supernova,
+    /// Any transient, supernovae included when used as a filter
+    Transient,
+    /// Any star, variables included when used as a filter
+    Star,
+    Variable,
+    /// Any galaxy, active nuclei included when used as a filter
+    Galaxy,
+    ActiveNucleus,
+    Exoplanet,
+    /// Asteroids, comets and planets of the Solar System
+    SolarSystem,
+    Other,
+    Unknown,
+}
+
+impl Kind {
+    /// Whether an object of kind `k` passes this filter.
+    pub fn accepts(self, k: Kind) -> bool {
+        self == k
+            || matches!(
+                (self, k),
+                (Kind::Transient, Kind::Supernova) | (Kind::Star, Kind::Variable) | (Kind::Galaxy, Kind::ActiveNucleus)
+            )
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Status {
+    Match,
+    Empty,
+    NotCovered,
+    Failed,
+    Quarantined,
+}
+
+/// Outage: it will come back by itself. Contract: it answers, but not what we expect.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Error {
+    Outage(String),
+    Contract(String),
+    Truncated(String),
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Outage(m) => write!(f, "outage: {m}"),
+            Self::Contract(m) => write!(f, "unexpected answer: {m}"),
+            Self::Truncated(m) => write!(f, "truncated answer: {m}"),
+        }
+    }
+}
+
+/// A row from any catalogue, already normalised.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Row {
+    pub name: String,
+    pub pos: Position,
+    /// Catalogue position error in arcseconds, when given.
+    pub error: Option<f64>,
+    pub class: Option<String>,
+    pub kind: Kind,
+    /// The class says what it is (not a mere star/galaxy split by image shape).
+    pub reliable: bool,
+    /// (mas/yr in RA·cos dec, mas/yr in Dec)
+    pub pm: Option<(f64, f64)>,
+    pub epoch: Option<f64>,
+    pub date: Option<String>,
+    /// Apparent radius in arcseconds, for extended galaxies.
+    pub size: Option<f64>,
+}
+
+impl Row {
+    pub fn new(name: String, pos: Position) -> Self {
+        Self {
+            name,
+            pos,
+            error: None,
+            class: None,
+            kind: Kind::Unknown,
+            reliable: false,
+            pm: None,
+            epoch: None,
+            date: None,
+            size: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Match {
+    pub source: String,
+    pub name: String,
+    pub class: Option<String>,
+    pub kind: Kind,
+    pub reliable: bool,
+    pub position: Position,
+    pub epoch: Option<f64>,
+    pub date: Option<String>,
+    pub separation_arcsec: f64,
+    pub separation_sigma: f64,
+    pub compatible: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Report {
+    pub source: String,
+    pub title: String,
+    pub country: String,
+    pub essential: Option<String>,
+    pub status: Status,
+    pub detail: Option<String>,
+    pub coverage_known: bool,
+    pub last_good_check: Option<String>,
+    pub ms: u64,
+    #[serde(skip)]
+    pub matches: Vec<Match>,
+    #[serde(skip)]
+    pub hosts: Vec<Match>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Verdict {
+    Identified,
+    Listed,
+    Uncertain,
+    NotFound,
+    Inconclusive,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Outcome {
+    pub schema_version: u32,
+    pub position: Position,
+    pub error_arcsec: f64,
+    pub date: String,
+    pub verdict: Verdict,
+    pub reason: String,
+    /// What could explain a new detection here. A galaxy never enters this list.
+    pub explanations: BTreeSet<Kind>,
+    pub counts: BTreeMap<Status, usize>,
+    pub essential_unanswered: Vec<String>,
+    pub filter: Vec<Kind>,
+    pub matches: Vec<Match>,
+    pub possible_hosts: Vec<Match>,
+    pub sources: Vec<Report>,
+    /// Present only with `--all`.
+    pub sweep: Option<Sweep>,
+}
+
+/// Compares a row with the position asked for. The flag says whether it is worth reporting.
+pub fn cross(source: &str, r: &Row, pos: Position, error: f64, floor: f64, year: f64) -> (Match, bool) {
+    let now = match (r.pm, r.epoch) {
+        (Some((a, d)), Some(e)) => r.pos.moved(a, d, year - e),
+        _ => r.pos,
+    };
+    let sep = pos.separation(&now);
+    let n = sep / (error.powi(2) + floor.powi(2) + r.error.unwrap_or(0.0).powi(2)).sqrt();
+    let m = Match {
+        source: source.into(),
+        name: r.name.clone(),
+        class: r.class.clone(),
+        kind: r.kind,
+        reliable: r.reliable,
+        position: now,
+        epoch: r.epoch,
+        date: r.date.clone(),
+        separation_arcsec: (sep * 1000.0).round() / 1000.0,
+        separation_sigma: (n * 100.0).round() / 100.0,
+        compatible: n <= SIGMA_COMPATIBLE,
+    };
+    (m, n <= SIGMA_MARGINAL)
+}
+
+pub fn decide(pos: Position, error: f64, date: String, sources: Vec<Report>, sweep: Option<Sweep>) -> Outcome {
+    let mut matches: Vec<_> = sources.iter().flat_map(|f| f.matches.clone()).collect();
+    let mut hosts: Vec<_> = sources.iter().flat_map(|f| f.hosts.clone()).collect();
+    matches.sort_by(|a, b| {
+        (b.compatible && b.reliable)
+            .cmp(&(a.compatible && a.reliable))
+            .then(a.separation_sigma.total_cmp(&b.separation_sigma))
+    });
+    hosts.sort_by(|a, b| a.separation_arcsec.total_cmp(&b.separation_arcsec));
+    let mut counts = BTreeMap::new();
+    for f in &sources {
+        *counts.entry(f.status).or_insert(0) += 1;
+    }
+    // An essential group is covered when any of its sources answers (Gaia has two routes, for instance).
+    let groups: BTreeSet<&String> = sources.iter().filter_map(|f| f.essential.as_ref()).collect();
+    let answered = |g: &String| {
+        sources.iter().any(|f| {
+            f.essential.as_ref() == Some(g) && matches!(f.status, Status::Match | Status::Empty | Status::NotCovered)
+        })
+    };
+    let missing: Vec<String> = groups.into_iter().filter(|g| !answered(g)).cloned().collect();
+
+    let firm: Vec<_> = matches.iter().filter(|c| c.compatible).collect();
+    let reliable: Vec<_> = firm.iter().filter(|c| c.reliable).collect();
+    let has = |ks: &[Kind]| reliable.iter().any(|c| ks.contains(&c.kind));
+    let clash = has(&[Kind::Star, Kind::Variable, Kind::Exoplanet]) && has(&[Kind::Galaxy, Kind::ActiveNucleus]);
+    let mut per_source = BTreeMap::new();
+    for c in &firm {
+        *per_source.entry(&c.source).or_insert(0) += 1;
+    }
+    let several = per_source.values().any(|n| *n > 1);
+    let swept = sweep.as_ref().map_or(0, |s| s.records.iter().filter(|r| r.compatible).count());
+
+    let (verdict, reason) = if clash {
+        (Verdict::Uncertain, "some sources say star and others say galaxy or active nucleus".into())
+    } else if let Some(c) = reliable.first() {
+        (Verdict::Identified, format!("{} lists it as {}", c.source, c.class.as_deref().unwrap_or("a known object")))
+    } else if !firm.is_empty() && several {
+        (Verdict::Uncertain, "several compatible objects and none is classified".into())
+    } else if !firm.is_empty() {
+        (Verdict::Listed, "it is in catalogues, but none says what it is".into())
+    } else if !matches.is_empty() {
+        (Verdict::Uncertain, "only marginal matches".into())
+    } else if swept > 0 {
+        (Verdict::Uncertain, format!("only {swept} minor catalogue records match; check them by hand"))
+    } else if !missing.is_empty() {
+        (Verdict::Inconclusive, format!("essential sources did not answer: {}", missing.join(", ")))
+    } else {
+        (Verdict::NotFound, "every essential source answered and none has it".into())
+    };
+    let explanations = firm
+        .iter()
+        .map(|c| c.kind)
+        .filter(|k| {
+            matches!(k, Kind::Supernova | Kind::Transient | Kind::Variable | Kind::ActiveNucleus | Kind::SolarSystem)
+        })
+        .collect();
+    Outcome {
+        schema_version: SCHEMA_VERSION,
+        position: pos,
+        error_arcsec: error,
+        date,
+        verdict,
+        reason,
+        explanations,
+        counts,
+        essential_unanswered: missing,
+        filter: vec![],
+        matches,
+        possible_hosts: hosts,
+        sources,
+        sweep,
+    }
+}
+
+impl Outcome {
+    /// Hides other kinds. The verdict still rests on everything that was found.
+    pub fn filtered(mut self, kinds: &[Kind]) -> Self {
+        if !kinds.is_empty() {
+            let keep = |m: &Match| kinds.iter().any(|k| k.accepts(m.kind));
+            self.matches.retain(keep);
+            self.possible_hosts.retain(keep);
+            self.filter = kinds.to_vec();
+        }
+        self
+    }
+}
+
+/// Drops control and direction characters so remote text cannot alter the terminal.
+pub fn clean(s: &str) -> String {
+    let bad = |c: char| {
+        c.is_control() || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+    };
+    s.chars().filter(|c| !bad(*c)).take(200).collect::<String>().trim().to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const P: Position = Position { ra: 10.0, dec: 0.0 };
+
+    fn row(sep: f64, kind: Kind, reliable: bool) -> Row {
+        Row {
+            class: Some("c".into()),
+            kind,
+            reliable,
+            ..Row::new("x".into(), Position { ra: 10.0, dec: sep / 3600.0 })
+        }
+    }
+    fn report(id: &str, essential: Option<&str>, status: Status, rows: &[Row]) -> Report {
+        Report {
+            source: id.into(),
+            title: id.into(),
+            country: "x".into(),
+            essential: essential.map(Into::into),
+            status,
+            detail: None,
+            coverage_known: true,
+            last_good_check: None,
+            ms: 0,
+            matches: rows.iter().map(|f| cross(id, f, P, 1.0, 0.0, 2026.0)).filter(|c| c.1).map(|c| c.0).collect(),
+            hosts: vec![],
+        }
+    }
+    fn see(f: Vec<Report>) -> Outcome {
+        decide(P, 1.0, String::new(), f, None)
+    }
+
+    #[test]
+    fn an_outage_is_never_not_found() {
+        for bad in [Status::Failed, Status::Quarantined] {
+            let r = see(vec![report("a", Some("a"), Status::Empty, &[]), report("b", Some("b"), bad, &[])]);
+            assert_eq!(r.verdict, Verdict::Inconclusive);
+            assert_eq!(r.essential_unanswered, ["b"]);
+        }
+        let r = see(vec![report("a", Some("a"), Status::Empty, &[]), report("c", None, Status::Failed, &[])]);
+        assert_eq!(r.verdict, Verdict::NotFound);
+        let r = see(vec![report("a", Some("g"), Status::Failed, &[]), report("b", Some("g"), Status::Empty, &[])]);
+        assert_eq!(r.verdict, Verdict::NotFound, "the second route covers the group");
+    }
+
+    #[test]
+    fn verdicts_with_matches() {
+        let one = |f: &[Row]| see(vec![report("a", None, Status::Match, f)]).verdict;
+        assert_eq!(one(&[row(1.0, Kind::Variable, true)]), Verdict::Identified);
+        assert_eq!(one(&[row(1.0, Kind::Unknown, false)]), Verdict::Listed);
+        assert_eq!(one(&[row(4.0, Kind::Variable, true)]), Verdict::Uncertain);
+        assert_eq!(one(&[row(1.0, Kind::Unknown, false), row(2.0, Kind::Unknown, false)]), Verdict::Uncertain);
+        assert_eq!(one(&[row(1.0, Kind::Star, true), row(1.0, Kind::Galaxy, true)]), Verdict::Uncertain);
+    }
+
+    #[test]
+    fn a_galaxy_does_not_explain_a_transient() {
+        let r = see(vec![report("a", None, Status::Match, &[row(0.5, Kind::Galaxy, true)])]);
+        assert!(r.explanations.is_empty());
+    }
+
+    #[test]
+    fn filtering_hides_matches_but_keeps_the_verdict() {
+        let rows = [row(0.5, Kind::Variable, true), row(1.0, Kind::Supernova, true)];
+        let r = see(vec![report("a", None, Status::Match, &rows)]).filtered(&[Kind::Transient]);
+        assert_eq!((r.matches.len(), r.matches[0].kind), (1, Kind::Supernova));
+        assert_eq!(r.verdict, Verdict::Identified);
+        assert!(r.explanations.contains(&Kind::Variable));
+    }
+
+    #[test]
+    fn terminal_sequences_are_removed() {
+        assert_eq!(clean("a\x1b[31mb\u{202e}\n"), "a[31mb");
+    }
+}

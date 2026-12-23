@@ -1,0 +1,29 @@
+id = "chandra"
+title = "Chandra CSC 2 (X-ray)"
+country = "USA"
+protocol = "vizier"
+urls = ["https://vizier.cds.unistra.fr/viz-bin/votable", "https://vizier.cfa.harvard.edu/viz-bin/votable"]
+table = "IX/57/csc2master"
+radius = 10.0
+max_rows = 500
+error_floor = 0.5
+moc = "CDS/IX/57/csc2master"
+
+[columns]
+name = "2CXO"
+ra = "RAICRS"
+dec = "DEICRS"
+error = ["r0"]
+
+[[canaries]]
+kind = "known"
+ra = 187.2778939
+dec = 2.0524331
+name = "J122906.6+020308"
+tolerance = 1.0
+
+[[canaries]]
+kind = "empty"
+ra = 187.3
+dec = 2.06
+radius = 2.0

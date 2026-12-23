@@ -1,0 +1,31 @@
+id = "gcvs"
+title = "GCVS (variable stars)"
+country = "Russia"
+protocol = "vizier"
+urls = ["https://vizier.cds.unistra.fr/viz-bin/votable", "https://vizier.cfa.harvard.edu/viz-bin/votable"]
+table = "B/gcvs/gcvs_cat"
+radius = 15.0
+max_rows = 500
+error_floor = 1.0
+all_sky = true
+default_kind = "variable"
+
+[columns]
+name = "GCVS"
+ra = "_RAJ2000"
+dec = "_DEJ2000"
+class = "VarType"
+
+[[canaries]]
+kind = "known"
+ra = 291.3662917
+dec = 42.7843611
+name = "RR Lyr"
+class = "RRAB"
+tolerance = 1.0
+
+[[canaries]]
+kind = "empty"
+ra = 187.3
+dec = 2.06
+radius = 2.0

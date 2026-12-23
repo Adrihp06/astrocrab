@@ -1,0 +1,22 @@
+id = "exoplanets"
+title = "NASA Exoplanet Archive (local copy)"
+country = "USA"
+protocol = "exoplanets"
+urls = ["https://exoplanetarchive.ipac.caltech.edu/TAP/sync?query=select+pl_name,ra,dec,discoverymethod,disc_year+from+pscomppars&format=csv"]
+radius = 30.0
+error_floor = 2.0
+all_sky = true
+default_kind = "exoplanet"
+
+[[canaries]]
+kind = "known"
+ra = 344.3667
+dec = 20.7689
+name = "51 Peg b"
+tolerance = 5.0
+
+[[canaries]]
+kind = "empty"
+ra = 0.5
+dec = 89.9
+radius = 2.0

@@ -1,0 +1,324 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<VOTABLE version="1.4" xmlns="http://www.ivoa.net/xml/VOTable/v1.3" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.ivoa.net/xml/VOTable/v1.3 http://www.ivoa.net/xml/VOTable/votable-1.4.xsd">
+<RESOURCE type="results">
+
+<INFO name="JOBID" value="78027f08-ff0b-11f1-97d3-bc97e148b76b-O" ucd="meta.id;meta.query"/>
+<INFO name="JOBNAME" value=""/>
+<INFO name="QUERY_STATUS" value="OK"/>
+<INFO name="QUERY" value="SELECT TOP 500 source_id,ra,dec,ra_error,dec_error,pmra,pmdec,ref_epoch FROM gaiadr4.gaia_source WHERE 1=CONTAINS(POINT(&#039;ICRS&#039;,ra,dec),CIRCLE(&#039;ICRS&#039;,269.4481,4.7404,0.0833333)) AND (1=CONTAINS(POINT(&#039;ICRS&#039;,ra,dec),CIRCLE(&#039;ICRS&#039;,269.4481,4.7404,0.00833)) OR pmra&gt;800 OR pmra&lt;-800 OR pmdec&gt;800 OR pmdec&lt;-800)" ucd="meta.query"/>
+
+<PARAM name="CITATION" ucd="meta.bib" datatype="char" arraysize="*" value="https://www.cosmos.esa.int/web/gaia-users/credits">
+<DESCRIPTION>How to cite and acknowledge Gaia:</DESCRIPTION>
+</PARAM>
+<PARAM name="RELEASE" ucd="meta.version" datatype="char" arraysize="*" value="Gaia DR4">
+<DESCRIPTION>Gaia data release</DESCRIPTION>
+</PARAM>
+<PARAM name="HELP" ucd="meta.ref.url" datatype="char" arraysize="*" value="https://www.cosmos.esa.int/web/gaia-users/archive">
+<DESCRIPTION>Tutorials, documentation, and help:</DESCRIPTION>
+</PARAM>
+<PARAM name="ISSUES" ucd="meta.ref.url" datatype="char" arraysize="*" value="https://www.cosmos.esa.int/web/gaia-users/known-issues">
+<DESCRIPTION>Known issues in the data:</DESCRIPTION>
+</PARAM>
+<PARAM name="DATA" ucd="meta.ref.url" datatype="char" arraysize="*" value="https://www.cosmos.esa.int/web/gaia/data-access">
+<DESCRIPTION>Gaia data:</DESCRIPTION>
+</PARAM>
+<PARAM name="TERMS" ucd="meta.ref.url" datatype="char" arraysize="*" value="https://www.cosmos.esa.int/web/esdc/terms-and-conditions">
+<DESCRIPTION>Terms and conditions for use of Gaia data:</DESCRIPTION>
+</PARAM>
+<PARAM name="HOME" ucd="meta.ref.url" datatype="char" arraysize="*" value="https://www.cosmos.esa.int/web/gaia">
+<DESCRIPTION>Gaia mission home:</DESCRIPTION>
+</PARAM>
+<PARAM name="PUBLISHER" ucd="meta.id;meta.curation" datatype="char" arraysize="*" value="ESA/Gaia/DPAC">
+<DESCRIPTION>Dataset publisher</DESCRIPTION>
+</PARAM>
+<PARAM name="CREATOR" ucd="meta.ref" datatype="char" arraysize="*" value="Gaia Collaboration">
+<DESCRIPTION>Dataset creator</DESCRIPTION>
+</PARAM>
+
+<COOSYS ID="GAIADR4" epoch="J2017.5" system="ICRS" />
+
+<RESOURCE>
+  <COOSYS ID="t129579-coosys-1" epoch="J2017.5" system="ICRS"/>
+</RESOURCE>
+<TABLE>
+<FIELD ID="SOURCE_ID" datatype="long" name="source_id" ucd="meta.id">
+<DESCRIPTION>Unique source identifier (unique within a particular Data Release)</DESCRIPTION>
+</FIELD>
+<FIELD datatype="double" name="ra" ref="t129579-coosys-1" ucd="pos.eq.ra;meta.main" unit="deg" utype="stc:AstroCoords.Position3D.Value3.C1">
+<DESCRIPTION>Right ascension</DESCRIPTION>
+</FIELD>
+<FIELD datatype="double" name="dec" ref="t129579-coosys-1" ucd="pos.eq.dec;meta.main" unit="deg" utype="stc:AstroCoords.Position3D.Value3.C2">
+<DESCRIPTION>Declination</DESCRIPTION>
+</FIELD>
+<FIELD datatype="float" name="ra_error" ucd="stat.error;pos.eq.ra" unit="mas" utype="stc:AstroCoords.Position3D.Error3.C1">
+<DESCRIPTION>Standard error of right ascension</DESCRIPTION>
+</FIELD>
+<FIELD datatype="float" name="dec_error" ucd="stat.error;pos.eq.dec" unit="mas" utype="stc:AstroCoords.Position3D.Error3.C2">
+<DESCRIPTION>Standard error of declination</DESCRIPTION>
+</FIELD>
+<FIELD datatype="double" name="pmra" ucd="pos.pm;pos.eq.ra" unit="mas.yr**-1" utype="stc:AstroCoords.Velocity3D.Value3.C1">
+<DESCRIPTION>Proper motion in right ascension direction</DESCRIPTION>
+</FIELD>
+<FIELD datatype="double" name="pmdec" ucd="pos.pm;pos.eq.dec" unit="mas.yr**-1" utype="stc:AstroCoords.Velocity3D.Value3.C2">
+<DESCRIPTION>Proper motion in declination direction</DESCRIPTION>
+</FIELD>
+<FIELD datatype="double" name="ref_epoch" ucd="meta.ref;time.epoch" unit="yr" utype="stc:AstroCoords.Time.TimeInstant">
+<DESCRIPTION>Reference epoch</DESCRIPTION>
+</FIELD>
+<DATA>
+<TABLEDATA>
+  <TR>
+    <TD>4472832822427129472</TD>
+    <TD>269.448167362794</TD>
+    <TD>4.743738144628498</TD>
+    <TD>0.012101534</TD>
+    <TD>0.010667786</TD>
+    <TD>-801.6573345440308</TD>
+    <TD>10364.291640282148</TD>
+    <TD>2017.5</TD>
+  </TR>
+  <TR>
+    <TD>4472832886845552640</TD>
+    <TD>269.448578703808</TD>
+    <TD>4.741372530488099</TD>
+    <TD>0.2485318</TD>
+    <TD>0.22020577</TD>
+    <TD>-1.4766111584512158</TD>
+    <TD>-2.424153630828607</TD>
+    <TD>2017.5</TD>
+  </TR>
+  <TR>
+    <TD>4472832921205316864</TD>
+    <TD>269.4504096431645</TD>
+    <TD>4.746324851948922</TD>
+    <TD>0.5215659</TD>
+    <TD>0.47287</TD>
+    <TD>-0.5118928537276551</TD>
+    <TD>-6.888583046357472</TD>
+    <TD>2017.5</TD>
+  </TR>
+  <TR>
+    <TD>4472832886853156608</TD>
+    <TD>269.4451269973596</TD>
+    <TD>4.740927933958598</TD>
+    <TD>0.3689081</TD>
+    <TD>0.3027228</TD>
+    <TD>0.11780536444391723</TD>
+    <TD>-2.8754284801409176</TD>
+    <TD>2017.5</TD>
+  </TR>
+  <TR>
+    <TD>4472832818126065408</TD>
+    <TD>269.4498859558554</TD>
+    <TD>4.739856715670965</TD>
+    <TD>0.39178053</TD>
+    <TD>0.35784057</TD>
+    <TD>2.14542987122262</TD>
+    <TD>-0.9122162253993711</TD>
+    <TD>2017.5</TD>
+  </TR>
+  <TR>
+    <TD>4472832818133692160</TD>
+    <TD>269.44697488859526</TD>
+    <TD>4.733848567952142</TD>
+    <TD>0.7438204</TD>
+    <TD>0.6763272</TD>
+    <TD>-1.5628700622618863</TD>
+    <TD>-6.506997207409118</TD>
+    <TD>2017.5</TD>
+  </TR>
+  <TR>
+    <TD>4472832822425732608</TD>
+    <TD>269.447471672888</TD>
+    <TD>4.736753233841574</TD>
+    <TD>0.7907128</TD>
+    <TD>0.73484373</TD>
+    <TD>-3.4929822252132765</TD>
+    <TD>-2.188404634871841</TD>
+    <TD>2017.5</TD>
+  </TR>
+  <TR>
+    <TD>4472832921205316736</TD>
+    <TD>269.4534819755619</TD>
+    <TD>4.746331766521616</TD>
+    <TD>0.2715956</TD>
+    <TD>0.23339118</TD>
+    <TD>-4.887812390016661</TD>
+    <TD>-6.158860302177004</TD>
+    <TD>2017.5</TD>
+  </TR>
+  <TR>
+    <TD>4472832818133697152</TD>
+    <TD>269.447825136413</TD>
+    <TD>4.7350734406595985</TD>
+    <TD>0.12287139</TD>
+    <TD>0.10532659</TD>
+    <TD>-2.989691211489226</TD>
+    <TD>-8.222042481850137</TD>
+    <TD>2017.5</TD>
+  </TR>
+  <TR>
+    <TD>4472832822422315520</TD>
+    <TD>269.4534896610956</TD>
+    <TD>4.735432252145551</TD>
+    <TD>0.53545845</TD>
+    <TD>0.4584082</TD>
+    <TD>-3.2484718276998006</TD>
+    <TD>-7.4201015197237155</TD>
+    <TD>2017.5</TD>
+  </TR>
+  <TR>
+    <TD>4472832891142474368</TD>
+    <TD>269.4425031211418</TD>
+    <TD>4.7399030137492595</TD>
+    <TD>2.5089862</TD>
+    <TD>2.1251645</TD>
+    <TD>-2.4041562815144526</TD>
+    <TD>-1.540945185942381</TD>
+    <TD>2017.5</TD>
+  </TR>
+  <TR>
+    <TD>4472832818126055552</TD>
+    <TD>269.45128485333504</TD>
+    <TD>4.73770803046091</TD>
+    <TD>0.28447083</TD>
+    <TD>0.245537</TD>
+    <TD>-2.1467697344182533</TD>
+    <TD>-0.9090042987358196</TD>
+    <TD>2017.5</TD>
+  </TR>
+  <TR>
+    <TD>4472832818133702016</TD>
+    <TD>269.4484869250285</TD>
+    <TD>4.738758539398037</TD>
+    <TD>4.629928</TD>
+    <TD>3.938983</TD>
+    <TD>5.8333421845008395</TD>
+    <TD>-8.735927760224762</TD>
+    <TD>2017.5</TD>
+  </TR>
+  <TR>
+    <TD>4472832886845550080</TD>
+    <TD>269.44466288665586</TD>
+    <TD>4.740208021460759</TD>
+    <TD>0.16333994</TD>
+    <TD>0.13795678</TD>
+    <TD>-8.309872094469679</TD>
+    <TD>-9.305397434454122</TD>
+    <TD>2017.5</TD>
+  </TR>
+  <TR>
+    <TD>4472832921205321088</TD>
+    <TD>269.4467165185226</TD>
+    <TD>4.746714968081489</TD>
+    <TD>0.4182179</TD>
+    <TD>0.3605606</TD>
+    <TD>-2.162001312499972</TD>
+    <TD>-6.180038411508005</TD>
+    <TD>2017.5</TD>
+  </TR>
+  <TR>
+    <TD>4472832921205301248</TD>
+    <TD>269.4506843817006</TD>
+    <TD>4.743477246446985</TD>
+    <TD>0.24650255</TD>
+    <TD>0.2406773</TD>
+    <TD>-2.8544885425074713</TD>
+    <TD>-7.085127591192709</TD>
+    <TD>2017.5</TD>
+  </TR>
+  <TR>
+    <TD>4472832891144605952</TD>
+    <TD>269.4417618987648</TD>
+    <TD>4.745667095491667</TD>
+    <TD>0.044542555</TD>
+    <TD>0.036567565</TD>
+    <TD>-3.3494323796461436</TD>
+    <TD>-8.191242191136324</TD>
+    <TD>2017.5</TD>
+  </TR>
+  <TR>
+    <TD>4472832886845561344</TD>
+    <TD>269.4461551267473</TD>
+    <TD>4.7435650498923785</TD>
+    <TD>0.25636253</TD>
+    <TD>0.24346758</TD>
+    <TD>-1.5005863979494216</TD>
+    <TD>-2.2088775282943107</TD>
+    <TD>2017.5</TD>
+  </TR>
+  <TR>
+    <TD>4472832886853135488</TD>
+    <TD>269.441996016609</TD>
+    <TD>4.744817219710858</TD>
+    <TD>1.0558407</TD>
+    <TD>0.78152794</TD>
+    <TD>-0.9832421251275903</TD>
+    <TD>-0.863943919439604</TD>
+    <TD>2017.5</TD>
+  </TR>
+  <TR>
+    <TD>4472832886845541248</TD>
+    <TD>269.4410062197236</TD>
+    <TD>4.739297955749718</TD>
+    <TD>0.111134894</TD>
+    <TD>0.0848781</TD>
+    <TD>-0.302826189231929</TD>
+    <TD>-2.0356463064055204</TD>
+    <TD>2017.5</TD>
+  </TR>
+  <TR>
+    <TD>4472832852485803648</TD>
+    <TD>269.4557369709337</TD>
+    <TD>4.739648337065719</TD>
+    <TD>0.082056925</TD>
+    <TD>0.07077577</TD>
+    <TD>-6.008320109422487</TD>
+    <TD>-3.466273029176323</TD>
+    <TD>2017.5</TD>
+  </TR>
+  <TR>
+    <TD>4472832852485824384</TD>
+    <TD>269.45403837102145</TD>
+    <TD>4.743498282001821</TD>
+    <TD>0.15362121</TD>
+    <TD>0.135844</TD>
+    <TD>-0.9346988561017103</TD>
+    <TD>-1.7430839302548033</TD>
+    <TD>2017.5</TD>
+  </TR>
+  <TR>
+    <TD>4472832818126044544</TD>
+    <TD>269.44707474957426</TD>
+    <TD>4.73464740155502</TD>
+    <TD>0.08553071</TD>
+    <TD>0.07418739</TD>
+    <TD>-6.6055328057328495</TD>
+    <TD>-6.428005629888521</TD>
+    <TD>2017.5</TD>
+  </TR>
+  <TR>
+    <TD>4472832886845574784</TD>
+    <TD>269.4443456953556</TD>
+    <TD>4.7454869663928365</TD>
+    <TD>0.21690482</TD>
+    <TD>0.17172307</TD>
+    <TD>-1.1292967372777873</TD>
+    <TD>-4.090105936830979</TD>
+    <TD>2017.5</TD>
+  </TR>
+</TABLEDATA>
+</DATA>
+</TABLE>
+</RESOURCE>
+<RESOURCE type="meta" utype="adhoc:service" name="ancillary">
+    <DESCRIPTION>Retrieve DataLink file containing ancillary data for source</DESCRIPTION>
+    <PARAM name="standardID" datatype="char" arraysize="*" value="ivo://ivoa.net/std/DataLink#links-1.0"/>
+    <PARAM name="accessURL" datatype="char" arraysize="*" value="https://gea.esac.esa.int/data-server/datalink/links"/>
+    <PARAM name="contentType" datatype="char" arraysize="*" value="application/x-votable+xml;content=datalink"/>
+    <GROUP name="inputParams">
+        <PARAM name="ID"  datatype="long"  value="" ref="SOURCE_ID"/>
+        <PARAM name="RELEASE" datatype="char" arraysize="*" value="Gaia DR4"/>
+    </GROUP>
+</RESOURCE>
+</VOTABLE>

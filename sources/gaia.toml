@@ -1,0 +1,37 @@
+# It takes 7 to 30 s depending on the moment.
+id = "gaia"
+title = "Gaia DR4"
+country = "Europe (ESA)"
+protocol = "tap"
+seconds = 55
+urls = ["https://gea.esac.esa.int/tap-server/tap/sync"]
+essential = "gaia"
+table = "gaiadr4.gaia_source"
+format = "votable_plain"
+radius = 15.0
+fast_star_radius = 300.0
+max_rows = 2000
+error_floor = 0.05
+all_sky = true
+
+[columns]
+name = "source_id"
+ra = "ra"
+dec = "dec"
+error = ["ra_error", "dec_error"]
+pmra = "pmra"
+pmdec = "pmdec"
+epoch = "ref_epoch"
+
+[[canaries]]
+kind = "known"
+ra = 269.448167362794
+dec = 4.743738144628498
+name = "4472832822427129472"
+tolerance = 0.05
+
+[[canaries]]
+kind = "empty"
+ra = 187.3
+dec = 2.06
+radius = 2.0

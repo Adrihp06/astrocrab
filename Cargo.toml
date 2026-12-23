@@ -1,0 +1,30 @@
+[package]
+name = "ralmag"
+version = "0.3.0"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/Adrihp06/ralmag"
+readme = "README.md"
+keywords = ["astronomy", "catalog", "crossmatch", "virtual-observatory", "transients"]
+categories = ["science", "command-line-utilities"]
+description = "Is this object of the sky already catalogued? Asks the public astronomical databases"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+lto = "thin"
+strip = true
+
+[dependencies]
+chrono = { version = "0.4.46", default-features = false, features = ["clock", "std", "serde"] }
+clap = { version = "4.6.10", features = ["derive"] }
+csv = "1.4.0"
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "gzip"] }
+roxmltree = "0.21.3"
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+tokio = { version = "1.55.0", features = ["rt", "macros", "time", "sync"] }
+toml = "1.2.3"
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }

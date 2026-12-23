@@ -1,0 +1,4 @@
+# Flag: 1
+# Ticket: 188539891169185110
+# Num | Name | RA(h) | DE(deg) | Class | Mv | Err(arcsec) | d(arcsec) | dRA(arcsec/h) | dDEC(arcsec/h) | Dg(ua) | Dh(ua) 
+ 894387 | 2017 SU190 | 12 29 4.7334 | +02 02 46.700 | MB>Middle | 22.4 | 0.171 | 13.337 | -25.4699 | 9.924 | 1.75693843157 | 2.65811296379

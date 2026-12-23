@@ -1,0 +1,509 @@
+//! Asks every source and turns each answer into an honest status.
+use crate::geo::{Position, decimal_year, julian_date};
+use crate::model::*;
+use crate::net::{Net, check_status};
+use crate::sources::{Protocol, Source};
+use crate::store::{self, Health};
+use crate::{local, skybot, votable};
+use chrono::{DateTime, TimeDelta, Timelike, Utc};
+use reqwest::{StatusCode, Url};
+use rusqlite::Connection;
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+use tokio::task::JoinSet;
+
+pub const MAX_BYTES: usize = 8_000_000;
+pub const COVERAGE: &str = "https://alasky.cds.unistra.fr/MocServer/query";
+
+pub struct Engine {
+    pub net: Net,
+    pub db: Mutex<Connection>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Question {
+    pub pos: Position,
+    pub error: f64,
+    pub date: DateTime<Utc>,
+}
+
+fn bad(m: impl Into<String>) -> Error {
+    Error::Contract(m.into())
+}
+
+/// What to ask a source. `classes` narrows large areas down, where the source can.
+#[derive(Debug, Clone, Copy)]
+pub struct Ask<'a> {
+    pub pos: Position,
+    pub radius: f64,
+    pub date: DateTime<Utc>,
+    pub kinds: &'a [Kind],
+}
+
+/// The only door out for a position: numbers formatted here and nothing else.
+pub fn address(f: &Source, base: &str, a: Ask) -> Result<Url, Error> {
+    let mut u = Url::parse(base).map_err(|e| bad(e.to_string()))?;
+    let (ra, dec) = (format!("{:.7}", a.pos.ra), format!("{:.7}", a.pos.dec));
+    match f.protocol {
+        Protocol::Tap => {
+            let c = f.columns.as_ref().ok_or_else(|| bad("no columns"))?;
+            let cone = |r: f64| {
+                format!(
+                    "1=CONTAINS(POINT('{m}',{},{}),CIRCLE('{m}',{ra},{dec},{:.7}))",
+                    c.ra,
+                    c.dec,
+                    r / 3600.0,
+                    m = f.frame
+                )
+            };
+            let mut filter = match (f.fast_star_radius, &c.pmra, &c.pmdec) {
+                (Some(r), Some(x), Some(y)) if r > a.radius => {
+                    format!("{} AND ({} OR {x}>800 OR {x}<-800 OR {y}>800 OR {y}<-800)", cone(r), cone(a.radius))
+                }
+                _ => cone(a.radius),
+            };
+            if let (false, Some(class)) = (a.kinds.is_empty(), &c.class) {
+                let wanted: Vec<String> = f
+                    .classes
+                    .iter()
+                    .filter(|(k, _)| a.kinds.iter().any(|x| x.accepts(**k)))
+                    .flat_map(|(_, v)| v)
+                    .map(|v| format!("'{}'", v.replace('\'', "''")))
+                    .collect();
+                filter = format!("{filter} AND {class} IN ({})", wanted.join(","));
+            }
+            // TOP n+1: more than n rows means some are missing, even if the server does not say so.
+            let q = format!(
+                "SELECT TOP {} {} FROM {} WHERE {filter}",
+                f.max_rows + 1,
+                wanted_columns(f).join(","),
+                f.table
+            );
+            u.query_pairs_mut().extend_pairs([
+                ("REQUEST", "doQuery"),
+                ("LANG", "ADQL"),
+                ("FORMAT", &f.format),
+                ("QUERY", &q),
+            ]);
+        }
+        Protocol::Vizier => {
+            u.query_pairs_mut()
+                .extend_pairs([
+                    ("-source", f.table.as_str()),
+                    ("-c", &vizier_position(a.pos)),
+                    ("-c.rs", &format!("{:.3}", a.radius)),
+                    ("-out.max", &(f.max_rows + 1).to_string()),
+                    ("-out", &wanted_columns(f).join(",")),
+                ])
+                .extend_pairs(&f.constraints);
+        }
+        Protocol::Cone => return crate::sweep::cone_address(base, a.pos, a.radius),
+        Protocol::Skybot => {
+            u.query_pairs_mut().extend_pairs([
+                ("-ep", format!("{:.6}", julian_date(a.date)).as_str()),
+                ("-ra", &ra),
+                ("-dec", &dec),
+                ("-rd", &format!("{:.6}", a.radius / 3600.0)),
+                ("-mime", "text"),
+                ("-output", "basic"),
+                ("-loc", "500"),
+            ]);
+        }
+        Protocol::Tns | Protocol::Exoplanets => {}
+    }
+    Ok(u)
+}
+
+/// Always with decimals and sign: VizieR rejects "150 +40".
+pub fn vizier_position(p: Position) -> String {
+    format!("{:.7} {:+.7}", p.ra, p.dec)
+}
+
+fn wanted_columns(f: &Source) -> Vec<String> {
+    let mut v: Vec<String> = vec![];
+    if let Some(c) = &f.columns {
+        let all = [Some(&c.name), Some(&c.ra), Some(&c.dec)].into_iter().chain(c.error.iter().map(Some)).chain([
+            c.class.as_ref(),
+            c.pmra.as_ref(),
+            c.pmdec.as_ref(),
+            c.epoch.as_ref(),
+            c.log_diameter.as_ref(),
+        ]);
+        for n in all.flatten() {
+            if !v.contains(n) {
+                v.push(n.clone());
+            }
+        }
+    }
+    v
+}
+
+/// Empty and NaN cells are missing values; any other text must be a number.
+pub fn number(cell: &str, column: &str) -> Result<Option<f64>, Error> {
+    match cell {
+        "" | "NaN" => Ok(None),
+        s => match s.parse::<f64>() {
+            Ok(v) if v.is_finite() => Ok(Some(v)),
+            _ => Err(bad(format!("{column} is not a number: {:?}", clean(s)))),
+        },
+    }
+}
+
+/// Turns the table into rows. Columns and units are checked even when it comes empty.
+pub fn interpret(f: &Source, t: &votable::Table) -> Result<Vec<Row>, Error> {
+    let c = f.columns.as_ref().ok_or_else(|| bad("no columns"))?;
+    let (name, ra, dec) = (t.column(&c.name)?, t.column(&c.ra)?, t.column(&c.dec)?);
+    let unit = |i: usize| t.columns[i].unit.as_str();
+    let wrong = |i: usize| bad(format!("unexpected unit {:?} in {}", unit(i), t.columns[i].name));
+    let errors: Vec<(usize, f64)> = c
+        .error
+        .iter()
+        .map(|n| {
+            let i = t.column(n)?;
+            match unit(i) {
+                "arcsec" => Ok((i, 1.0)),
+                "mas" => Ok((i, 1e-3)),
+                "deg" => Ok((i, 3600.0)),
+                _ => Err(wrong(i)),
+            }
+        })
+        .collect::<Result<_, _>>()?;
+    let optional = |n: &Option<String>, units: &[&str]| -> Result<Option<usize>, Error> {
+        let Some(n) = n else { return Ok(None) };
+        let i = t.column(n)?;
+        if units.is_empty() || units.contains(&unit(i)) { Ok(Some(i)) } else { Err(wrong(i)) }
+    };
+    // The cone standard fixes degrees, and some services leave the unit out.
+    let degrees = |i: usize| unit(i) == "deg" || (f.protocol == Protocol::Cone && unit(i).is_empty());
+    if let Some(i) = [ra, dec].into_iter().find(|i| !degrees(*i)) {
+        return Err(wrong(i));
+    }
+    let motion = ["mas/yr", "mas.yr**-1", "mas.yr-1"];
+    let (class, pmra, pmdec) = (optional(&c.class, &[])?, optional(&c.pmra, &motion)?, optional(&c.pmdec, &motion)?);
+    let (epoch, diameter) = (optional(&c.epoch, &["yr"])?, optional(&c.log_diameter, &["log(0.1arcmin)"])?);
+    if t.rows.len() > f.max_rows as usize {
+        return Err(Error::Truncated(format!("more than {} rows", f.max_rows)));
+    }
+    let mut out = vec![];
+    for r in &t.rows {
+        let value = |i: usize| number(&r[i], &t.columns[i].name);
+        let maybe = |i: Option<usize>| i.map(value).transpose().map(Option::flatten);
+        let k = class.map(|i| r[i].clone()).filter(|s| !s.is_empty());
+        let (Some(a), Some(d)) = (value(ra)?, value(dec)?) else {
+            return Err(bad("row without a position"));
+        };
+        let mut error: Option<f64> = None;
+        for (i, factor) in &errors {
+            if let Some(e) = value(*i)? {
+                if e < 0.0 {
+                    return Err(bad("negative position error"));
+                }
+                error = Some(error.unwrap_or(0.0).max(e * factor));
+            }
+        }
+        let (kind, reliable) = f.classify(k.as_deref());
+        // PGC lists every alias in one cell, separated by runs of spaces.
+        let label = if diameter.is_some() { r[name].split("  ").next().unwrap_or("") } else { &r[name] };
+        let row = Row {
+            error,
+            kind,
+            reliable,
+            pm: maybe(pmra)?.zip(maybe(pmdec)?),
+            epoch: maybe(epoch)?.or(f.epoch),
+            size: maybe(diameter)?.map(|l| 10f64.powf(l) * 6.0 / 2.0),
+            class: k.as_deref().map(clean),
+            ..Row::new(
+                if label.is_empty() { "(unnamed)".into() } else { clean(label) },
+                Position::new(a, d).map_err(bad)?,
+            )
+        };
+        // Dropped last: even a row we do not want must be well formed.
+        if !k.is_some_and(|k| f.ignore.contains(&k)) {
+            out.push(row);
+        }
+    }
+    Ok(out)
+}
+
+/// Every row must lie where we asked. Catches RA in hours or swapped columns.
+pub fn inside(rows: &[Row], p: Position, radius: f64) -> Result<(), Error> {
+    match rows.iter().map(|f| p.separation(&f.pos)).find(|s| *s > radius * 1.05 + 2.0) {
+        Some(s) => Err(bad(format!("it returns an object {s:.0}\" away after asking for {radius:.0}\""))),
+        None => Ok(()),
+    }
+}
+
+/// Repeats within one source (several observations of one object): the closest stays, and one
+/// without a class gives way to one that has it.
+fn without_repeats(mut v: Vec<Match>) -> Vec<Match> {
+    let nearest = |a: &Match, b: &Match| a.separation_arcsec.total_cmp(&b.separation_arcsec);
+    v.sort_by(|a, b| (a.kind == Kind::Unknown).cmp(&(b.kind == Kind::Unknown)).then(nearest(a, b)));
+    let mut q: Vec<Match> = vec![];
+    for c in v {
+        let same = |x: &Match| x.kind == c.kind || c.kind == Kind::Unknown;
+        if !q.iter().any(|x| same(x) && x.position.separation(&c.position) < 0.5) {
+            q.push(c);
+        }
+    }
+    q.sort_by(nearest);
+    q
+}
+
+impl Engine {
+    pub fn new() -> Result<Self, String> {
+        Ok(Self { net: Net::new()?, db: Mutex::new(store::open()?) })
+    }
+
+    pub fn with_db<T>(&self, f: impl FnOnce(&Connection) -> T) -> T {
+        f(&self.db.lock().unwrap_or_else(|e| e.into_inner()))
+    }
+
+    /// Remembers for half an hour which servers failed, so each lookup does not wait for them again.
+    pub fn recall_down(&self) -> Vec<String> {
+        let since = (Utc::now() - TimeDelta::minutes(30)).to_rfc3339();
+        let v: Vec<String> = self
+            .with_db(|d| -> rusqlite::Result<Vec<String>> {
+                d.prepare("SELECT substr(key,6) FROM meta WHERE key LIKE 'down:%' AND value>?1")?
+                    .query_map([since], |r| r.get(0))?
+                    .collect()
+            })
+            .unwrap_or_default();
+        self.net.mark_down(v.clone());
+        v
+    }
+
+    pub fn save_down(&self, before: &[String]) {
+        for h in self.net.list_down().iter().filter(|h| !before.contains(h)) {
+            // Only a speed hint: if it cannot be saved, nothing is lost.
+            let _ = self.with_db(|d| store::set_meta(d, &format!("down:{h}"), &Utc::now().to_rfc3339()));
+        }
+    }
+
+    pub fn health(&self, id: &str) -> Health {
+        self.with_db(|d| store::health(d, id)).unwrap_or_default()
+    }
+
+    async fn once(&self, f: &Source, base: &str, a: Ask<'_>, has_mirror: bool) -> Result<Vec<Row>, Error> {
+        let r = self.net.get(address(f, base, a)?, MAX_BYTES, f.seconds, has_mirror).await?;
+        if let Err(e) = check_status(&r) {
+            // A 400 with a VOTable inside tells which column is missing: use it.
+            return match (r.text().map(|t| votable::read(t, true)), e) {
+                (Ok(Err(Error::Contract(m))), Error::Contract(h)) => Err(bad(format!("{h}: {}", clean(&m)))),
+                (_, e) => Err(e),
+            };
+        }
+        if f.protocol == Protocol::Skybot && r.status == StatusCode::NO_CONTENT {
+            return Ok(vec![]);
+        }
+        let rows = match f.protocol {
+            Protocol::Skybot => skybot::read(r.text()?)?,
+            p => interpret(f, &votable::read(r.text()?, p == Protocol::Tap)?)?,
+        };
+        inside(&rows, a.pos, f.fast_star_radius.unwrap_or(0.0).max(a.radius))?;
+        Ok(rows)
+    }
+
+    /// Main address, then mirrors. `Ok` only with a valid answer.
+    pub async fn ask(&self, f: &Source, a: Ask<'_>) -> Result<Vec<Row>, Error> {
+        if f.protocol.is_local() {
+            self.refresh(f).await?;
+            return self.with_db(|d| local::search(d, &f.id, a.pos, a.radius));
+        }
+        let mut reason: Option<Error> = None;
+        let n = f.urls.len();
+        let skipped = self.net.list_down().iter().any(|h| f.urls[0].contains(h.as_str()));
+        for (i, base) in f.urls.iter().enumerate() {
+            let start = Instant::now();
+            let mut r = self.once(f, base, a, i + 1 < n).await;
+            // Without a mirror, a quick failure deserves another try. A slow one does not.
+            if n == 1 && matches!(r, Err(Error::Outage(_))) && start.elapsed().as_secs() < 15 {
+                tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                r = self.once(f, base, a, false).await;
+            }
+            match r {
+                Ok(v) => return Ok(v),
+                Err(e @ Error::Truncated(_)) => return Err(e),
+                // A broken contract says more than an outage: that is the one to report.
+                Err(e) if !matches!(reason, Some(Error::Contract(_))) => reason = Some(e),
+                Err(_) => {}
+            }
+        }
+        // The main server was skipped because it failed recently: one chance before giving up.
+        if n > 1
+            && skipped
+            && let Ok(v) = self.once(f, &f.urls[0], a, false).await
+        {
+            return Ok(v);
+        }
+        Err(reason.unwrap_or_else(|| Error::Outage("no addresses".into())))
+    }
+
+    /// Brings the local copy up to date. If that fails, a recent copy still counts.
+    pub async fn refresh(&self, f: &Source) -> Result<(), Error> {
+        let (r, limit) = if f.protocol == Protocol::Tns {
+            (self.refresh_tns(&f.urls[0]).await, TimeDelta::hours(72))
+        } else {
+            (self.refresh_exoplanets(&f.urls[0]).await, TimeDelta::days(30))
+        };
+        let failure = r.as_ref().err().map(|e| clean(&e.to_string())).unwrap_or_default();
+        let _ = self.with_db(|d| store::set_meta(d, &format!("{}_failure", f.id), &failure));
+        self.with_db(|d| local::is_current(d, &f.id, Utc::now(), limit)).map_err(|e| r.err().unwrap_or(e))
+    }
+
+    async fn download(&self, url: &str, max: usize) -> Result<Vec<u8>, Error> {
+        let u = Url::parse(url).map_err(|e| bad(e.to_string()))?;
+        let r = self.net.get(u, max, 180, false).await?;
+        check_status(&r)?;
+        Ok(r.body)
+    }
+
+    async fn write<T: Send + 'static>(
+        &self,
+        job: impl FnOnce(&mut Connection) -> Result<T, Error> + Send + 'static,
+    ) -> Result<T, Error> {
+        tokio::task::spawn_blocking(move || job(&mut store::open().map_err(Error::Outage)?))
+            .await
+            .map_err(|e| Error::Outage(e.to_string()))?
+    }
+
+    async fn refresh_tns(&self, url: &str) -> Result<(), Error> {
+        let now = Utc::now();
+        let until = || self.with_db(|d| store::meta_time(d, "tns_until"));
+        let midnight = now.date_naive().and_hms_opt(0, 0, 0).map(|d| d.and_utc()).unwrap_or(now);
+        let tried = self.with_db(|d| store::meta_time(d, "tns_tried"));
+        if until().is_none_or(|u| u < midnight) && tried.is_none_or(|t| now - t > TimeDelta::minutes(30)) {
+            let _ = self.with_db(|d| store::set_meta(d, "tns_tried", &now.to_rfc3339()));
+            let zip = self.download(url, 80_000_000).await?;
+            self.write(|db| local::import_tns(db, zip, local::MIN_TNS)).await?;
+        }
+        // Then the hourly files of today. The newest may not be out yet: that is not a failure.
+        loop {
+            let last = self.with_db(|d| store::meta_time(d, "tns_hour"));
+            let next = last.into_iter().chain(until()).fold(midnight, DateTime::max);
+            if now - next < TimeDelta::hours(1) {
+                return Ok(());
+            }
+            let hour = url.replace(".csv.zip", &format!("_{:02}.csv.zip", next.hour() + 1));
+            let Ok(zip) = self.download(&hour, 5_000_000).await else { return Ok(()) };
+            if !self.write(move |db| local::update_tns(db, zip, next)).await? {
+                return Ok(());
+            }
+        }
+    }
+
+    async fn refresh_exoplanets(&self, url: &str) -> Result<(), Error> {
+        let last = self.with_db(|d| store::meta_time(d, "exoplanets_until"));
+        if last.is_some_and(|l| Utc::now() - l < TimeDelta::days(3)) {
+            return Ok(());
+        }
+        let csv = self.download(url, 20_000_000).await?;
+        self.write(move |db| local::import_exoplanets(db, &csv, local::MIN_EXOPLANETS)).await.map(|_| ())
+    }
+
+    /// Catalogues covering the point, according to the CDS. `None` if it could not be known.
+    async fn coverage(&self, sources: &[Source], p: Position) -> Option<HashSet<String>> {
+        let ids: Vec<String> = sources.iter().filter_map(|f| f.moc.as_ref()).map(|m| format!("ID={m}")).collect();
+        self.covering(&ids.join("||"), p).await.ok()
+    }
+
+    pub async fn covering(&self, filter: &str, p: Position) -> Result<HashSet<String>, Error> {
+        let mut u = Url::parse(COVERAGE).map_err(|e| bad(e.to_string()))?;
+        u.query_pairs_mut().extend_pairs([
+            ("RA", format!("{:.5}", p.ra).as_str()),
+            ("DEC", &format!("{:.5}", p.dec)),
+            ("SR", "0.0014"),
+            ("get", "id"),
+            ("expr", filter),
+        ]);
+        let r = self.net.get(u, 1_000_000, 40, false).await?;
+        check_status(&r)?;
+        let v: HashSet<String> = r.text()?.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
+        if v.iter().any(|l| l.contains(['<', ' ']) || !l.contains('/')) {
+            return Err(bad("the coverage service did not return identifiers"));
+        }
+        Ok(v)
+    }
+
+    async fn report(&self, f: &Source, q: Question) -> Report {
+        let start = Instant::now();
+        let minimum = SIGMA_MARGINAL * q.error.hypot(f.error_floor) + 1.0;
+        let radius = f.radius.max(minimum);
+        let ask = |radius| Ask { pos: q.pos, radius, date: q.date, kinds: &[] };
+        let mut r = self.ask(f, ask(radius)).await;
+        let mut detail = None;
+        if matches!(r, Err(Error::Truncated(_))) && radius > minimum {
+            r = self.ask(f, ask(minimum)).await;
+            detail = Some(format!("crowded field: radius cut to {minimum:.0}\""));
+        }
+        let health = self.health(&f.id);
+        let (mut matches, mut hosts) = (vec![], vec![]);
+        let status = match r {
+            Err(e) => {
+                detail = Some(clean(&e.to_string()));
+                Status::Failed
+            }
+            Ok(rows) => {
+                for x in &rows {
+                    let (c, near) = cross(&f.id, x, q.pos, q.error, f.error_floor, decimal_year(q.date));
+                    if x.kind == Kind::Galaxy && !c.compatible {
+                        // With a known size, only galaxies whose disc (and a bit more) reaches the point.
+                        if x.size.is_none_or(|s| c.separation_arcsec <= s * 1.3) {
+                            hosts.push(c);
+                        }
+                    } else if near {
+                        matches.push(c);
+                    }
+                }
+                if !matches.is_empty() {
+                    Status::Match
+                } else if let Some(m) = &health.quarantine {
+                    detail = Some(format!("it answered empty, but it is quarantined: {m}"));
+                    Status::Quarantined
+                } else {
+                    Status::Empty
+                }
+            }
+        };
+        if f.protocol.is_local() && status != Status::Failed {
+            detail = self.with_db(|d| local::describe(d, &f.id));
+        }
+        hosts = without_repeats(hosts);
+        hosts.truncate(5);
+        Report {
+            source: f.id.clone(),
+            title: f.title.clone(),
+            country: f.country.clone(),
+            essential: f.essential.clone(),
+            status,
+            detail,
+            coverage_known: f.all_sky,
+            last_good_check: health.last_good,
+            ms: start.elapsed().as_millis() as u64,
+            matches: without_repeats(matches),
+            hosts,
+        }
+    }
+
+    pub async fn look(self: Arc<Self>, sources: Vec<Source>, q: Question) -> Vec<Report> {
+        let mut tasks = JoinSet::new();
+        for (n, f) in sources.iter().cloned().enumerate() {
+            let me = self.clone();
+            tasks.spawn(async move { (n, me.report(&f, q).await) });
+        }
+        let (covered, mut reports) = tokio::join!(self.coverage(&sources, q.pos), tasks.join_all());
+        reports.sort_by_key(|r| r.0);
+        let mut out = vec![];
+        for (n, mut r) in reports {
+            if let (Some(c), Some(m)) = (&covered, &sources[n].moc) {
+                r.coverage_known = true;
+                // Coverage only qualifies an empty answer; it never skips a question or hides a failure.
+                if r.status == Status::Empty && !c.contains(m) {
+                    r.status = Status::NotCovered;
+                }
+            }
+            out.push(r);
+        }
+        out
+    }
+}

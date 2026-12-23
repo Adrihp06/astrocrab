@@ -1,0 +1,26 @@
+id = "legacy"
+title = "DESI Legacy Imaging Surveys DR10"
+country = "USA"
+protocol = "cone"
+urls = ["https://datalab.noirlab.edu/scs/ls_dr10/tractor"]
+seconds = 55
+radius = 5.0
+error_floor = 0.2
+
+[columns]
+name = "ls_id"
+ra = "ra"
+dec = "dec"
+
+[[canaries]]
+kind = "known"
+ra = 187.2779158
+dec = 2.0523887
+name = "10995475558695725"
+tolerance = 0.5
+
+[[canaries]]
+kind = "empty"
+ra = 187.3
+dec = 2.06
+radius = 1.5

@@ -1,0 +1,29 @@
+id = "racs"
+title = "RACS-mid (ASKAP, radio)"
+country = "Australia"
+protocol = "tap"
+urls = ["https://casda.csiro.au/casda_vo_tools/tap/sync"]
+seconds = 40
+table = "AS110.racs_mid_sources_v01"
+format = "votable"
+radius = 15.0
+error_floor = 2.0
+
+[columns]
+name = "name"
+ra = "ra"
+dec = "dec"
+error = ["e_ra", "e_dec"]
+
+[[canaries]]
+kind = "known"
+ra = 187.2768073
+dec = 2.0512441
+name = "RACS-MID1 J122906.4+020304"
+tolerance = 1.0
+
+[[canaries]]
+kind = "empty"
+ra = 187.3
+dec = 2.06
+radius = 1.5

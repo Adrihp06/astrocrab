@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE VOTABLE SYSTEM "http://cdsweb.u-strasbg.fr/xml/VOTable.dtd">
+<VOTABLE version="1.0">
+ <DESCRIPTION>
+   Mikulski Archive for Space Telescopes (MAST)    archive.stsci.edu
+   send questions to: archive@stsci.edu
+ </DESCRIPTION>
+<DEFINITIONS>
+  <COOSYS ID="myJ2000" system="eq_FK5" equinox="2000." epoch="2000."/>
+</DEFINITIONS>
+<RESOURCE type="results">
+<INFO name="QUERY_STATUS" value="OK"></INFO>
+<PARAM ID="param_RA" name="RA" datatype="float" unit="deg" value="102.2"></PARAM>
+<PARAM ID="param_DEC" name="DEC" datatype="float" unit="deg" value="28.5"></PARAM>
+<PARAM ID="param_max_records" name="max_records" datatype="int" value="2000"></PARAM>
+<PARAM ID="param_verb" name="verb" datatype="int" value="1"></PARAM>
+<PARAM ID="param_ordercolumn1" datatype="char" name="ordercolumn1" value="ang_sep" arraysize="*"></PARAM>
+<PARAM ID="param_ordercolumn2" datatype="char" name="ordercolumn2" value="iue_cam_no" arraysize="*"></PARAM>
+<PARAM ID="param_ordercolumn3" datatype="char" name="ordercolumn3" value="iue_image_no" arraysize="*"></PARAM>
+<PARAM ID="param_sr" name="sr" datatype="float" unit="deg" value="0.5"></PARAM>
+<PARAM ID="param_coordformat" datatype="char" name="coordformat" value="sex" arraysize="*"></PARAM>
+<PARAM ID="param_mission" datatype="char" name="mission" value="iue" arraysize="*"></PARAM>
+<PARAM ID="param_found_rows" name="found_rows" datatype="int" value="19"></PARAM>
+<TABLE name="IUE">
+<DESCRIPTION>MAST IUE Search: 19 row(s) returned!</DESCRIPTION>
+<FIELD ID="iue_data_id" name="Data ID" datatype="char" ucd="ID_MAIN" arraysize="*"  ><DESCRIPTION>Observation Identifier; Camera and Image sequence number; Always 8 characters
+   </DESCRIPTION>
+</FIELD>
+<FIELD ID="iue_go_object_name" name="GO Object Name" datatype="char" ucd="ID_TARGET" arraysize="*" ><DESCRIPTION>Original target name assigned by Guest Observer (uppercase); not homogeneous
+   </DESCRIPTION>
+</FIELD>
+<FIELD ID="iue_target_name" name="Target Name" datatype="char" ucd="ID_TARGET" arraysize="*" ><DESCRIPTION>Target name assigned by MAST Staff using preferred NED/SIMBAD name where possible;  Mixed Case
+   </DESCRIPTION>
+</FIELD>
+<FIELD ID="iue_ra2000" name="RA (J2000)" datatype="double" ucd="POS_EQ_RA_MAIN" unit="deg" ref="myJ2000" ><DESCRIPTION>Right Ascension (J2000)
+   </DESCRIPTION>
+</FIELD>
+<FIELD ID="iue_dec2000" name="Dec (J2000)" datatype="double" ucd="POS_EQ_DEC_MAIN" unit="deg" ref="myJ2000" ><DESCRIPTION>Declination (J2000)
+   </DESCRIPTION>
+</FIELD>
+<FIELD ID="iue_com_exp_time" name="Exp Time" datatype="int" ucd="TIME_EXPTIME" unit="s"><DESCRIPTION>Commanded exposure time
+   </DESCRIPTION>
+</FIELD>
+<FIELD ID="iue_disp" name="Disp" datatype="char" ucd="INST_DISPERSION" arraysize="*" ><DESCRIPTION>Spectrograph dispersion (high or low)
+   </DESCRIPTION>
+</FIELD>
+<FIELD ID="iue_aper" name="Aper" datatype="char" ucd="INST_APERT" arraysize="*" ><DESCRIPTION>Spectrograph aperture used
+   </DESCRIPTION>
+</FIELD>
+<FIELD ID="iue_category" name="Category" datatype="int" ucd="CLASS_OBJECT" arraysize="*" ><DESCRIPTION>Also called Object Class. See  href=&quot;/iue/manual/newsips/node159.html#IUECLAS&quot;  IUE Object Class Translations
+   </DESCRIPTION>
+</FIELD>
+<FIELD ID="iue_obs_start_time" name="Obs Start Time" datatype="char" ucd="TIME_DATE" arraysize="*" ><DESCRIPTION>Observation start time
+   </DESCRIPTION>
+</FIELD>
+<FIELD ID="iue_program_id" name="Program ID" datatype="char" ucd="OBS_ID" arraysize="*" ><DESCRIPTION>Program ID.. NASA, ESA, and SERC followed different naming conventions.
+   </DESCRIPTION>
+</FIELD>
+<FIELD ID="iue_hlsp" name="High-Level Science Products" datatype="int" ><DESCRIPTION>Number of High Level Science Products (HLSP) available from MAST
+   </DESCRIPTION>
+</FIELD>
+<FIELD ID="iue_reference" name="Ref" datatype="int" ucd="REFER_CODE" ><DESCRIPTION>The number of known literature references associated with data set name.
+   </DESCRIPTION>
+</FIELD>
+<FIELD ID="ang_sep" name="Ang Sep (')" datatype="float" ucd="POS_ANG_DIST_GENERAL" unit="arcmin"><DESCRIPTION>Angular Separation</DESCRIPTION></FIELD>
+<DATA>
+<TABLEDATA>
+<TR>
+<TD>LWP07088</TD><TD>IR GEM</TD><TD>V* IR Gem</TD><TD>101.89394166667</TD><TD>28.106397222222</TD><TD>1800</TD><TD>LOW</TD><TD>LARGE</TD><TD>54</TD><TD>1985-11-13 08:03:25.000</TD><TD>CVHPS</TD><TD></TD><TD>1</TD><TD>28.620</TD>
+</TR>
+<TR>
+<TD>LWP07089</TD><TD>IR GEM</TD><TD>V* IR Gem</TD><TD>101.89394166667</TD><TD>28.106397222222</TD><TD>1800</TD><TD>LOW</TD><TD>LARGE</TD><TD>54</TD><TD>1985-11-13 09:17:49.000</TD><TD>CVHPS</TD><TD></TD><TD>1</TD><TD>28.620</TD>
+</TR>
+<TR>
+<TD>LWP07102</TD><TD>IR GEM</TD><TD>V* IR Gem</TD><TD>101.89394166667</TD><TD>28.106397222222</TD><TD>1800</TD><TD>LOW</TD><TD>LARGE</TD><TD>54</TD><TD>1985-11-15 09:26:41.000</TD><TD>CVHPS</TD><TD></TD><TD>1</TD><TD>28.620</TD>
+</TR>
+<TR>
+<TD>LWP17696</TD><TD>IR GEM</TD><TD>V* IR Gem</TD><TD>101.89394166667</TD><TD>28.106397222222</TD><TD>1200</TD><TD>LOW</TD><TD>LARGE</TD><TD>54</TD><TD>1990-04-05 01:28:25.000</TD><TD>LI139</TD><TD></TD><TD>1</TD><TD>28.620</TD>
+</TR>
+<TR>
+<TD>LWP17697</TD><TD>IR GEM</TD><TD>V* IR Gem</TD><TD>101.89394166667</TD><TD>28.106397222222</TD><TD>780</TD><TD>LOW</TD><TD>LARGE</TD><TD>54</TD><TD>1990-04-05 07:18:18.000</TD><TD>LI139</TD><TD></TD><TD>1</TD><TD>28.620</TD>
+</TR>
+<TR>
+<TD>SWP27099</TD><TD>IR GEM</TD><TD>V* IR Gem</TD><TD>101.89394166667</TD><TD>28.106397222222</TD><TD>1800</TD><TD>LOW</TD><TD>LARGE</TD><TD>54</TD><TD>1985-11-13 07:24:00.000</TD><TD>CVHPS</TD><TD></TD><TD>1</TD><TD>28.620</TD>
+</TR>
+<TR>
+<TD>SWP27100</TD><TD>IR GEM</TD><TD>V* IR Gem</TD><TD>101.89394166667</TD><TD>28.106397222222</TD><TD>1800</TD><TD>LOW</TD><TD>LARGE</TD><TD>54</TD><TD>1985-11-13 08:40:05.000</TD><TD>CVHPS</TD><TD></TD><TD>1</TD><TD>28.620</TD>
+</TR>
+<TR>
+<TD>SWP27101</TD><TD>IR GEM</TD><TD>V* IR Gem</TD><TD>101.89394166667</TD><TD>28.106397222222</TD><TD>3300</TD><TD>LOW</TD><TD>LARGE</TD><TD>54</TD><TD>1985-11-13 09:53:55.000</TD><TD>CVHPS</TD><TD></TD><TD>1</TD><TD>28.620</TD>
+</TR>
+<TR>
+<TD>SWP27114</TD><TD>IR GEM</TD><TD>V* IR Gem</TD><TD>101.89394166667</TD><TD>28.106397222222</TD><TD>1800</TD><TD>LOW</TD><TD>LARGE</TD><TD>54</TD><TD>1985-11-15 08:47:15.000</TD><TD>CVHPS</TD><TD></TD><TD>1</TD><TD>28.620</TD>
+</TR>
+<TR>
+<TD>SWP27115</TD><TD>IR GEM</TD><TD>V* IR Gem</TD><TD>101.89394166667</TD><TD>28.106397222222</TD><TD>2760</TD><TD>LOW</TD><TD>LARGE</TD><TD>54</TD><TD>1985-11-15 10:02:48.000</TD><TD>CVHPS</TD><TD></TD><TD>1</TD><TD>28.620</TD>
+</TR>
+<TR>
+<TD>SWP38524</TD><TD>IR GEM</TD><TD>V* IR Gem</TD><TD>101.89394166667</TD><TD>28.106397222222</TD><TD>1068</TD><TD>LOW</TD><TD>LARGE</TD><TD>54</TD><TD>1990-04-05 02:03:21.000</TD><TD>LI139</TD><TD></TD><TD>2</TD><TD>28.620</TD>
+</TR>
+<TR>
+<TD>SWP38525</TD><TD>IR GEM</TD><TD>V* IR Gem</TD><TD>101.89394166667</TD><TD>28.106397222222</TD><TD>900</TD><TD>LOW</TD><TD>LARGE</TD><TD>54</TD><TD>1990-04-05 03:09:32.000</TD><TD>LI139</TD><TD></TD><TD>1</TD><TD>28.620</TD>
+</TR>
+<TR>
+<TD>SWP38526</TD><TD>IR GEM</TD><TD>V* IR Gem</TD><TD>101.89394166667</TD><TD>28.106397222222</TD><TD>900</TD><TD>LOW</TD><TD>LARGE</TD><TD>54</TD><TD>1990-04-05 04:01:42.000</TD><TD>LI139</TD><TD></TD><TD>1</TD><TD>28.620</TD>
+</TR>
+<TR>
+<TD>SWP38527</TD><TD>IR GEM</TD><TD>V* IR Gem</TD><TD>101.89394166667</TD><TD>28.106397222222</TD><TD>900</TD><TD>LOW</TD><TD>LARGE</TD><TD>54</TD><TD>1990-04-05 05:00:30.000</TD><TD>LI139</TD><TD></TD><TD>1</TD><TD>28.620</TD>
+</TR>
+<TR>
+<TD>SWP38528</TD><TD>IR GEM</TD><TD>V* IR Gem</TD><TD>101.89394166667</TD><TD>28.106397222222</TD><TD>900</TD><TD>LOW</TD><TD>LARGE</TD><TD>54</TD><TD>1990-04-05 05:57:49.000</TD><TD>LI139</TD><TD></TD><TD>1</TD><TD>28.620</TD>
+</TR>
+<TR>
+<TD>SWP38529</TD><TD>IR GEM</TD><TD>V* IR Gem</TD><TD>101.89394166667</TD><TD>28.106397222222</TD><TD>900</TD><TD>LOW</TD><TD>LARGE</TD><TD>54</TD><TD>1990-04-05 07:54:00.000</TD><TD>LI139</TD><TD></TD><TD>1</TD><TD>28.620</TD>
+</TR>
+<TR>
+<TD>SWP38530</TD><TD>IR GEM</TD><TD>V* IR Gem</TD><TD>101.89394166667</TD><TD>28.106397222222</TD><TD>900</TD><TD>LOW</TD><TD>LARGE</TD><TD>54</TD><TD>1990-04-05 08:37:33.000</TD><TD>LI139</TD><TD></TD><TD>1</TD><TD>28.620</TD>
+</TR>
+<TR>
+<TD>LWR09468</TD><TD>IR GEM</TD><TD>V* IR Gem</TD><TD>101.915475</TD><TD>28.081094444444</TD><TD>3600</TD><TD>LOW</TD><TD>LARGE</TD><TD>54</TD><TD>1980-12-10 02:47:43.000</TD><TD>CVCPS</TD><TD></TD><TD>4</TD><TD>29.287</TD>
+</TR>
+<TR>
+<TD>SWP10791</TD><TD>IR GEM</TD><TD>V* IR Gem</TD><TD>101.915475</TD><TD>28.081094444444</TD><TD>7200</TD><TD>LOW</TD><TD>LARGE</TD><TD>54</TD><TD>1980-12-10 03:50:10.000</TD><TD>CVCPS</TD><TD></TD><TD>5</TD><TD>29.287</TD>
+</TR>
+</TABLEDATA>
+</DATA>
+</TABLE>
+</RESOURCE>
+</VOTABLE>

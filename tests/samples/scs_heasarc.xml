@@ -1,0 +1,698 @@
+<?xml version="1.0"?>
+<VOTABLE xmlns="http://www.ivoa.net/xml/VOTable/v1.3" xsi:schemaLocation="http://www.ivoa.net/xml/VOTable/v1.3 http://www.ivoa.net/xml/VOTable/v1.3" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="1.4">
+ <RESOURCE type="results">
+  <INFO name="Info: Name resolution" value="Position 187.2779,2.0524 corresponds to J2000 decimal coordinates:187.2779 2.0524"/>
+  <TABLE>
+   <DESCRIPTION>Query result for:&#xA;select __row, obsid, status, name, ra, dec, time, detector, grating, exposure, type, pi, public_date,  degrees(2*asin(sqrt(power(sin((radians(  dec  ) - 0.035821137567931614)/2),2) +cos(radians(  dec  ))*cos(0.035821137567931614)*power(sin((radians(  ra  ) - 3.2686159712206884)/2),2))))*60  as &quot;_offset&quot; from chanmaster where  (  ( (( power(sin((radians(  dec  ) - 0.035821137567931614)/2),2) +cos(radians(  dec  ))*cos(0.035821137567931614)*power(sin((radians(  ra  ) - 3.2686159712206884)/2),2)&lt;7.615435475336095E-9) and (  dec     between   2.0424   and   2.0624)) )  ) limit 10001</DESCRIPTION>
+   <FIELD datatype="char" arraysize="*" name="__row"/>
+   <FIELD datatype="int" ucd="meta.id;obs" name="obsid" width="5" ID="DataLinkID">
+    <DESCRIPTION>Observation Identifier</DESCRIPTION>
+   </FIELD>
+   <FIELD datatype="char" arraysize="*" ucd="meta.code.status;obs" name="status">
+    <DESCRIPTION>Status of Observation</DESCRIPTION>
+   </FIELD>
+   <FIELD datatype="char" arraysize="*" ucd="ID_MAIN" name="name">
+    <DESCRIPTION>Target Designation</DESCRIPTION>
+   </FIELD>
+   <FIELD unit="deg" datatype="double" ucd="POS_EQ_RA_MAIN" precision="F5" name="ra">
+    <DESCRIPTION>Right Ascension</DESCRIPTION>
+   </FIELD>
+   <FIELD unit="deg" datatype="double" ucd="POS_EQ_DEC_MAIN" precision="F5" name="dec">
+    <DESCRIPTION>Declination</DESCRIPTION>
+   </FIELD>
+   <FIELD unit="d" datatype="double" ucd="time.start;obs" name="time">
+    <DESCRIPTION>Start Time of Observation (UTC)</DESCRIPTION>
+   </FIELD>
+   <FIELD datatype="char" arraysize="*" ucd="instr;instr.det" name="detector">
+    <DESCRIPTION>Detector</DESCRIPTION>
+   </FIELD>
+   <FIELD datatype="char" arraysize="*" ucd="instr;instr.det" name="grating">
+    <DESCRIPTION>Grating Setting</DESCRIPTION>
+   </FIELD>
+   <FIELD unit="s" datatype="double" ucd="time.duration;obs.exposure" precision="F0" name="exposure">
+    <DESCRIPTION>Actual Exposure Time If Observed, Otherwise the Approved Exposure (s)</DESCRIPTION>
+   </FIELD>
+   <FIELD datatype="char" arraysize="*" ucd="meta.note;obs" name="type">
+    <DESCRIPTION>Type of Observation (GO,GTO,CAL,TOO,DDT)</DESCRIPTION>
+   </FIELD>
+   <FIELD datatype="char" arraysize="*" ucd="meta.id.PI" name="pi">
+    <DESCRIPTION>PI of Observation</DESCRIPTION>
+   </FIELD>
+   <FIELD unit="d" datatype="int" ucd="time.release" name="public_date">
+    <DESCRIPTION>Public Date</DESCRIPTION>
+   </FIELD>
+   <FIELD datatype="double" precision="F4" name="Search_Offset"/>
+   <DATA>
+    <TABLEDATA><TR>
+ <TD>13940</TD>
+ <TD>4876</TD>
+ <TD>archived</TD>
+ <TD>3C273-JET</TD>
+ <TD>187.27583</TD>
+ <TD>2.05011</TD>
+ <TD>52967.9644</TD>
+ <TD>ACIS-S</TD>
+ <TD>NONE</TD>
+ <TD>41300.0</TD>
+ <TD>GO</TD>
+ <TD>Jester</TD>
+ <TD>53344</TD>
+ <TD>0.1851611110686475</TD>
+</TR>
+<TR>
+ <TD>13941</TD>
+ <TD>4877</TD>
+ <TD>archived</TD>
+ <TD>3C273-JET</TD>
+ <TD>187.27583</TD>
+ <TD>2.05011</TD>
+ <TD>53045.1532</TD>
+ <TD>ACIS-S</TD>
+ <TD>NONE</TD>
+ <TD>38440.0</TD>
+ <TD>GO</TD>
+ <TD>Jester</TD>
+ <TD>53414</TD>
+ <TD>0.1851611110686475</TD>
+</TR>
+<TR>
+ <TD>13942</TD>
+ <TD>4878</TD>
+ <TD>archived</TD>
+ <TD>3C273-JET</TD>
+ <TD>187.27583</TD>
+ <TD>2.05011</TD>
+ <TD>53121.8717</TD>
+ <TD>ACIS-S</TD>
+ <TD>NONE</TD>
+ <TD>37590.0</TD>
+ <TD>GO</TD>
+ <TD>Jester</TD>
+ <TD>53490</TD>
+ <TD>0.1851611110686475</TD>
+</TR>
+<TR>
+ <TD>13943</TD>
+ <TD>4879</TD>
+ <TD>archived</TD>
+ <TD>3C273-JET</TD>
+ <TD>187.27583</TD>
+ <TD>2.05011</TD>
+ <TD>53214.1497</TD>
+ <TD>ACIS-S</TD>
+ <TD>NONE</TD>
+ <TD>39230.0</TD>
+ <TD>GO</TD>
+ <TD>Jester</TD>
+ <TD>53580</TD>
+ <TD>0.1851611110686475</TD>
+</TR>
+<TR>
+ <TD>13944</TD>
+ <TD>7364</TD>
+ <TD>archived</TD>
+ <TD>3C273</TD>
+ <TD>187.27792</TD>
+ <TD>2.05236</TD>
+ <TD>54115.3579</TD>
+ <TD>ACIS-S</TD>
+ <TD>HETG</TD>
+ <TD>2040.0</TD>
+ <TD>GO</TD>
+ <TD>Wehrle</TD>
+ <TD>54481</TD>
+ <TD>0.0026829373985998725</TD>
+</TR>
+<TR>
+ <TD>13945</TD>
+ <TD>7365</TD>
+ <TD>archived</TD>
+ <TD>3C273</TD>
+ <TD>187.27792</TD>
+ <TD>2.05236</TD>
+ <TD>54291.8781</TD>
+ <TD>ACIS-S</TD>
+ <TD>HETG</TD>
+ <TD>2150.0</TD>
+ <TD>GO</TD>
+ <TD>Wehrle</TD>
+ <TD>54659</TD>
+ <TD>0.0026829373985998725</TD>
+</TR>
+<TR>
+ <TD>13946</TD>
+ <TD>1198</TD>
+ <TD>archived</TD>
+ <TD>3C 273</TD>
+ <TD>187.27792</TD>
+ <TD>2.05239</TD>
+ <TD>51552.8040</TD>
+ <TD>ACIS-S</TD>
+ <TD>LETG</TD>
+ <TD>39620.0</TD>
+ <TD>CAL</TD>
+ <TD>Calibration</TD>
+ <TD>51652</TD>
+ <TD>0.0013409522951769836</TD>
+</TR>
+<TR>
+ <TD>13947</TD>
+ <TD>1711</TD>
+ <TD>archived</TD>
+ <TD>3C 273</TD>
+ <TD>187.27792</TD>
+ <TD>2.05239</TD>
+ <TD>51709.2176</TD>
+ <TD>ACIS-S</TD>
+ <TD>NONE</TD>
+ <TD>28090.0</TD>
+ <TD>CAL</TD>
+ <TD>Calibration</TD>
+ <TD>51715</TD>
+ <TD>0.0013409522951769836</TD>
+</TR>
+<TR>
+ <TD>13948</TD>
+ <TD>1712</TD>
+ <TD>archived</TD>
+ <TD>3C 273</TD>
+ <TD>187.27792</TD>
+ <TD>2.05239</TD>
+ <TD>51709.5718</TD>
+ <TD>ACIS-S</TD>
+ <TD>NONE</TD>
+ <TD>27800.0</TD>
+ <TD>CAL</TD>
+ <TD>Calibration</TD>
+ <TD>51715</TD>
+ <TD>0.0013409522951769836</TD>
+</TR>
+<TR>
+ <TD>13949</TD>
+ <TD>459</TD>
+ <TD>archived</TD>
+ <TD>3C 273</TD>
+ <TD>187.27792</TD>
+ <TD>2.05239</TD>
+ <TD>51553.2821</TD>
+ <TD>ACIS-S</TD>
+ <TD>HETG</TD>
+ <TD>39060.0</TD>
+ <TD>CAL</TD>
+ <TD>Calibration</TD>
+ <TD>51844</TD>
+ <TD>0.0013409522951769836</TD>
+</TR>
+<TR>
+ <TD>13950</TD>
+ <TD>460</TD>
+ <TD>archived</TD>
+ <TD>3C 273</TD>
+ <TD>187.27792</TD>
+ <TD>2.05239</TD>
+ <TD>51552.3241</TD>
+ <TD>HRC-S</TD>
+ <TD>LETG</TD>
+ <TD>40190.0</TD>
+ <TD>CAL</TD>
+ <TD>Calibration</TD>
+ <TD>51844</TD>
+ <TD>0.0013409522951769836</TD>
+</TR>
+<TR>
+ <TD>13951</TD>
+ <TD>461</TD>
+ <TD>archived</TD>
+ <TD>3C 273</TD>
+ <TD>187.27792</TD>
+ <TD>2.05239</TD>
+ <TD>51565.5865</TD>
+ <TD>HRC-I</TD>
+ <TD>NONE</TD>
+ <TD>20210.0</TD>
+ <TD>CAL</TD>
+ <TD>Calibration</TD>
+ <TD>51844</TD>
+ <TD>0.0013409522951769836</TD>
+</TR>
+<TR>
+ <TD>13952</TD>
+ <TD>2462</TD>
+ <TD>archived</TD>
+ <TD>3C273</TD>
+ <TD>187.27792</TD>
+ <TD>2.05239</TD>
+ <TD>52074.0272</TD>
+ <TD>HRC-S</TD>
+ <TD>LETG</TD>
+ <TD>29840.0</TD>
+ <TD>CAL</TD>
+ <TD>Calibration</TD>
+ <TD>52079</TD>
+ <TD>0.0013409522951769836</TD>
+</TR>
+<TR>
+ <TD>13953</TD>
+ <TD>2463</TD>
+ <TD>archived</TD>
+ <TD>3C273</TD>
+ <TD>187.27792</TD>
+ <TD>2.05239</TD>
+ <TD>52073.2787</TD>
+ <TD>ACIS-S</TD>
+ <TD>HETG</TD>
+ <TD>27130.0</TD>
+ <TD>CAL</TD>
+ <TD>Calibration</TD>
+ <TD>52131</TD>
+ <TD>0.0013409522951769836</TD>
+</TR>
+<TR>
+ <TD>13954</TD>
+ <TD>2464</TD>
+ <TD>archived</TD>
+ <TD>3C273</TD>
+ <TD>187.27792</TD>
+ <TD>2.05239</TD>
+ <TD>52073.6621</TD>
+ <TD>ACIS-S</TD>
+ <TD>LETG</TD>
+ <TD>30560.0</TD>
+ <TD>CAL</TD>
+ <TD>Calibration</TD>
+ <TD>52201</TD>
+ <TD>0.0013409522951769836</TD>
+</TR>
+<TR>
+ <TD>13955</TD>
+ <TD>2471</TD>
+ <TD>archived</TD>
+ <TD>3C273</TD>
+ <TD>187.27792</TD>
+ <TD>2.05239</TD>
+ <TD>52075.8402</TD>
+ <TD>ACIS-S</TD>
+ <TD>LETG</TD>
+ <TD>25820.0</TD>
+ <TD>CAL</TD>
+ <TD>Calibration</TD>
+ <TD>52079</TD>
+ <TD>0.0013409522951769836</TD>
+</TR>
+<TR>
+ <TD>13956</TD>
+ <TD>3456</TD>
+ <TD>archived</TD>
+ <TD>3C273</TD>
+ <TD>187.27792</TD>
+ <TD>2.05239</TD>
+ <TD>52430.4189</TD>
+ <TD>ACIS-S</TD>
+ <TD>HETG</TD>
+ <TD>25000.0</TD>
+ <TD>CAL</TD>
+ <TD>Calibration</TD>
+ <TD>52436</TD>
+ <TD>0.0013409522951769836</TD>
+</TR>
+<TR>
+ <TD>13957</TD>
+ <TD>3457</TD>
+ <TD>archived</TD>
+ <TD>3C273</TD>
+ <TD>187.27792</TD>
+ <TD>2.05239</TD>
+ <TD>52430.7217</TD>
+ <TD>ACIS-S</TD>
+ <TD>HETG</TD>
+ <TD>25380.0</TD>
+ <TD>CAL</TD>
+ <TD>Calibration</TD>
+ <TD>52436</TD>
+ <TD>0.0013409522951769836</TD>
+</TR>
+<TR>
+ <TD>13958</TD>
+ <TD>4430</TD>
+ <TD>archived</TD>
+ <TD>3C273</TD>
+ <TD>187.27792</TD>
+ <TD>2.05239</TD>
+ <TD>52827.5062</TD>
+ <TD>ACIS-S</TD>
+ <TD>HETG</TD>
+ <TD>27600.0</TD>
+ <TD>CAL</TD>
+ <TD>Calibration</TD>
+ <TD>52835</TD>
+ <TD>0.0013409522951769836</TD>
+</TR>
+<TR>
+ <TD>13959</TD>
+ <TD>4431</TD>
+ <TD>archived</TD>
+ <TD>3C273</TD>
+ <TD>187.27792</TD>
+ <TD>2.05239</TD>
+ <TD>52827.8439</TD>
+ <TD>ACIS-S</TD>
+ <TD>LETG</TD>
+ <TD>27970.0</TD>
+ <TD>CAL</TD>
+ <TD>Calibration</TD>
+ <TD>52831</TD>
+ <TD>0.0013409522951769836</TD>
+</TR>
+<TR>
+ <TD>13960</TD>
+ <TD>3573</TD>
+ <TD>archived</TD>
+ <TD>3C273</TD>
+ <TD>187.27792</TD>
+ <TD>2.05239</TD>
+ <TD>52431.0305</TD>
+ <TD>ACIS-S</TD>
+ <TD>HETG</TD>
+ <TD>30160.0</TD>
+ <TD>CAL</TD>
+ <TD>Calibration</TD>
+ <TD>52436</TD>
+ <TD>0.0013409522951769836</TD>
+</TR>
+<TR>
+ <TD>13961</TD>
+ <TD>3574</TD>
+ <TD>archived</TD>
+ <TD>3C273</TD>
+ <TD>187.27792</TD>
+ <TD>2.05239</TD>
+ <TD>52429.1698</TD>
+ <TD>ACIS-S</TD>
+ <TD>LETG</TD>
+ <TD>28940.0</TD>
+ <TD>CAL</TD>
+ <TD>Calibration</TD>
+ <TD>52436</TD>
+ <TD>0.0013409522951769836</TD>
+</TR>
+<TR>
+ <TD>13962</TD>
+ <TD>5169</TD>
+ <TD>archived</TD>
+ <TD>3C273</TD>
+ <TD>187.27792</TD>
+ <TD>2.05239</TD>
+ <TD>53186.5273</TD>
+ <TD>ACIS-S</TD>
+ <TD>HETG</TD>
+ <TD>30170.0</TD>
+ <TD>CAL</TD>
+ <TD>Calibration</TD>
+ <TD>53188</TD>
+ <TD>0.0013409522951769836</TD>
+</TR>
+<TR>
+ <TD>13963</TD>
+ <TD>5170</TD>
+ <TD>archived</TD>
+ <TD>3C273</TD>
+ <TD>187.27792</TD>
+ <TD>2.05239</TD>
+ <TD>53186.8958</TD>
+ <TD>ACIS-S</TD>
+ <TD>LETG</TD>
+ <TD>30060.0</TD>
+ <TD>CAL</TD>
+ <TD>Calibration</TD>
+ <TD>53194</TD>
+ <TD>0.0013409522951769836</TD>
+</TR>
+<TR>
+ <TD>13964</TD>
+ <TD>8375</TD>
+ <TD>archived</TD>
+ <TD>3C273</TD>
+ <TD>187.27792</TD>
+ <TD>2.05239</TD>
+ <TD>54276.2250</TD>
+ <TD>ACIS-S</TD>
+ <TD>HETG</TD>
+ <TD>30040.0</TD>
+ <TD>CAL</TD>
+ <TD>Calibration</TD>
+ <TD>54277</TD>
+ <TD>0.0013409522951769836</TD>
+</TR>
+<TR>
+ <TD>13965</TD>
+ <TD>9703</TD>
+ <TD>archived</TD>
+ <TD>3C273</TD>
+ <TD>187.27792</TD>
+ <TD>2.05239</TD>
+ <TD>54594.8807</TD>
+ <TD>ACIS-S</TD>
+ <TD>HETG</TD>
+ <TD>30180.0</TD>
+ <TD>CAL</TD>
+ <TD>Calibration</TD>
+ <TD>54599</TD>
+ <TD>0.0013409522951769836</TD>
+</TR>
+<TR>
+ <TD>13966</TD>
+ <TD>14455</TD>
+ <TD>archived</TD>
+ <TD>3C 273</TD>
+ <TD>187.27792</TD>
+ <TD>2.05239</TD>
+ <TD>56124.4614</TD>
+ <TD>ACIS-S</TD>
+ <TD>HETG</TD>
+ <TD>30030.0</TD>
+ <TD>CAL</TD>
+ <TD>Calibration</TD>
+ <TD>56125</TD>
+ <TD>0.0013409522951769836</TD>
+</TR>
+<TR>
+ <TD>13967</TD>
+ <TD>17393</TD>
+ <TD>archived</TD>
+ <TD>3C273</TD>
+ <TD>187.27792</TD>
+ <TD>2.05239</TD>
+ <TD>57217.2729</TD>
+ <TD>ACIS-S</TD>
+ <TD>HETG</TD>
+ <TD>30030.0</TD>
+ <TD>CAL</TD>
+ <TD>Calibration</TD>
+ <TD>57224</TD>
+ <TD>0.0013409522951769836</TD>
+</TR>
+<TR>
+ <TD>13968</TD>
+ <TD>18421</TD>
+ <TD>archived</TD>
+ <TD>3C273</TD>
+ <TD>187.27792</TD>
+ <TD>2.05239</TD>
+ <TD>57566.1460</TD>
+ <TD>ACIS-S</TD>
+ <TD>HETG</TD>
+ <TD>30080.0</TD>
+ <TD>CAL</TD>
+ <TD>Calibration</TD>
+ <TD>57567</TD>
+ <TD>0.0013409522951769836</TD>
+</TR>
+<TR>
+ <TD>13969</TD>
+ <TD>19867</TD>
+ <TD>archived</TD>
+ <TD>3C273</TD>
+ <TD>187.27792</TD>
+ <TD>2.05239</TD>
+ <TD>57930.9285</TD>
+ <TD>ACIS-S</TD>
+ <TD>HETG</TD>
+ <TD>27250.0</TD>
+ <TD>CAL</TD>
+ <TD>Calibration</TD>
+ <TD>57931</TD>
+ <TD>0.0013409522951769836</TD>
+</TR>
+<TR>
+ <TD>13970</TD>
+ <TD>20709</TD>
+ <TD>archived</TD>
+ <TD>3C273</TD>
+ <TD>187.27792</TD>
+ <TD>2.05239</TD>
+ <TD>58303.7477</TD>
+ <TD>ACIS-S</TD>
+ <TD>HETG</TD>
+ <TD>29940.0</TD>
+ <TD>CAL</TD>
+ <TD>Calibration</TD>
+ <TD>58305</TD>
+ <TD>0.0013409522951769836</TD>
+</TR>
+<TR>
+ <TD>13971</TD>
+ <TD>21815</TD>
+ <TD>archived</TD>
+ <TD>3C273</TD>
+ <TD>187.27792</TD>
+ <TD>2.05239</TD>
+ <TD>58667.1674</TD>
+ <TD>ACIS-S</TD>
+ <TD>HETG</TD>
+ <TD>30080.0</TD>
+ <TD>CAL</TD>
+ <TD>Calibration</TD>
+ <TD>58669</TD>
+ <TD>0.0013409522951769836</TD>
+</TR>
+<TR>
+ <TD>13972</TD>
+ <TD>22828</TD>
+ <TD>archived</TD>
+ <TD>3C273</TD>
+ <TD>187.27792</TD>
+ <TD>2.05239</TD>
+ <TD>59036.5662</TD>
+ <TD>ACIS-S</TD>
+ <TD>HETG</TD>
+ <TD>28880.0</TD>
+ <TD>CAL</TD>
+ <TD>Calibration</TD>
+ <TD>59037</TD>
+ <TD>0.0013409522951769836</TD>
+</TR>
+<TR>
+ <TD>13973</TD>
+ <TD>24585</TD>
+ <TD>archived</TD>
+ <TD>3C273</TD>
+ <TD>187.27792</TD>
+ <TD>2.05239</TD>
+ <TD>59375.1720</TD>
+ <TD>ACIS-S</TD>
+ <TD>HETG</TD>
+ <TD>30080.0</TD>
+ <TD>CAL</TD>
+ <TD>Calibration</TD>
+ <TD>59379</TD>
+ <TD>0.0013409522951769836</TD>
+</TR>
+<TR>
+ <TD>13974</TD>
+ <TD>25691</TD>
+ <TD>archived</TD>
+ <TD>3C273</TD>
+ <TD>187.27792</TD>
+ <TD>2.05239</TD>
+ <TD>59758.2376</TD>
+ <TD>ACIS-S</TD>
+ <TD>HETG</TD>
+ <TD>30090.0</TD>
+ <TD>CAL</TD>
+ <TD>Calibration</TD>
+ <TD>59760</TD>
+ <TD>0.0013409522951769836</TD>
+</TR>
+<TR>
+ <TD>13975</TD>
+ <TD>27013</TD>
+ <TD>archived</TD>
+ <TD>3C273</TD>
+ <TD>187.27792</TD>
+ <TD>2.05239</TD>
+ <TD>60316.7151</TD>
+ <TD>ACIS-S</TD>
+ <TD>HETG</TD>
+ <TD>16090.0</TD>
+ <TD>CAL</TD>
+ <TD>Calibration</TD>
+ <TD>60317</TD>
+ <TD>0.0013409522951769836</TD>
+</TR>
+<TR>
+ <TD>13976</TD>
+ <TD>29166</TD>
+ <TD>archived</TD>
+ <TD>3C273</TD>
+ <TD>187.27792</TD>
+ <TD>2.05239</TD>
+ <TD>60317.0611</TD>
+ <TD>ACIS-S</TD>
+ <TD>HETG</TD>
+ <TD>16790.0</TD>
+ <TD>CAL</TD>
+ <TD>Calibration</TD>
+ <TD>60317</TD>
+ <TD>0.0013409522951769836</TD>
+</TR>
+<TR>
+ <TD>13977</TD>
+ <TD>29608</TD>
+ <TD>archived</TD>
+ <TD>3C273</TD>
+ <TD>187.27792</TD>
+ <TD>2.05239</TD>
+ <TD>60681.6868</TD>
+ <TD>ACIS-S</TD>
+ <TD>HETG</TD>
+ <TD>28060.0</TD>
+ <TD>CAL</TD>
+ <TD>Calibration</TD>
+ <TD>60682</TD>
+ <TD>0.0013409522951769836</TD>
+</TR>
+<TR>
+ <TD>13978</TD>
+ <TD>31396</TD>
+ <TD>archived</TD>
+ <TD>3C273</TD>
+ <TD>187.27792</TD>
+ <TD>2.05239</TD>
+ <TD>61054.9286</TD>
+ <TD>ACIS-S</TD>
+ <TD>HETG</TD>
+ <TD>27910.0</TD>
+ <TD>CAL</TD>
+ <TD>Calibration</TD>
+ <TD>61062</TD>
+ <TD>0.0013409522951769836</TD>
+</TR>
+<TR>
+ <TD>13979</TD>
+ <TD>33396</TD>
+ <TD>unobserved</TD>
+ <TD>3C273</TD>
+ <TD>187.27792</TD>
+ <TD>2.05239</TD>
+ <TD>61416.0000</TD>
+ <TD>ACIS-S</TD>
+ <TD>HETG</TD>
+ <TD>30000.0</TD>
+ <TD>CAL</TD>
+ <TD>Calibration</TD>
+ <TD/>
+ <TD>0.0013409522951769836</TD>
+</TR>
+    </TABLEDATA>
+   </DATA>
+  </TABLE>
+ </RESOURCE>
+ <RESOURCE utype="adhoc:service" type="meta">
+  <PARAM datatype="char" arraysize="*" name="standardID" value="ivo://ivoa.net/std/DataLink#links-1.1"/>
+  <PARAM datatype="char" arraysize="*" name="accessURL" value="https://heasarc.gsfc.nasa.gov/xamin/vo/datalink/chanmaster?datalink_key&amp;"/>
+  <GROUP name="inputParams">
+   <PARAM ref="DataLinkID" datatype="char" arraysize="*" name="id" value=""/>
+  </GROUP>
+  <PARAM datatype="char" arraysize="*" name="Products_chanmaster" value="[link.rosmaster, link.xmmmaster, point.bib, chandra.obscore, link.xteindex, link.ascamaster1, chandra.obs, chandra.cxc.abs]"/>
+ </RESOURCE>
+</VOTABLE>

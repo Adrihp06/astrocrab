@@ -1,0 +1,28 @@
+id = "skybot"
+title = "SkyBoT (asteroids and comets)"
+country = "France"
+protocol = "skybot"
+seconds = 45
+urls = ["https://ssp.imcce.fr/webservices/skybot/api/conesearch.php"]
+essential = "skybot"
+radius = 60.0
+error_floor = 1.0
+all_sky = true
+default_kind = "solar-system"
+
+[[canaries]]
+kind = "known"
+ra = 187.2697225
+dec = 2.0463
+radius = 30.0
+date = "2023-02-25T00:00:00Z"
+name = "2017 SU190"
+class = "MB>Middle"
+tolerance = 2.0
+
+[[canaries]]
+kind = "empty"
+ra = 187.27
+dec = 85.0
+radius = 3.6
+date = "2023-02-25T00:00:00Z"

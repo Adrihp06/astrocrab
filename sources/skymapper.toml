@@ -1,0 +1,29 @@
+id = "skymapper"
+title = "SkyMapper DR4"
+country = "Australia"
+protocol = "vizier"
+urls = ["https://vizier.cds.unistra.fr/viz-bin/votable", "https://vizier.cfa.harvard.edu/viz-bin/votable"]
+table = "II/379/smssdr4"
+radius = 10.0
+max_rows = 500
+error_floor = 0.2
+moc = "CDS/II/379/smssdr4"
+
+[columns]
+name = "ObjectId"
+ra = "RAICRS"
+dec = "DEICRS"
+error = ["e_RAICRS", "e_DEICRS"]
+
+[[canaries]]
+kind = "known"
+ra = 187.277929
+dec = 2.052397
+name = "1139651204"
+tolerance = 1.0
+
+[[canaries]]
+kind = "empty"
+ra = 187.3
+dec = 2.06
+radius = 2.0

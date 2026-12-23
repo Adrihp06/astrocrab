@@ -1,0 +1,28 @@
+id = "erosita"
+title = "eROSITA eRASS1 (X-ray)"
+country = "Germany"
+protocol = "vizier"
+urls = ["https://vizier.cds.unistra.fr/viz-bin/votable", "https://vizier.cfa.harvard.edu/viz-bin/votable"]
+table = "J/A+A/682/A34/erass1-m"
+radius = 30.0
+max_rows = 500
+error_floor = 3.0
+moc = "CDS/J/A+A/682/A34/erass1-m"
+
+[columns]
+name = "IAUName"
+ra = "RA_ICRS"
+dec = "DE_ICRS"
+
+[[canaries]]
+kind = "known"
+ra = 201.36550894
+dec = -43.02015693
+name = "1eRASS J132527.7-430112"
+tolerance = 1.0
+
+[[canaries]]
+kind = "empty"
+ra = 201.0
+dec = -42.0
+radius = 2.0

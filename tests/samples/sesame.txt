@@ -1,0 +1,15 @@
+# SN 2023ixf	#Q090820
+#=Sca=Simbad (CfA, via client/server):    1     0ms (from cache)
+%@ @23647580
+%C.0 SN*
+%J 210.91067500 +54.31165000 = 14 03 38.562  +54 18 41.94 
+%J.E [~ ~ ] D url:TNS
+%V z 0.0008 D [~] url:TNS
+%S SNII C url:TNS =0.00502000.0000.0000000000000000
+%I.0 SN 2023ixf
+%I SN 2023ixf
+#B 249
+
+
+
+#====Done (2026-Dec-23,20:56:33z)====

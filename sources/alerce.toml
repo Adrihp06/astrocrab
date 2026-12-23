@@ -1,0 +1,27 @@
+id = "alerce"
+title = "ALeRCE (ZTF and Rubin alerts)"
+country = "Chile"
+protocol = "tap"
+urls = ["https://tap.alerce.online/tap/sync"]
+table = "alerce_tap.object"
+format = "votable/td"
+radius = 5.0
+error_floor = 0.3
+
+[columns]
+name = "oid"
+ra = "meanra"
+dec = "meandec"
+
+[[canaries]]
+kind = "known"
+ra = 210.910685508
+dec = 54.311667311
+name = "36028981755372312"
+tolerance = 0.3
+
+[[canaries]]
+kind = "empty"
+ra = 0.5
+dec = 89.9
+radius = 2.0

@@ -1,0 +1,37 @@
+id = "xmm"
+title = "XMM-Newton EPIC (X-ray)"
+country = "Europe"
+protocol = "tap"
+urls = ["https://nxsa.esac.esa.int/tap-server/tap/sync"]
+seconds = 40
+table = "xsa.v_epic_source_cat"
+# The classes come from an automatic classifier.
+reliable = false
+max_rows = 2000
+format = "votable"
+radius = 10.0
+error_floor = 1.0
+
+[columns]
+name = "iauname"
+ra = "ra"
+dec = "dec"
+error = ["radec_err"]
+class = "classx_class"
+
+[classes]
+active-nucleus = ["AGN", "Bkg_AGN"]
+star = ["Star"]
+
+[[canaries]]
+kind = "known"
+ra = 187.2778419
+dec = 2.0524199
+name = "5XMM J122906.6+020308"
+tolerance = 1.0
+
+[[canaries]]
+kind = "empty"
+ra = 187.3
+dec = 2.06
+radius = 1.5

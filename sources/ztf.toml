@@ -1,0 +1,29 @@
+id = "ztf"
+title = "ZTF DR24 (objects seen repeatedly)"
+country = "USA"
+protocol = "tap"
+urls = ["https://irsa.ipac.caltech.edu/TAP/sync"]
+seconds = 55
+table = "ztf_objects_dr24"
+format = "votable"
+radius = 5.0
+error_floor = 0.3
+
+[columns]
+name = "oid"
+ra = "ra"
+dec = "dec"
+
+
+[[canaries]]
+kind = "known"
+ra = 187.2779245
+dec = 2.0524254
+name = "473201200005489"
+tolerance = 0.5
+
+[[canaries]]
+kind = "empty"
+ra = 187.3
+dec = 2.06
+radius = 1.5

@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<VOTABLE version="1.4" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xmlns="http://www.ivoa.net/xml/VOTable/v1.3"
+  xsi:schemaLocation="http://www.ivoa.net/xml/VOTable/v1.3 http://www.ivoa.net/xml/VOTable/v1.3">
+ <DESCRIPTION>
+   VizieR Astronomical Server vizier.cfa.harvard.edu
+    Date: 2026-12-23T20:01:49 [V7.6.1]
+   Explanations and Statistics of UCDs:			See LINK below
+   In case of problem, please report to:	cds-question@unistra.fr
+ </DESCRIPTION>
+<!-- VOTable description at http://www.ivoa.net/Documents/latest/VOT.html -->
+<INFO name="service_protocol" value="ASU">  IVOID of the protocol through which the data was retrieved</INFO>
+<INFO name="request_date" value="2026-12-23T20:01:50">  Query execution date</INFO>
+<INFO name="request" value="https://vizier.cfa.harvard.edu/viz-bin/votable?-source=II/298/fis&amp;-c=187.2779+%2b2.0524&amp;-c.rs=60&amp;-out.max=3&amp;-out=">  Full request URL</INFO>
+<INFO name="contact" value="cds-question@unistra.fr">  Email or URL to contact publisher</INFO>
+<INFO name="server_software" value="VizieR/7.6.1">  Software version</INFO>
+<INFO name="publisher" value="CDS">  Data centre that produced the VOTable</INFO>
+
+<!--
+Execution Reports
+ -->
+<INFO ID="Target" name="-c" value="187.277900+02.052400,rs=60.">
+Constraint -out=</INFO>
+
+<RESOURCE ID="yCat_2298" name="II/298" type="results">
+  <DESCRIPTION>AKARI/FIS All-Sky Survey Point Source Catalogues (ISAS/JAXA, 2010)</DESCRIPTION>  <INFO name="ivoid" value="ivo://cds.vizier/ii/298">    IVOID of underlying data collection  </INFO>
+  <INFO name="data_ivoid" value="ivo://cds.vizier/ii/298">    IVOID of underlying data collection  </INFO>
+  <INFO name="creator" value="Yamamura I.">    First author or institution  </INFO>
+  <INFO name="reference_url" value="https://cdsarc.cds.unistra.fr/viz-bin/cat/II/298">    Dataset landing page  </INFO>
+  <INFO name="publication_date" value="2017-06-30">    Date of first publication in the data centre  </INFO>
+  <INFO name="rights_uri" value="https://cds.unistra.fr/vizier-org/licences_vizier.html">    Licence URI  </INFO>
+
+  <COOSYS ID="J2000" system="eq_FK5" equinox="J2000"/>
+  <TABLE ID="II_298_fis" name="II/298/fis">
+    <DESCRIPTION>AKARI/FIS All-Sky Survey Bright Source Catalogue (Version 1.0)</DESCRIPTION>
+<!-- AKARI/FIS All-Sky Survey Bright Source Catalogue (Version 1.0) (\glutag{Cat.file II/298/AKARI-FIS_BSC_V1_RN.pdf|full documentation}) -->
+
+    <!-- RowName: ${objID} -->
+    <!-- Definitions of GROUPs and FIELDs -->
+
+<!-- +++No column could be found to attach a LINK in table: II/298/fis -->
+    <FIELD name="objName" ucd="meta.id;meta.main" datatype="char" arraysize="14*"><!-- ucd="ID_MAIN:1" -->
+      <DESCRIPTION>AKARI source name (HHMMSSs+DDMMSS) (2)</DESCRIPTION>
+    </FIELD>
+    <FIELD name="S65" ucd="phot.flux.density;em.IR.30-60um" datatype="float" width="10" precision="E3" unit="Jy"><!-- ucd="PHOT_FLUX_IR_60" -->
+      <DESCRIPTION>? Flux density in N60 (1)</DESCRIPTION>
+      <VALUES null="NaN" />
+    </FIELD>
+    <FIELD name="e_S65" ucd="stat.error" datatype="float" width="9" precision="E2" unit="Jy"><!-- ucd="ERROR" -->
+      <DESCRIPTION>? uncertainty in N60</DESCRIPTION>
+      <VALUES null="NaN" />
+    </FIELD>
+    <FIELD name="q_S65" ucd="meta.code.qual" datatype="unsignedByte" width="1"><!-- ucd="CODE_QUALITY" -->
+      <DESCRIPTION>[0,3] quality flag for N60 (3)</DESCRIPTION>
+    </FIELD>
+    <FIELD name="S90" ucd="phot.flux.density;em.IR.60-100um" datatype="float" width="10" precision="E3" unit="Jy"><!-- ucd="PHOT_FLUX_IR_100" -->
+      <DESCRIPTION>? Flux density in WIDE-S (1)</DESCRIPTION>
+      <VALUES null="NaN" />
+    </FIELD>
+    <FIELD name="e_S90" ucd="stat.error" datatype="float" width="9" precision="E2" unit="Jy"><!-- ucd="ERROR" -->
+      <DESCRIPTION>? uncertainty in WIDE-S</DESCRIPTION>
+      <VALUES null="NaN" />
+    </FIELD>
+    <FIELD name="q_S90" ucd="meta.code.qual" datatype="unsignedByte" width="1"><!-- ucd="CODE_QUALITY" -->
+      <DESCRIPTION>[0,3] quality flag for WIDE-S (3)</DESCRIPTION>
+    </FIELD>
+    <FIELD name="S140" ucd="phot.flux.density;em.mm.1500-3000GHz" datatype="float" width="10" precision="E3" unit="Jy"><!-- ucd="PHOT_FLUX_IR_170" -->
+      <DESCRIPTION>? Flux density in WIDE-L (1)</DESCRIPTION>
+      <VALUES null="NaN" />
+    </FIELD>
+    <FIELD name="e_S140" ucd="stat.error" datatype="float" width="9" precision="E2" unit="Jy"><!-- ucd="ERROR" -->
+      <DESCRIPTION>? uncertainty in WIDE-L</DESCRIPTION>
+      <VALUES null="NaN" />
+    </FIELD>
+    <FIELD name="q_S140" ucd="meta.code.qual" datatype="unsignedByte" width="1"><!-- ucd="CODE_QUALITY" -->
+      <DESCRIPTION>[0,3] quality flag for WIDE-L (3)</DESCRIPTION>
+    </FIELD>
+    <FIELD name="S160" ucd="phot.flux.density;em.mm.1500-3000GHz" datatype="float" width="10" precision="E3" unit="Jy"><!-- ucd="PHOT_FLUX_IR_170" -->
+      <DESCRIPTION>? Flux density in N160 (1)</DESCRIPTION>
+      <VALUES null="NaN" />
+    </FIELD>
+    <FIELD name="e_S160" ucd="stat.error" datatype="float" width="9" precision="E2" unit="Jy"><!-- ucd="ERROR" -->
+      <DESCRIPTION>? uncertainty in N160</DESCRIPTION>
+      <VALUES null="NaN" />
+    </FIELD>
+    <FIELD name="q_S160" ucd="meta.code.qual" datatype="unsignedByte" width="1"><!-- ucd="CODE_QUALITY" -->
+      <DESCRIPTION>[0,3] quality flag for N160 (3)</DESCRIPTION>
+    </FIELD>
+    <FIELD name="RAJ2000" ucd="pos.eq.ra;meta.main" ref="J2000" datatype="double" width="8" precision="4" unit="deg"><!-- ucd="POS_EQ_RA_MAIN" -->
+      <DESCRIPTION>Right Ascension (J2000)</DESCRIPTION>
+<!-- Right Ascension (J2000) ({\fg{red4}error is +/-6arcsec}) -->
+
+    </FIELD>
+    <FIELD name="DEJ2000" ucd="pos.eq.dec;meta.main" ref="J2000" datatype="double" width="8" precision="4" unit="deg"><!-- ucd="POS_EQ_DEC_MAIN" -->
+      <DESCRIPTION>Declination (J2000)</DESCRIPTION>
+<!-- Declination (J2000) ({\fg{red4}error is +/-6arcsec}) -->
+
+    </FIELD>
+<DATA><TABLEDATA>
+<TR><TD>1229071+020309</TD><TD>8.762e-01</TD><TD></TD><TD>1</TD><TD>8.143e-01</TD><TD>5.63e-02</TD><TD>3</TD><TD>2.169e+00</TD><TD>5.46e-01</TD><TD>1</TD><TD>2.439e+00</TD><TD></TD><TD>1</TD><TD>187.2797</TD><TD>+02.0524</TD></TR>
+</TABLEDATA></DATA>
+</TABLE>
+<INFO name="matches" value="1">matching records</INFO>
+</RESOURCE>
+</VOTABLE>

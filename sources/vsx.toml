@@ -1,0 +1,36 @@
+id = "vsx"
+title = "VSX (variable stars, AAVSO)"
+country = "USA"
+protocol = "vizier"
+urls = ["https://vizier.cds.unistra.fr/viz-bin/votable", "https://vizier.cfa.harvard.edu/viz-bin/votable"]
+table = "B/vsx/vsx"
+radius = 15.0
+max_rows = 500
+error_floor = 1.0
+all_sky = true
+essential = "vsx"
+default_kind = "variable"
+
+[columns]
+name = "Name"
+ra = "RAJ2000"
+dec = "DEJ2000"
+class = "Type"
+
+[classes]
+active-nucleus = ["AGN~", "QSO~", "BLLAC~"]
+supernova = ["SN~", "SLSN~"]
+
+[[canaries]]
+kind = "known"
+ra = 291.3663
+dec = 42.78436
+name = "RR Lyr"
+class = "RRAB/BL"
+tolerance = 1.0
+
+[[canaries]]
+kind = "empty"
+ra = 187.3
+dec = 2.06
+radius = 2.0

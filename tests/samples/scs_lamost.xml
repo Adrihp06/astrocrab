@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<VOTABLE xsi:schemaLocation="http://www.ivoa.net/xml/VOTable/v1.2 http://vo.ari.uni-heidelberg.de/docs/schemata/VOTable-1.2.xsd" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="http://www.ivoa.net/xml/VOTable/v1.2" version="1.2">
+<RESOURCE type="results">
+<DESCRIPTION>This is low-resolution data from LAMOST dr8. Powered by Chinese Virtual Observatory (China-VO): http://www.china-vo.org Thu Dec 24 04:38:44 CST 2026 In case of problem, please contact:	support@lamost.org
+</DESCRIPTION><INFO name="SERVICE_PROTOCOL" value="1.2">ConeSearch</INFO>
+<INFO name="QUERY_STATUS" value="OK"></INFO>
+<TABLE>
+<FIELD ID="COLID_70274" name="catalogue_obsid" datatype="char" arraysize="*" ucd="ID_MAIN">
+<DESCRIPTION></DESCRIPTION>
+</FIELD>
+<FIELD ID="COLID_70275" name="catalogue_uid" datatype="char" arraysize="*" ucd="">
+<DESCRIPTION></DESCRIPTION>
+</FIELD>
+<FIELD ID="COLID_70276" name="catalogue_gp_id" datatype="long" ucd="">
+<DESCRIPTION></DESCRIPTION>
+</FIELD>
+<FIELD ID="COLID_70277" name="catalogue_designation" datatype="char" arraysize="*" ucd="">
+<DESCRIPTION></DESCRIPTION>
+</FIELD>
+<FIELD ID="COLID_70278" name="catalogue_obsdate" datatype="char" arraysize="*" ucd="DATE">
+<DESCRIPTION></DESCRIPTION>
+</FIELD>
+<FIELD ID="COLID_70279" name="catalogue_lmjd" datatype="int" ucd="">
+<DESCRIPTION></DESCRIPTION>
+</FIELD>
+<FIELD ID="COLID_70280" name="catalogue_mjd" datatype="int" ucd="">
+<DESCRIPTION></DESCRIPTION>
+</FIELD>
+<FIELD ID="COLID_70281" name="catalogue_planid" datatype="char" arraysize="*" ucd="">
+<DESCRIPTION></DESCRIPTION>
+</FIELD>
+<FIELD ID="COLID_70282" name="catalogue_spid" datatype="int" ucd="">
+<DESCRIPTION></DESCRIPTION>
+</FIELD>
+<FIELD ID="COLID_70283" name="catalogue_fiberid" datatype="int" ucd="">
+<DESCRIPTION></DESCRIPTION>
+</FIELD>
+<FIELD ID="COLID_70284" name="catalogue_ra_obs" datatype="double" ucd="">
+<DESCRIPTION></DESCRIPTION>
+</FIELD>
+<FIELD ID="COLID_70285" name="catalogue_dec_obs" datatype="double" ucd="">
+<DESCRIPTION></DESCRIPTION>
+</FIELD>
+<FIELD ID="COLID_70286" name="catalogue_snru" datatype="double" ucd="">
+<DESCRIPTION></DESCRIPTION>
+</FIELD>
+<FIELD ID="COLID_70287" name="catalogue_snrg" datatype="double" ucd="">
+<DESCRIPTION></DESCRIPTION>
+</FIELD>
+<FIELD ID="COLID_70288" name="catalogue_snrr" datatype="double" ucd="">
+<DESCRIPTION></DESCRIPTION>
+</FIELD>
+<FIELD ID="COLID_70289" name="catalogue_snri" datatype="double" ucd="">
+<DESCRIPTION></DESCRIPTION>
+</FIELD>
+<FIELD ID="COLID_70290" name="catalogue_snrz" datatype="double" ucd="">
+<DESCRIPTION></DESCRIPTION>
+</FIELD>
+<FIELD ID="COLID_70291" name="catalogue_class" datatype="char" arraysize="*" ucd="">
+<DESCRIPTION></DESCRIPTION>
+</FIELD>
+<FIELD ID="COLID_70292" name="catalogue_subclass" datatype="char" arraysize="*" ucd="">
+<DESCRIPTION></DESCRIPTION>
+</FIELD>
+<FIELD ID="COLID_70293" name="catalogue_z" datatype="double" ucd="">
+<DESCRIPTION></DESCRIPTION>
+</FIELD>
+<FIELD ID="COLID_70294" name="catalogue_z_err" datatype="double" ucd="">
+<DESCRIPTION></DESCRIPTION>
+</FIELD>
+<FIELD ID="COLID_70295" name="catalogue_ps_id" datatype="long" ucd="">
+<DESCRIPTION></DESCRIPTION>
+</FIELD>
+<FIELD ID="COLID_70296" name="catalogue_mag_ps_g" datatype="double" ucd="">
+<DESCRIPTION></DESCRIPTION>
+</FIELD>
+<FIELD ID="COLID_70297" name="catalogue_mag_ps_r" datatype="double" ucd="">
+<DESCRIPTION></DESCRIPTION>
+</FIELD>
+<FIELD ID="COLID_70298" name="catalogue_mag_ps_i" datatype="double" ucd="">
+<DESCRIPTION></DESCRIPTION>
+</FIELD>
+<FIELD ID="COLID_70299" name="catalogue_mag_ps_z" datatype="double" ucd="">
+<DESCRIPTION></DESCRIPTION>
+</FIELD>
+<FIELD ID="COLID_70300" name="catalogue_mag_ps_y" datatype="double" ucd="">
+<DESCRIPTION></DESCRIPTION>
+</FIELD>
+<FIELD ID="COLID_70301" name="catalogue_gaia_source_id" datatype="char" arraysize="*" ucd="">
+<DESCRIPTION></DESCRIPTION>
+</FIELD>
+<FIELD ID="COLID_70302" name="catalogue_gaia_g_mean_mag" datatype="double" ucd="">
+<DESCRIPTION></DESCRIPTION>
+</FIELD>
+<FIELD ID="COLID_70303" name="catalogue_tsource" datatype="char" arraysize="*" ucd="">
+<DESCRIPTION></DESCRIPTION>
+</FIELD>
+<FIELD ID="COLID_70304" name="catalogue_fibertype" datatype="char" arraysize="*" ucd="">
+<DESCRIPTION></DESCRIPTION>
+</FIELD>
+<FIELD ID="COLID_70305" name="catalogue_tfrom" datatype="char" arraysize="*" ucd="">
+<DESCRIPTION></DESCRIPTION>
+</FIELD>
+<FIELD ID="COLID_70306" name="catalogue_tcomment" datatype="char" arraysize="*" ucd="">
+<DESCRIPTION></DESCRIPTION>
+</FIELD>
+<FIELD ID="COLID_70307" name="catalogue_offsets" datatype="int" ucd="">
+<DESCRIPTION></DESCRIPTION>
+</FIELD>
+<FIELD ID="COLID_70308" name="catalogue_offsets_v" datatype="double" ucd="">
+<DESCRIPTION></DESCRIPTION>
+</FIELD>
+<FIELD ID="COLID_70309" name="catalogue_ra" datatype="double" ucd="POS_EQ_RA_MAIN">
+<DESCRIPTION></DESCRIPTION>
+</FIELD>
+<FIELD ID="COLID_70310" name="catalogue_dec" datatype="double" ucd="POS_EQ_DEC_MAIN">
+<DESCRIPTION></DESCRIPTION>
+</FIELD>
+<FIELD ID="COLID_70311" name="catalogue_fibermask" datatype="int" ucd="">
+<DESCRIPTION></DESCRIPTION>
+</FIELD>
+<FIELD ID="COLID_70312" name="catalogue_with_norm_flux" datatype="int" ucd="">
+<DESCRIPTION></DESCRIPTION>
+</FIELD>
+<DATA><TABLEDATA>
+<TR><TD>94108032</TD><TD>L14851944122832</TD><TD>94108032</TD><TD>J122906.40+020305.1</TD><TD>2012-12-23</TD><TD>56285</TD><TD>56284</TD><TD>HD122600N020231B01</TD><TD>8</TD><TD>32</TD><TD>187.2767080000</TD><TD>2.0514170000</TD><TD>3.66</TD><TD>12.54</TD><TD>16.25</TD><TD>19.94</TD><TD>11.30</TD><TD>QSO</TD><TD>Non</TD><TD>0.1580680000</TD><TD>0.0000422300</TD><TD>-9999</TD><TD>-9999.0000000000</TD><TD>-9999.0000000000</TD><TD>-9999.0000000000</TD><TD>-9999.0000000000</TD><TD>-9999.0000000000</TD><TD>-9999</TD><TD>-9999.00000000</TD><TD>LEGAS_ZYX</TD><TD>Obj</TD><TD>NVSS</TD><TD>922853</TD><TD>0</TD><TD>0.000</TD><TD>187.2767080000</TD><TD>2.0514170000</TD><TD>0</TD><TD>0</TD></TR>
+<TR><TD>94208032</TD><TD>G14851944156377</TD><TD>3700386905605055360</TD><TD>J122906.70+020308.6</TD><TD>2012-12-23</TD><TD>56285</TD><TD>56284</TD><TD>HD122600N020231M01</TD><TD>8</TD><TD>32</TD><TD>187.2779200000</TD><TD>2.0524000000</TD><TD>39.42</TD><TD>89.51</TD><TD>170.38</TD><TD>196.00</TD><TD>134.92</TD><TD>QSO</TD><TD>Non</TD><TD>0.1577970000</TD><TD>0.0000164800</TD><TD>110461872781733795</TD><TD>-999.0000000000</TD><TD>-999.0000000000</TD><TD>-999.0000000000</TD><TD>-999.0000000000</TD><TD>-999.0000000000</TD><TD>3700386905605055360</TD><TD>12.84409000</TD><TD>LEGAS_SSY</TD><TD>Obj</TD><TD>WISE</TD><TD>SD122906.70+020308.6 No</TD><TD>0</TD><TD>0.000</TD><TD>187.2779200000</TD><TD>2.0524000000</TD><TD>64</TD><TD>0</TD></TR>
+<TR><TD>340008032</TD><TD>G14851944156377</TD><TD>3700386905605055360</TD><TD>J122906.72+020307.7</TD><TD>2015-04-06</TD><TD>57119</TD><TD>57118</TD><TD>HD122600N020231V01</TD><TD>8</TD><TD>32</TD><TD>187.2780125000</TD><TD>2.0521500000</TD><TD>4.96</TD><TD>8.00</TD><TD>14.70</TD><TD>11.06</TD><TD>8.75</TD><TD>QSO</TD><TD>Non</TD><TD>0.1576830000</TD><TD>0.0066020000</TD><TD>110461872781733795</TD><TD>-999.0000000000</TD><TD>-999.0000000000</TD><TD>-999.0000000000</TD><TD>-999.0000000000</TD><TD>-999.0000000000</TD><TD>3700386905605055360</TD><TD>12.84409000</TD><TD>LEGUE_Ljf</TD><TD>Obj</TD><TD>LiuJF</TD><TD>GX6378937856751043795</TD><TD>0</TD><TD>0.000</TD><TD>187.2780125000</TD><TD>2.0521500000</TD><TD>0</TD><TD>0</TD></TR>
+<TR><TD>620108028</TD><TD>G14851944156377</TD><TD>3700386905605055360</TD><TD>J122906.69+020308.6</TD><TD>2017-12-21</TD><TD>58109</TD><TD>58108</TD><TD>HD122600N020231V02</TD><TD>8</TD><TD>28</TD><TD>187.2779110000</TD><TD>2.0523900000</TD><TD>90.20</TD><TD>180.25</TD><TD>217.94</TD><TD>252.28</TD><TD>186.24</TD><TD>QSO</TD><TD>Non</TD><TD>0.1583880000</TD><TD>0.0063030000</TD><TD>110461872781733795</TD><TD>-999.0000000000</TD><TD>-999.0000000000</TD><TD>-999.0000000000</TD><TD>-999.0000000000</TD><TD>-999.0000000000</TD><TD>3700386905605055360</TD><TD>12.84409000</TD><TD>LEGUE_LCH</TD><TD>Obj</TD><TD>LCH000003</TD><TD>15208390816131012</TD><TD>0</TD><TD>0.000</TD><TD>187.2779110000</TD><TD>2.0523900000</TD><TD>128</TD><TD>0</TD></TR>
+<TR><TD>715008028</TD><TD>L14851944154392</TD><TD>715008028</TD><TD>J122906.96+020307.5</TD><TD>2019-01-11</TD><TD>58495</TD><TD>58494</TD><TD>HD122600N020231M02</TD><TD>8</TD><TD>28</TD><TD>187.2790000000</TD><TD>2.0521110000</TD><TD>8.66</TD><TD>30.75</TD><TD>40.03</TD><TD>55.92</TD><TD>32.22</TD><TD>QSO</TD><TD>Non</TD><TD>0.1590250000</TD><TD>0.0000413400</TD><TD>110461872783793033</TD><TD>-999.0000000000</TD><TD>16.7390003204</TD><TD>-999.0000000000</TD><TD>-999.0000000000</TD><TD>-999.0000000000</TD><TD>-9999</TD><TD>-9999.00000000</TD><TD>LEGAS_ZYX</TD><TD>Obj</TD><TD>NVSS</TD><TD>922869</TD><TD>0</TD><TD>0.000</TD><TD>187.2790000000</TD><TD>2.0521110000</TD><TD>0</TD><TD>0</TD></TR>
+</TABLEDATA></DATA>
+</TABLE>
+</RESOURCE>
+</VOTABLE>

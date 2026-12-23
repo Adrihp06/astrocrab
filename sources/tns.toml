@@ -1,0 +1,28 @@
+id = "tns"
+title = "Transient Name Server (local copy, hourly)"
+country = "International"
+protocol = "tns"
+urls = ["https://www.wis-tns.org/sites/default/files/tns_public_objects/tns_public_objects.csv.zip"]
+essential = "tns"
+radius = 30.0
+error_floor = 0.5
+all_sky = true
+
+[classes]
+supernova = []
+transient = []
+variable = []
+active-nucleus = []
+
+[[canaries]]
+kind = "known"
+ra = 210.910674637
+dec = 54.3116510708
+name = "SN 2023ixf"
+class = "SN II"
+
+[[canaries]]
+kind = "empty"
+ra = 0.5
+dec = 89.9
+radius = 2.0
