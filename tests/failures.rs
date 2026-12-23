@@ -2,7 +2,7 @@
 //! "zero results", Astrocrab would be lying.
 use astrocrab::check::judge;
 use astrocrab::engine::{Ask, address, inside, interpret};
-use astrocrab::geo::Position;
+use astrocrab::geo::{Observatory, Position};
 use astrocrab::model::{Error, Kind, Row};
 use astrocrab::region::{Found, merge};
 use astrocrab::resolve::{read_ned, read_sesame};
@@ -332,7 +332,12 @@ fn canaries_notice_changes() {
 fn only_position_radius_and_date_go_out() {
     for f in load().unwrap() {
         for b in &f.urls {
-            let u = address(&f, b, Ask { pos: POINT, radius: 5.0, date: Utc::now(), kinds: &[] }).unwrap();
+            let u = address(
+                &f,
+                b,
+                Ask { pos: POINT, radius: 5.0, date: Utc::now(), observatory: Observatory::EARTH_CENTRE, kinds: &[] },
+            )
+            .unwrap();
             let u = u.to_string().to_lowercase();
             assert!(u.starts_with("https://"));
             assert!(["mail", "user", "@"].iter().all(|x| !u.contains(x)), "{u}");
@@ -343,7 +348,17 @@ fn only_position_radius_and_date_go_out() {
 #[test]
 fn a_type_filter_reaches_the_query() {
     let f = source("simbad");
-    let u = address(&f, &f.urls[0], Ask { pos: POINT, radius: 60.0, date: Utc::now(), kinds: &[Kind::Supernova] });
+    let u = address(
+        &f,
+        &f.urls[0],
+        Ask {
+            pos: POINT,
+            radius: 60.0,
+            date: Utc::now(),
+            observatory: Observatory::EARTH_CENTRE,
+            kinds: &[Kind::Supernova],
+        },
+    );
     let q = u.unwrap().query_pairs().find(|(k, _)| k == "QUERY").unwrap().1.into_owned();
     assert!(q.ends_with("AND otype IN ('SN*')"), "{q}");
 }

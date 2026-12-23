@@ -1,8 +1,9 @@
 //! HTTP with limits. The registry holds third-party addresses, so private networks are never reached.
 use crate::model::Error;
+use chrono::{DateTime, TimeDelta, Utc};
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use reqwest::{Client, StatusCode, Url, redirect};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
@@ -21,8 +22,25 @@ pub struct Net {
     client: Client,
     total: Semaphore,
     hosts: Mutex<HashMap<String, Arc<Semaphore>>>,
-    /// Hosts that already failed during this run.
-    down: Mutex<HashSet<String>>,
+    /// Hosts that are failing, with how many times in a row and when the last one was.
+    down: Mutex<HashMap<String, Failing>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Failing {
+    pub times: u32,
+    pub last: DateTime<Utc>,
+}
+
+impl Failing {
+    /// Failed a moment ago: if there is a mirror, better start with it.
+    pub fn recent(&self, now: DateTime<Utc>) -> bool {
+        now - self.last < TimeDelta::minutes(15)
+    }
+    /// Three in a row: nobody waits for it again until five minutes have passed.
+    pub fn hopeless(&self, now: DateTime<Utc>) -> bool {
+        self.times >= 3 && now - self.last < TimeDelta::minutes(5)
+    }
 }
 
 pub struct Answer {
@@ -165,7 +183,7 @@ impl Net {
         let outage = |m: String| Error::Outage(format!("{host}: {m}"));
         let _one = turn.acquire().await.map_err(|e| outage(e.to_string()))?;
         let _two = self.total.acquire().await.map_err(|e| outage(e.to_string()))?;
-        if has_mirror && lock(&self.down).contains(&host) {
+        if has_mirror && self.is_down(&host) {
             return Err(outage("it had already failed in this run".into()));
         }
         let work = async {
@@ -187,17 +205,28 @@ impl Net {
             Ok(x) => matches!(check_status(x), Err(Error::Outage(_))),
             Err(e) => matches!(e, Error::Outage(_)),
         };
+        let mut down = lock(&self.down);
         if failed {
-            lock(&self.down).insert(host);
+            let f = down.entry(host).or_insert(Failing { times: 0, last: Utc::now() });
+            *f = Failing { times: f.times + 1, last: Utc::now() };
+        } else {
+            down.remove(&host);
         }
+        drop(down);
         r
     }
 
-    pub fn mark_down(&self, v: Vec<String>) {
+    pub fn is_down(&self, host: &str) -> bool {
+        lock(&self.down).get(host).is_some_and(|f| f.recent(Utc::now()))
+    }
+    pub fn is_hopeless(&self, host: &str) -> bool {
+        lock(&self.down).get(host).is_some_and(|f| f.hopeless(Utc::now()))
+    }
+    pub fn recall(&self, v: Vec<(String, Failing)>) {
         lock(&self.down).extend(v);
     }
-    pub fn list_down(&self) -> Vec<String> {
-        lock(&self.down).iter().cloned().collect()
+    pub fn failing(&self) -> Vec<(String, Failing)> {
+        lock(&self.down).iter().map(|(h, f)| (h.clone(), *f)).collect()
     }
 }
 
@@ -225,6 +254,15 @@ pub fn check_status(r: &Answer) -> Result<(), Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failing_host_is_left_alone_for_a_while() {
+        let now = Utc::now();
+        let f = |times, minutes| Failing { times, last: now - TimeDelta::minutes(minutes) };
+        assert!(f(1, 1).recent(now) && !f(1, 1).hopeless(now) && f(3, 1).hopeless(now));
+        assert!(!f(9, 6).hopeless(now), "after five minutes it gets another chance");
+        assert!(!f(9, 20).recent(now));
+    }
 
     #[test]
     fn private_networks_are_out_of_reach() {

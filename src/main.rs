@@ -1,5 +1,5 @@
 use astrocrab::engine::{Engine, Question};
-use astrocrab::geo::{Position, decimal_year, parse_angle};
+use astrocrab::geo::{Observatory, Position, decimal_year, parse_angle};
 use astrocrab::model::{Kind, Match, Outcome, Status, Verdict, decide};
 use astrocrab::region::Region;
 use astrocrab::sources::{self, Source};
@@ -32,6 +32,10 @@ struct LookArgs {
     /// Observation date, UTC (2026-12-23T00:00:00Z). Defaults to now; asteroids depend on it
     #[arg(long)]
     date: Option<DateTime<Utc>>,
+    /// IAU code of the observatory (950, Z84...). Without it, asteroids are placed as seen from the centre
+    /// of the Earth, which can be many arcseconds off for the closest ones
+    #[arg(long, default_value = "500")]
+    observatory: Observatory,
     /// Show only these kinds. Every source is still asked and the verdict does not change
     #[arg(long = "type", value_enum, value_delimiter = ',')]
     kinds: Vec<Kind>,
@@ -61,6 +65,15 @@ enum Command {
         #[command(flatten)]
         args: LookArgs,
     },
+    /// Look many positions up. Reads lines `RA,DEC[,NAME[,ERROR[,DATE[,OBSERVATORY]]]]` and writes one JSON object
+    /// per line, in the order they finish, each with its `name`
+    Batch {
+        /// File with the positions, or `-` for the standard input
+        file: String,
+        /// Positions at a time. Each server still gets only a few requests at once
+        #[arg(long, default_value_t = 4, value_parser = clap::value_parser!(u8).range(1..=8))]
+        jobs: u8,
+    },
     /// List the objects of some kinds in an area
     #[command(allow_negative_numbers = true)]
     Region {
@@ -74,6 +87,9 @@ enum Command {
         kinds: Vec<Kind>,
         #[arg(long)]
         date: Option<DateTime<Utc>>,
+        /// IAU code of the observatory
+        #[arg(long, default_value = "500")]
+        observatory: Observatory,
         /// Objects to print; the JSON output always has them all
         #[arg(long, default_value_t = 50)]
         limit: usize,
@@ -117,14 +133,12 @@ fn json(v: &impl serde::Serialize) -> Result<(), String> {
 }
 
 async fn look(engine: Arc<Engine>, all: Vec<Source>, pos: Position, a: LookArgs) -> Result<(), String> {
-    if !(0.01..=60.0).contains(&a.error) {
-        return Err("the error must be between 0.01 and 60 arcseconds".into());
-    }
-    let q = Question { pos, error: a.error, date: a.date.unwrap_or_else(Utc::now) };
-    let before = engine.recall_down();
-    let reports = engine.clone().look(all.clone(), q).await;
-    let sweep = if a.all { Some(engine.clone().sweep(&all, q, decimal_year(q.date)).await) } else { None };
-    engine.save_down(&before);
+    check_error(a.error)?;
+    let q = Question { pos, error: a.error, date: a.date.unwrap_or_else(Utc::now), observatory: a.observatory };
+    engine.recall_down();
+    let sweep = async { if a.all { Some(engine.clone().sweep(&all, q, decimal_year(q.date)).await) } else { None } };
+    let (reports, sweep) = tokio::join!(engine.clone().look(all.clone(), q), sweep);
+    engine.save_down();
     let r = decide(pos, a.error, q.date.to_rfc3339(), reports, sweep).filtered(&a.kinds);
     if a.json {
         return json(&r);
@@ -133,13 +147,68 @@ async fn look(engine: Arc<Engine>, all: Vec<Source>, pos: Position, a: LookArgs)
     Ok(())
 }
 
+fn read_line(line: &str) -> Result<(String, Question), String> {
+    let c: Vec<&str> = line.split(',').map(str::trim).collect();
+    let [ra, dec, rest @ ..] = c.as_slice() else { return Err("expected RA,DEC".into()) };
+    let given = |i: usize| rest.get(i).copied().filter(|x| !x.is_empty());
+    let error = given(1).map_or(Ok(1.0), str::parse).map_err(|_| "the error is not a number")?;
+    check_error(error)?;
+    let date = given(2).map_or(Ok(Utc::now()), str::parse).map_err(|_| "invalid date")?;
+    let observatory = given(3).map_or(Ok(Observatory::EARTH_CENTRE), str::parse)?;
+    if rest.len() > 4 {
+        return Err("too many values".into());
+    }
+    let name = given(0).map_or_else(|| format!("{ra} {dec}"), str::to_string);
+    Ok((name, Question { pos: Position::parse(ra, dec)?, error, date, observatory }))
+}
+
+async fn batch(engine: Arc<Engine>, all: Vec<Source>, file: &str, jobs: usize) -> Result<(), String> {
+    let text = if file == "-" { std::io::read_to_string(std::io::stdin()) } else { std::fs::read_to_string(file) };
+    let mut list = vec![];
+    // Every line is read before asking anything: a mistake must not show up halfway.
+    for (n, l) in text.map_err(|e| format!("{file}: {e}"))?.lines().enumerate() {
+        if !l.trim().is_empty() && !l.starts_with('#') {
+            list.push(read_line(l).map_err(|e| format!("line {}: {e}", n + 1))?);
+        }
+    }
+    engine.recall_down();
+    let mut left = list.into_iter();
+    let mut running = tokio::task::JoinSet::new();
+    loop {
+        while running.len() < jobs
+            && let Some((name, q)) = left.next()
+        {
+            let (engine, all) = (engine.clone(), all.clone());
+            running.spawn(async move { (name, q, engine.look(all, q).await) });
+        }
+        let Some(done) = running.join_next().await else { break };
+        let (name, q, reports) = done.map_err(|e| e.to_string())?;
+        let r = decide(q.pos, q.error, q.date.to_rfc3339(), reports, None);
+        let mut v = serde_json::to_value(&r).map_err(|e| e.to_string())?;
+        v["name"] = name.into();
+        use std::io::Write;
+        // If the reader is gone there is nobody to look anything else up for.
+        writeln!(std::io::stdout(), "{v}").map_err(|e| e.to_string())?;
+    }
+    engine.save_down();
+    Ok(())
+}
+
+fn check_error(e: f64) -> Result<(), String> {
+    if (0.01..=60.0).contains(&e) { Ok(()) } else { Err("the error must be between 0.01 and 60 arcseconds".into()) }
+}
+
 async fn run() -> Result<ExitCode, String> {
     let cli = Cli::parse();
     let all = sources::load()?;
-    let engine = Arc::new(Engine::new()?);
+    let engine = Arc::new(Engine::new(matches!(cli.command, Command::Check { .. }))?);
     match cli.command {
         Command::Look { ra, dec, args } => {
             look(engine, all, Position::parse(&ra, &dec)?, args).await?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Batch { file, jobs } => {
+            batch(engine, all, &file, jobs.into()).await?;
             Ok(ExitCode::SUCCESS)
         }
         Command::Find { name, args } => {
@@ -156,17 +225,22 @@ async fn run() -> Result<ExitCode, String> {
             look(engine, all, r.pos, args).await?;
             Ok(ExitCode::SUCCESS)
         }
-        Command::Region { ra, dec, radius, kinds, date, limit, json: j } => {
+        Command::Region { ra, dec, radius, kinds, date, observatory, limit, json: j } => {
             if radius > 7200.0 {
                 return Err("the radius cannot be larger than 2 degrees".into());
             }
             if let Some(k) = kinds.iter().find(|k| matches!(k, Kind::Other | Kind::Unknown)) {
                 return Err(format!("cannot list objects of type {k:?}"));
             }
-            let q = Question { pos: Position::parse(&ra, &dec)?, error: 1.0, date: date.unwrap_or_else(Utc::now) };
-            let before = engine.recall_down();
+            let q = Question {
+                pos: Position::parse(&ra, &dec)?,
+                error: 1.0,
+                date: date.unwrap_or_else(Utc::now),
+                observatory,
+            };
+            engine.recall_down();
             let r = engine.clone().region(all, q, radius, kinds).await;
-            engine.save_down(&before);
+            engine.save_down();
             if j {
                 json(&r)?
             } else {

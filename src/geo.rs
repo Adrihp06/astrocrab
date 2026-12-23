@@ -7,6 +7,27 @@ pub struct Position {
     pub dec: f64,
 }
 
+/// Three-character IAU observatory code. Close asteroids look displaced from one place to another.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Observatory([u8; 3]);
+
+impl Observatory {
+    pub const EARTH_CENTRE: Self = Self(*b"500");
+    pub fn code(&self) -> &str {
+        std::str::from_utf8(&self.0).unwrap_or("500")
+    }
+}
+
+impl std::str::FromStr for Observatory {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, String> {
+        match s.to_ascii_uppercase().as_bytes() {
+            [a, b, c] if [a, b, c].iter().all(|x| x.is_ascii_alphanumeric()) => Ok(Self([*a, *b, *c])),
+            _ => Err(format!("not an IAU observatory code: {s:?}")),
+        }
+    }
+}
+
 impl Position {
     pub fn new(ra: f64, dec: f64) -> Result<Self, String> {
         if !ra.is_finite() || !dec.is_finite() {
@@ -126,6 +147,12 @@ mod tests {
         assert!(j2000.separation(&p(269.452_077, 4.693_364)) < 0.3, "{j2000:?}");
         let q = p(0.0, 90.0 - 0.5 / 3600.0).moved(0.0, 1000.0, 1.0);
         assert!((q.ra - 180.0).abs() < 1e-3 && (q.dec - (90.0 - 0.5 / 3600.0)).abs() < 1e-7);
+    }
+
+    #[test]
+    fn observatory_codes() {
+        assert_eq!("z84".parse::<Observatory>().unwrap().code(), "Z84");
+        assert!(["95", "9500", "9&0", ""].iter().all(|x| x.parse::<Observatory>().is_err()));
     }
 
     #[test]

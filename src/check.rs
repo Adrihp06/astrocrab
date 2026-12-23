@@ -1,6 +1,6 @@
 //! Canaries: known objects and known gaps that prove each source is still read correctly.
 use crate::engine::{Ask, Engine};
-use crate::geo::Position;
+use crate::geo::{Observatory, Position};
 use crate::model::{Error, Row, clean};
 use crate::registry;
 use crate::sources::{Canary, CanaryKind, Source};
@@ -48,7 +48,20 @@ async fn one(e: &Engine, f: &Source) -> Result<(), Error> {
             Some(t) => t.parse().map_err(|_| Error::Contract("invalid canary date".into()))?,
             None => Utc::now(),
         };
-        judge(c, &e.ask(f, Ask { pos, radius: c.radius.unwrap_or(f.radius), date, kinds: &[] }).await?)?;
+        judge(
+            c,
+            &e.ask(
+                f,
+                Ask {
+                    pos,
+                    radius: c.radius.unwrap_or(f.radius),
+                    date,
+                    observatory: Observatory::EARTH_CENTRE,
+                    kinds: &[],
+                },
+            )
+            .await?,
+        )?;
     }
     Ok(())
 }

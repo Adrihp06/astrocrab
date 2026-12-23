@@ -1,7 +1,7 @@
 //! Asks every source and turns each answer into an honest status.
-use crate::geo::{Position, decimal_year, julian_date};
+use crate::geo::{Observatory, Position, decimal_year, julian_date};
 use crate::model::*;
-use crate::net::{Net, check_status};
+use crate::net::{Failing, Net, check_status};
 use crate::sources::{Protocol, Source};
 use crate::store::{self, Health};
 use crate::{local, skybot, votable};
@@ -19,6 +19,8 @@ pub const COVERAGE: &str = "https://alasky.cds.unistra.fr/MocServer/query";
 pub struct Engine {
     pub net: Net,
     pub db: Mutex<Connection>,
+    /// Checks ask failing servers every time; lookups leave them alone for a while.
+    pub insist: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -26,6 +28,7 @@ pub struct Question {
     pub pos: Position,
     pub error: f64,
     pub date: DateTime<Utc>,
+    pub observatory: Observatory,
 }
 
 fn bad(m: impl Into<String>) -> Error {
@@ -38,6 +41,7 @@ pub struct Ask<'a> {
     pub pos: Position,
     pub radius: f64,
     pub date: DateTime<Utc>,
+    pub observatory: Observatory,
     pub kinds: &'a [Kind],
 }
 
@@ -107,7 +111,7 @@ pub fn address(f: &Source, base: &str, a: Ask) -> Result<Url, Error> {
                 ("-rd", &format!("{:.6}", a.radius / 3600.0)),
                 ("-mime", "text"),
                 ("-output", "basic"),
-                ("-loc", "500"),
+                ("-observer", a.observatory.code()),
             ]);
         }
         Protocol::Tns | Protocol::Exoplanets => {}
@@ -251,33 +255,37 @@ fn without_repeats(mut v: Vec<Match>) -> Vec<Match> {
 }
 
 impl Engine {
-    pub fn new() -> Result<Self, String> {
-        Ok(Self { net: Net::new()?, db: Mutex::new(store::open()?) })
+    pub fn new(insist: bool) -> Result<Self, String> {
+        Ok(Self { net: Net::new()?, db: Mutex::new(store::open()?), insist })
     }
 
     pub fn with_db<T>(&self, f: impl FnOnce(&Connection) -> T) -> T {
         f(&self.db.lock().unwrap_or_else(|e| e.into_inner()))
     }
 
-    /// Remembers for half an hour which servers failed, so each lookup does not wait for them again.
-    pub fn recall_down(&self) -> Vec<String> {
-        let since = (Utc::now() - TimeDelta::minutes(30)).to_rfc3339();
-        let v: Vec<String> = self
-            .with_db(|d| -> rusqlite::Result<Vec<String>> {
-                d.prepare("SELECT substr(key,6) FROM meta WHERE key LIKE 'down:%' AND value>?1")?
-                    .query_map([since], |r| r.get(0))?
-                    .collect()
-            })
-            .unwrap_or_default();
-        self.net.mark_down(v.clone());
-        v
+    /// Servers that were failing in earlier runs, so each lookup does not wait for them again.
+    pub fn recall_down(&self) {
+        let v = self.with_db(|d| -> rusqlite::Result<Vec<(String, String)>> {
+            d.prepare("SELECT substr(key,6),value FROM meta WHERE key LIKE 'down:%'")?
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect()
+        });
+        let read = |v: &str| {
+            let (times, last) = v.split_once('|')?;
+            Some(Failing { times: times.parse().ok()?, last: last.parse().ok()? })
+        };
+        self.net.recall(v.unwrap_or_default().into_iter().filter_map(|(h, v)| Some((h, read(&v)?))).collect());
     }
 
-    pub fn save_down(&self, before: &[String]) {
-        for h in self.net.list_down().iter().filter(|h| !before.contains(h)) {
-            // Only a speed hint: if it cannot be saved, nothing is lost.
-            let _ = self.with_db(|d| store::set_meta(d, &format!("down:{h}"), &Utc::now().to_rfc3339()));
-        }
+    pub fn save_down(&self) {
+        // Only a speed hint: if it cannot be saved, nothing is lost.
+        let _ = self.with_db(|d| -> rusqlite::Result<()> {
+            d.execute("DELETE FROM meta WHERE key LIKE 'down:%'", [])?;
+            for (h, f) in self.net.failing().iter().filter(|(_, f)| f.recent(Utc::now())) {
+                store::set_meta(d, &format!("down:{h}"), &format!("{}|{}", f.times, f.last.to_rfc3339()))?;
+            }
+            Ok(())
+        });
     }
 
     pub fn health(&self, id: &str) -> Health {
@@ -312,8 +320,14 @@ impl Engine {
         }
         let mut reason: Option<Error> = None;
         let n = f.urls.len();
-        let skipped = self.net.list_down().iter().any(|h| f.urls[0].contains(h.as_str()));
+        let host = |u: &str| Url::parse(u).ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_default();
+        let skipped = self.net.is_down(&host(&f.urls[0]));
         for (i, base) in f.urls.iter().enumerate() {
+            if !self.insist && self.net.is_hopeless(&host(base)) {
+                let m = format!("{}: left alone, it keeps failing", host(base));
+                reason.get_or_insert(Error::Outage(m));
+                continue;
+            }
             let start = Instant::now();
             let mut r = self.once(f, base, a, i + 1 < n).await;
             // Without a mirror, a quick failure deserves another try. A slow one does not.
@@ -332,6 +346,7 @@ impl Engine {
         // The main server was skipped because it failed recently: one chance before giving up.
         if n > 1
             && skipped
+            && (self.insist || !self.net.is_hopeless(&host(&f.urls[0])))
             && let Ok(v) = self.once(f, &f.urls[0], a, false).await
         {
             return Ok(v);
@@ -429,7 +444,7 @@ impl Engine {
         let start = Instant::now();
         let minimum = SIGMA_MARGINAL * q.error.hypot(f.error_floor) + 1.0;
         let radius = f.radius.max(minimum);
-        let ask = |radius| Ask { pos: q.pos, radius, date: q.date, kinds: &[] };
+        let ask = |radius| Ask { pos: q.pos, radius, date: q.date, observatory: q.observatory, kinds: &[] };
         let mut r = self.ask(f, ask(radius)).await;
         let mut detail = None;
         if matches!(r, Err(Error::Truncated(_))) && radius > minimum {

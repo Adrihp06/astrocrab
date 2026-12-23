@@ -59,7 +59,9 @@ impl Engine {
             tasks.spawn(async move {
                 f.max_rows = 5_000;
                 f.fast_star_radius = None;
-                let r = me.ask(&f, Ask { pos: q.pos, radius, date: q.date, kinds: &kinds }).await;
+                let r = me
+                    .ask(&f, Ask { pos: q.pos, radius, date: q.date, observatory: q.observatory, kinds: &kinds })
+                    .await;
                 (f.id, kinds, r)
             });
         }
