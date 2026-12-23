@@ -1,10 +1,11 @@
 # Design
 
-Given a position in the sky, its error and a date, Ralmag says whether the object is listed in the public
+Given a position in the sky, its error and a date, Astrocrab says whether the object is listed in the public
 astronomical sources, what it is, and which sources could not be asked. It should run for years without
 care, so each source checks itself, and a fault can never look like "not found".
 
-The name joins Rust and the *Almagest*, Ptolemy's star catalogue.
+The name joins astro and the crab: Ferris, the mascot of Rust, and the Crab Nebula, first entry of Messier's
+catalogue and what is left of the supernova of 1054.
 
 ## Rules
 

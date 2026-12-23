@@ -1,5 +1,5 @@
 [Unit]
-Description=Ralmag: daily check of the sources
+Description=Astrocrab: daily check of the sources
 
 [Timer]
 OnCalendar=*-*-* 07:40:00

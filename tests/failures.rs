@@ -1,15 +1,15 @@
 //! Real answers, broken on purpose. Every fault must be an error: if any of them read as
-//! "zero results", Ralmag would be lying.
+//! "zero results", Astrocrab would be lying.
+use astrocrab::check::judge;
+use astrocrab::engine::{Ask, address, inside, interpret};
+use astrocrab::geo::Position;
+use astrocrab::model::{Error, Kind, Row};
+use astrocrab::region::{Found, merge};
+use astrocrab::resolve::{read_ned, read_sesame};
+use astrocrab::sources::{Canary, CanaryKind, Protocol, Source, load};
+use astrocrab::sweep::{cone_address, read_cone};
+use astrocrab::{local, skybot, store, votable};
 use chrono::{TimeDelta, Utc};
-use ralmag::check::judge;
-use ralmag::engine::{Ask, address, inside, interpret};
-use ralmag::geo::Position;
-use ralmag::model::{Error, Kind, Row};
-use ralmag::region::{Found, merge};
-use ralmag::resolve::{read_ned, read_sesame};
-use ralmag::sources::{Canary, CanaryKind, Protocol, Source, load};
-use ralmag::sweep::{cone_address, read_cone};
-use ralmag::{local, skybot, store, votable};
 use std::io::{Cursor, Write};
 
 fn sample(n: &str) -> String {

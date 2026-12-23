@@ -5,19 +5,19 @@ use rusqlite::{Connection, OptionalExtension, params};
 use std::path::PathBuf;
 
 pub fn folder() -> Result<PathBuf, String> {
-    let base = std::env::var_os("RALMAG_DATA").map(PathBuf::from).or_else(|| {
+    let base = std::env::var_os("ASTROCRAB_DATA").map(PathBuf::from).or_else(|| {
         std::env::var_os("XDG_DATA_HOME")
             .map(PathBuf::from)
             .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
-            .map(|p| p.join("ralmag"))
+            .map(|p| p.join("astrocrab"))
     });
-    let c = base.ok_or("no place to keep data: set RALMAG_DATA")?;
+    let c = base.ok_or("no place to keep data: set ASTROCRAB_DATA")?;
     std::fs::create_dir_all(&c).map_err(|e| format!("{}: {e}", c.display()))?;
     Ok(c)
 }
 
 pub fn open() -> Result<Connection, String> {
-    let c = Connection::open(folder()?.join("ralmag.db")).map_err(|e| e.to_string())?;
+    let c = Connection::open(folder()?.join("astrocrab.db")).map_err(|e| e.to_string())?;
     prepare(&c).map_err(|e| e.to_string())?;
     Ok(c)
 }

@@ -1,21 +1,23 @@
 <div align="center">
 
-# ralmag
+<img src="assets/logo.svg" width="320" alt="Pixel art of the Crab Nebula in the shape of a crab, with its pulsar in the centre">
+
+# astrocrab
 
 **Is this object in the sky already known?**
 
 One command asks the world's public astronomical databases and tells you what it is,
 who lists it, and which sources could not answer.
 
-[![CI](https://github.com/Adrihp06/ralmag/actions/workflows/ci.yml/badge.svg)](https://github.com/Adrihp06/ralmag/actions/workflows/ci.yml)
-[![Source health](https://img.shields.io/github/issues/Adrihp06/ralmag/source-health?label=broken%20sources&color=orange)](https://github.com/Adrihp06/ralmag/labels/source-health)
+[![CI](https://github.com/Adrihp06/astrocrab/actions/workflows/ci.yml/badge.svg)](https://github.com/Adrihp06/astrocrab/actions/workflows/ci.yml)
+[![Source health](https://img.shields.io/github/issues/Adrihp06/astrocrab/source-health?label=broken%20sources&color=orange)](https://github.com/Adrihp06/astrocrab/labels/source-health)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Unsafe: forbidden](https://img.shields.io/badge/unsafe-forbidden-success.svg)
 
 </div>
 
 ```console
-$ ralmag look 187.27792 2.05239
+$ astrocrab look 187.27792 2.05239
 IDENTIFIED: vsx lists it as AGN
 Warning: no answer from simbad
 
@@ -28,7 +30,8 @@ Matches
   ...
 ```
 
-The name joins **R**ust and the ***Almag**est*, Ptolemy's star catalogue.
+The name joins **astro** and the **crab**: Ferris, the mascot of Rust, and the Crab Nebula, first entry of Messier's
+catalogue and what is left of the supernova of 1054.
 
 ## Why
 
@@ -49,19 +52,19 @@ server that found nothing.**
 With a recent [Rust](https://rustup.rs):
 
 ```sh
-cargo install --git https://github.com/Adrihp06/ralmag
+cargo install --git https://github.com/Adrihp06/astrocrab
 ```
 
 ## Use
 
 ```sh
-ralmag look 210.91067 54.31165                      # degrees
-ralmag look 19:25:27.91 +42:47:03.7 --error 0.5     # sexagesimal, error in arcseconds
-ralmag look 210.91067 54.31165 --type supernova     # show only one kind
-ralmag look 187.27792 2.05239 --all                 # every catalogue there is
-ralmag find "SN 2023ixf"                            # by name
-ralmag region 210.8 54.35 --radius 15m --type supernova
-ralmag sources                                      # the sources and their health
+astrocrab look 210.91067 54.31165                      # degrees
+astrocrab look 19:25:27.91 +42:47:03.7 --error 0.5     # sexagesimal, error in arcseconds
+astrocrab look 210.91067 54.31165 --type supernova     # show only one kind
+astrocrab look 187.27792 2.05239 --all                 # every catalogue there is
+astrocrab find "SN 2023ixf"                            # by name
+astrocrab region 210.8 54.35 --radius 15m --type supernova
+astrocrab sources                                      # the sources and their health
 ```
 
 Add `--json` to any of them to use it from another program, and `--date` with the date of the
@@ -105,22 +108,22 @@ give at most `uncertain`.
 ### Add or fix a source
 
 A source is a small [TOML file](sources). Put yours, or a corrected copy, in
-`~/.config/ralmag/sources/`: no need to compile.
+`~/.config/astrocrab/sources/`: no need to compile.
 
 ## When a source changes
 
-`ralmag check` tests every main source. If the format or the data change, the source is quarantined and its
+`astrocrab check` tests every main source. If the format or the data change, the source is quarantined and its
 silence stops counting. `--rotate 100` also tests 100 registry services in turns.
 It exits with `0` if all is well, `3` after a temporary outage and `4` if a source is quarantined.
 
 To run it every day with systemd:
 
 ```sh
-cp systemd/ralmag-check.* ~/.config/systemd/user/
-systemctl --user daemon-reload && systemctl --user enable --now ralmag-check.timer
+cp systemd/astrocrab-check.* ~/.config/systemd/user/
+systemctl --user daemon-reload && systemctl --user enable --now astrocrab-check.timer
 ```
 
-This project runs it daily and [opens an issue](https://github.com/Adrihp06/ralmag/labels/source-health)
+This project runs it daily and [opens an issue](https://github.com/Adrihp06/astrocrab/labels/source-health)
 for each quarantined source, which closes itself on recovery ([script](scripts/daily-check.sh)).
 
 ## Limits
@@ -140,4 +143,4 @@ public DNS is asked for that name only. Some registry services, used only with `
 ## Credits and license
 
 The code is under the [MIT license](LICENSE). The data belong to their authors: cite each catalogue and
-service you use. Ralmag is not affiliated with any of them.
+service you use. Astrocrab is not affiliated with any of them.

@@ -1,9 +1,9 @@
 [Unit]
-Description=Ralmag: check that every astronomical source is still read correctly
+Description=Astrocrab: check that every astronomical source is still read correctly
 
 [Service]
 Type=oneshot
-ExecStart=%h/.cargo/bin/ralmag check --rotate 100
+ExecStart=%h/.cargo/bin/astrocrab check --rotate 100
 # 3 is a temporary outage. 4 is a quarantined source: the unit fails and stays visible.
 SuccessExitStatus=3
 TimeoutStartSec=30min

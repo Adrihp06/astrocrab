@@ -143,7 +143,7 @@ impl Net {
             }
         });
         let client = Client::builder()
-            .user_agent(concat!("ralmag/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!("astrocrab/", env!("CARGO_PKG_VERSION")))
             .connect_timeout(Duration::from_secs(25))
             .dns_resolver(Arc::new(Dns { turn: Arc::new(Semaphore::new(6)), known: Arc::default() }))
             .redirect(same_host)

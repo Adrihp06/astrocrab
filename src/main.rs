@@ -1,15 +1,15 @@
+use astrocrab::engine::{Engine, Question};
+use astrocrab::geo::{Position, decimal_year, parse_angle};
+use astrocrab::model::{Kind, Match, Outcome, Status, Verdict, decide};
+use astrocrab::region::Region;
+use astrocrab::sources::{self, Source};
+use astrocrab::{check, registry};
 use chrono::{DateTime, Utc};
 use clap::{Args, Parser, Subcommand};
-use ralmag::engine::{Engine, Question};
-use ralmag::geo::{Position, decimal_year, parse_angle};
-use ralmag::model::{Kind, Match, Outcome, Status, Verdict, decide};
-use ralmag::region::Region;
-use ralmag::sources::{self, Source};
-use ralmag::{check, registry};
 use std::process::ExitCode;
 use std::sync::Arc;
 
-/// Like `println!`, but silent if the reader closes early (`ralmag ... | head`).
+/// Like `println!`, but silent if the reader closes early (`astrocrab ... | head`).
 macro_rules! out {
     ($($t:tt)*) => {{
         use std::io::Write;
@@ -177,7 +177,7 @@ async fn run() -> Result<ExitCode, String> {
         Command::Check { source, rotate, json: j } => {
             let v: Vec<_> = all.into_iter().filter(|f| source.as_ref().is_none_or(|x| *x == f.id)).collect();
             if v.is_empty() {
-                return Err("unknown source; see `ralmag sources`".into());
+                return Err("unknown source; see `astrocrab sources`".into());
             }
             let p = check::sources(engine.clone(), v).await;
             let rotation = if rotate > 0 { Some(check::rotate(engine, rotate).await?) } else { None };

@@ -1,9 +1,9 @@
 [package]
-name = "ralmag"
+name = "astrocrab"
 version = "0.3.0"
 edition = "2024"
 license = "MIT"
-repository = "https://github.com/Adrihp06/ralmag"
+repository = "https://github.com/Adrihp06/astrocrab"
 readme = "README.md"
 keywords = ["astronomy", "catalog", "crossmatch", "virtual-observatory", "transients"]
 categories = ["science", "command-line-utilities"]

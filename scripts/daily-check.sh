@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # Runs the check and keeps one GitHub issue open per quarantined source.
 # It closes the issue when the source is read well again. Needs gh (signed in) and jq.
-#   RALMAG_ISSUES_REPO=owner/name scripts/daily-check.sh
+#   ASTROCRAB_ISSUES_REPO=owner/name scripts/daily-check.sh
 set -euo pipefail
-repo=${RALMAG_ISSUES_REPO:?set it to owner/name}
-bin=${RALMAG_BIN:-$HOME/.cargo/bin/ralmag}
+repo=${ASTROCRAB_ISSUES_REPO:?set it to owner/name}
+bin=${ASTROCRAB_BIN:-$HOME/.cargo/bin/astrocrab}
 label=source-health
 
 code=0
-result=$("$bin" check --rotate "${RALMAG_ROTATE:-100}" --json) || code=$?
-open=$(gh issue list --repo "$repo" --state open --label "$label" --limit 200 --json number,title)
+result=$("$bin" check --rotate "${ASTROCRAB_ROTATE:-100}" --json) || code=$?
+# Not `gh issue list --label`: it goes through the search index, which lags and lets duplicates in.
+open=$(gh api "repos/$repo/issues?state=open&labels=$label&per_page=100")
 number() { jq -r --arg t "$1" 'map(select(.title == $t)) | .[0].number // empty' <<<"$open"; }
 report() { # title, body
     [[ -n $(number "$1") ]] || gh issue create --repo "$repo" --label "$label" --title "$1" --body "$2"
@@ -17,7 +18,7 @@ report() { # title, body
 
 crashed="The daily check could not run"
 if ! jq -e '.sources | length > 0' <<<"$result" >/dev/null 2>&1; then
-    report "$crashed" "\`ralmag check\` ended with code $code and no readable result."
+    report "$crashed" "\`astrocrab check\` ended with code $code and no readable result."
     exit 1
 fi
 n=$(number "$crashed")

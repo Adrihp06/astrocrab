@@ -198,7 +198,7 @@ const BUILTIN: &[&str] = &builtin![
     "delve",
 ];
 
-/// Built-in ones plus those in `~/.config/ralmag/sources`, which win by `id`.
+/// Built-in ones plus those in `~/.config/astrocrab/sources`, which win by `id`.
 pub fn load() -> Result<Vec<Source>, String> {
     let mut all: Vec<Source> = vec![];
     let mut add = |text: &str, from: &str| -> Result<(), String> {
@@ -216,7 +216,7 @@ pub fn load() -> Result<Vec<Source>, String> {
     let conf = std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")));
-    if let Some(Ok(d)) = conf.map(|c| std::fs::read_dir(c.join("ralmag/sources"))) {
+    if let Some(Ok(d)) = conf.map(|c| std::fs::read_dir(c.join("astrocrab/sources"))) {
         for f in d.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "toml")) {
             let t = std::fs::read_to_string(&f).map_err(|e| format!("{}: {e}", f.display()))?;
             add(&t, &f.display().to_string())?;

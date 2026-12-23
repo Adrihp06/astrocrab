@@ -1,4 +1,4 @@
-//! Ralmag: is this object already catalogued? The contract lives in PLAN.md.
+//! Astrocrab: is this object already catalogued? The contract lives in PLAN.md.
 pub mod check;
 pub mod engine;
 pub mod geo;
