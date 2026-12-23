@@ -85,6 +85,7 @@ fn a_busy_server_is_an_outage() {
         votable::read(&ok.replacen("<TABLE", "<INFO name=\"Error\" value=\"\"/><TABLE", 1), false),
         Err(Error::Outage(_))
     ));
+    assert!(matches!(says("The database is not currently reachable."), Err(Error::Outage(_))));
     assert!(matches!(says("unknown column ra"), Err(Error::Contract(_))));
 }
 

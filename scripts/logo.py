@@ -6,7 +6,10 @@ import sys
 import numpy as np
 from PIL import Image
 
-W, H = 80, 60
+W, H = 84, 76
+CX, CY = 46, 42
+# The Crab Nebula lies along this angle, from lower left to upper right.
+TILT = np.radians(28)
 hexa = lambda s: tuple(int(s[i : i + 2], 16) for i in (0, 2, 4))
 SKY = [hexa(c) for c in ("0b0d21", "10122c", "171738")]
 RIM = [hexa(c) for c in ("4a1238", "8c1c3f", "cf3a3a", "f26b3a", "ffa552", "ffd98a")]
@@ -51,7 +54,8 @@ def crab(x, y):
 def draw(seed):
     rng = np.random.default_rng(seed)
     y, x = np.mgrid[0:H, 0:W].astype(float)
-    x, y = x - (W - 1) / 2, y - 32
+    x, y = x - CX, y - CY
+    x, y = x * np.cos(TILT) - y * np.sin(TILT), x * np.sin(TILT) + y * np.cos(TILT)
     wx, wy = (noise(rng, 5) - 0.5) * 2.4, (noise(rng, 5) - 0.5) * 2.4
     edge, _ = crab(x + wx * 0.55, y + wy * 0.55)
     _, body = crab(x + wx, y + wy)
@@ -61,7 +65,7 @@ def draw(seed):
     img = np.zeros((H, W, 3), np.uint8)
     haze = np.clip(1.6 - np.maximum(edge, 0) / 5, 0, 2) + dither * 0.9
     img[:] = np.array(SKY)[np.clip(haze, 0, 2).round().astype(int)]
-    for _ in range(46):
+    for _ in range(64):
         sy, sx = rng.integers(2, H - 2), rng.integers(2, W - 2)
         if edge[sy, sx] > 2.5:
             img[sy, sx] = [hexa("8d93c9"), hexa("cfd6ff"), hexa("ffe9c2")][rng.integers(3)]
@@ -76,14 +80,16 @@ def draw(seed):
     g = np.clip(4.3 - core / 2.9 + dither * 0.9 + (noise(rng, 4) - 0.5), 0, 4).round().astype(int)
     for mask, ramp, k in ((inside & (warm > 0), RIM, r), (inside & (warm <= 0), GLOW, g)):
         img[mask] = np.array(ramp)[k][mask]
-    cx, cy = W // 2, 32
+    cx, cy = CX, CY
     for d, c in ((3, GLOW[3]), (2, GLOW[4]), (1, GLOW[5]), (0, GLOW[5])):
         for px, py in ((cx - d, cy), (cx + d, cy), (cx, cy - d), (cx, cy + d)):
             img[py, px] = c
-    for ex in (32, 45):
-        img[13:17, ex : ex + 3] = hexa("fff6df")
-        img[12:18, ex + 1] = hexa("fff6df")
-        img[14:17, ex + 1] = hexa("0b0d21")
+    for side in (-6.5, 6.5):
+        ex = round(CX + side * np.cos(TILT) - 18 * np.sin(TILT)) - 1
+        ey = round(CY - side * np.sin(TILT) - 18 * np.cos(TILT)) - 3
+        img[ey + 1 : ey + 5, ex : ex + 3] = hexa("fff6df")
+        img[ey : ey + 6, ex + 1] = hexa("fff6df")
+        img[ey + 2 : ey + 5, ex + 1] = hexa("0b0d21")
     return img
 
 

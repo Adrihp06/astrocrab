@@ -46,7 +46,10 @@ fn refusal(text: String) -> Error {
         return Error::Outage("the source reported an error without explaining it".into());
     }
     let t = text.to_lowercase();
-    if ["overloaded", "timed out", "try again later"].iter().any(|x| t.contains(x)) {
+    if ["overloaded", "timed out", "try again later", "not currently reachable", "temporarily"]
+        .iter()
+        .any(|x| t.contains(x))
+    {
         return Error::Outage(text);
     }
     bad(text)
