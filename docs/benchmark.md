@@ -12,13 +12,16 @@ Measured on 24 December 2026 with 340 positions drawn at random from published l
 | Quasars | Véron-Cetty & Véron 13 | 30 | 30 | 30 |
 | Variable stars | ASAS-SN | 30 | 29 | 30 |
 | Cataclysmic variables | Ritter & Kolb | 20 | 20 | 20 |
-| Asteroids, at a past date | JPL Horizons | 30 | 24 | 27 |
+| Asteroids, at a past date (version 0.4.0) | JPL Horizons | 30 | 24 | 27 |
+| The same ones, with version 0.5.0 | JPL Horizons | 30 | 30 | 30 |
 | White dwarfs | Gentile Fusillo et al. 2021 | 20 | 15 | 20 |
 
-"Right type" needs a source that says what the object is, within 3 sigma. "Found" is any record within 3 sigma: for the
-three asteroids that only count as found, it is a detection in ZTF or ALeRCE that may be unrelated.
+"Right type" needs a source that says what the object is, within 3 sigma. "Found" is any record within 3 sigma: for
+three asteroids of the first row that only count as found, it is a detection in ZTF or ALeRCE that may be unrelated.
 
 - **Asteroids:** SkyBoT failed in about one of ten questions. The three that were not found came out as `inconclusive`.
+  Version 0.5.0 asks JPL when SkyBoT fails, and asks SkyBoT for wider circles, because in small ones it leaves out asteroids without saying so. These 30 were
+  used to find both faults, so 30 of 30 is not an independent measure.
 - **White dwarfs:** only "star" is asked for. Gaia measures the five others too poorly to be sure.
 
 ## Empty places
@@ -42,7 +45,7 @@ the Legacy Surveys next to the supernova: a piece of the galaxy, or a real one b
 ## Speed
 
 A single lookup took 8 to 9 s in two tries; when SkyBoT or a mirror hangs, up to 90 s. The batch of 340, eight at a time,
-took 32 minutes. The archives set the pace: only a few requests at a time go to each.
+took 32 minutes. The 30 asteroids with version 0.5.0, each with its own place and date, took about 11 minutes. Many positions of one image go faster: 40 in 45 to 99 s. The archives set the pace: only a few requests at a time go to each.
 
 ## What this does not show
 

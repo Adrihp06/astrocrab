@@ -126,7 +126,7 @@ With known objects moved by a small random error, and SIMBAD down that day:
 | Supernovae | 80 of 80 |
 | Galaxies and quasars | 60 of 60 |
 | Variable stars, cataclysmic ones included | 49 of 50 |
-| Asteroids | 24 of 30 |
+| Asteroids (0.5.0) | 30 of 30 |
 | White dwarfs, as stars | 15 of 20 |
 | Host galaxy of a supernova | 71 of 75 |
 

@@ -70,12 +70,14 @@ pub enum Content {
 
 /// Opens a file, `.fits.gz` included (that one is unpacked in memory).
 pub fn open(path: impl AsRef<Path>) -> Result<Fits<Box<dyn ReadAt + Send>>> {
-    let file = std::fs::File::open(path)?;
+    let mut file = std::fs::File::open(path)?;
     let mut magic = [0; 2];
     if file.size()? >= 2 {
         file.read_at(&mut magic, 0)?;
     }
     if magic == [0x1f, 0x8b] {
+        // On Windows, reading at a place also moves the file there.
+        std::io::Seek::rewind(&mut file)?;
         return Fits::new(Box::new(gzip::file(std::io::BufReader::with_capacity(1 << 18, file))?));
     }
     Fits::new(Box::new(file))
