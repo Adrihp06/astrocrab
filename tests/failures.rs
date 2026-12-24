@@ -53,8 +53,8 @@ fn reads_the_real_answers() {
     assert_eq!((v[0].name.as_str(), v[0].kind), ("RR Lyr", Kind::Variable));
 
     let v = read("pgc", &sample("pgc.xml"), Position { ra: 210.91067, dec: 54.31165 }, 7200.0).unwrap();
-    assert_eq!(v[0].name, "NGC5457");
-    assert!((v[0].size.unwrap() / 60.0 - 10.9).abs() < 0.1, "radius of M101: {:?}", v[0].size);
+    let whole = v.iter().find(|r| r.name == "NGC5457").unwrap().shape.unwrap();
+    assert!((whole.radius_arcsec / 60.0 - 10.9).abs() < 0.1, "radius of M101: {whole:?}");
 }
 
 #[test]

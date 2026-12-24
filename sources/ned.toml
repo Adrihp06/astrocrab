@@ -19,6 +19,7 @@ ra = "ra"
 dec = "dec"
 error = ["uncmaja"]
 class = "prefphytype"
+redshift = "z"
 
 [classes]
 star = ["*", "**", "WD*", "C*", "WR*", "Blue*", "Red*", "exG*", "!*", "!**", "!C*", "!WR*", "!Red*", "!Blue*"]

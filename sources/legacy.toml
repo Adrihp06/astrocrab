@@ -4,13 +4,25 @@ country = "USA"
 protocol = "cone"
 urls = ["https://datalab.noirlab.edu/scs/ls_dr10/tractor"]
 seconds = 55
-radius = 5.0
+radius = 30.0
+# The classes only say what the image looks like.
+reliable = false
+ignore = ["DUP"]
 error_floor = 0.2
 
 [columns]
 name = "ls_id"
 ra = "ra"
 dec = "dec"
+class = "type"
+
+[columns.shape]
+half_light_radius = "shape_r"
+ellipticity = ["shape_e1", "shape_e2"]
+
+[classes]
+star = ["PSF"]
+galaxy = ["REX", "EXP", "DEV", "SER"]
 
 [[canaries]]
 kind = "known"

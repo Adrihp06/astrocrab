@@ -4,8 +4,8 @@ country = "International"
 protocol = "vizier"
 urls = ["https://vizier.cds.unistra.fr/viz-bin/votable", "https://vizier.cfa.harvard.edu/viz-bin/votable"]
 table = "VII/291/gladep"
-radius = 60.0
-max_rows = 500
+radius = 600.0
+max_rows = 2000
 error_floor = 1.0
 all_sky = true
 
@@ -14,6 +14,7 @@ name = "HyperLEDA"
 ra = "RAJ2000"
 dec = "DEJ2000"
 class = "Type"
+redshift = "zhelio"
 
 [classes]
 galaxy = ["G", "C"]

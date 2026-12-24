@@ -2,6 +2,7 @@
 pub mod check;
 pub mod engine;
 pub mod geo;
+pub mod host;
 pub mod local;
 pub mod model;
 pub mod net;

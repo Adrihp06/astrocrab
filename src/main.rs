@@ -354,6 +354,22 @@ fn print_matches(title: &str, v: &[Match]) {
     }
 }
 
+fn print_hosts(r: &Outcome) {
+    let Some(best) = &r.host else { return };
+    out!("\n{}", if best.sure { "Host galaxy" } else { "Possible host galaxies, none is clear" });
+    for h in r.possible_hosts.iter().take(if best.sure { 1 } else { 5 }) {
+        let z = h.redshift.map(|z| format!("  z={z:.4}")).unwrap_or_default();
+        let kpc = h.separation_kpc.map(|k| format!("  {k:.1} kpc")).unwrap_or_default();
+        out!(
+            "  {:<30} {:>8.2}\"  {:.2} of its radius{kpc}{z}  ({})",
+            h.name,
+            h.separation_arcsec,
+            h.radii,
+            h.sources.join(", ")
+        );
+    }
+}
+
 fn print(r: &Outcome) {
     let title = match r.verdict {
         Verdict::Identified => "IDENTIFIED",
@@ -370,7 +386,7 @@ fn print(r: &Outcome) {
         out!("Nothing of the requested type here");
     }
     print_matches("Matches", &r.matches);
-    print_matches("Nearby galaxies, possible hosts", &r.possible_hosts);
+    print_hosts(r);
     out!("\nSources");
     for f in &r.sources {
         let e = match f.status {

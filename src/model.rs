@@ -1,10 +1,11 @@
 //! Statuses, matches and the verdict. Pure: no network, no disk.
 use crate::geo::Position;
+use crate::host::{self, Best, Galaxy, Host, Shape};
 use crate::sweep::Sweep;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub const SCHEMA_VERSION: u32 = 2;
+pub const SCHEMA_VERSION: u32 = 3;
 pub const SIGMA_COMPATIBLE: f64 = 3.0;
 pub const SIGMA_MARGINAL: f64 = 5.0;
 
@@ -81,8 +82,9 @@ pub struct Row {
     pub pm: Option<(f64, f64)>,
     pub epoch: Option<f64>,
     pub date: Option<String>,
-    /// Apparent radius in arcseconds, for extended galaxies.
-    pub size: Option<f64>,
+    /// Apparent ellipse, for galaxies.
+    pub shape: Option<Shape>,
+    pub redshift: Option<f64>,
 }
 
 impl Row {
@@ -97,7 +99,8 @@ impl Row {
             pm: None,
             epoch: None,
             date: None,
-            size: None,
+            shape: None,
+            redshift: None,
         }
     }
 }
@@ -131,7 +134,7 @@ pub struct Report {
     #[serde(skip)]
     pub matches: Vec<Match>,
     #[serde(skip)]
-    pub hosts: Vec<Match>,
+    pub galaxies: Vec<Galaxy>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -158,7 +161,10 @@ pub struct Outcome {
     pub essential_unanswered: Vec<String>,
     pub filter: Vec<Kind>,
     pub matches: Vec<Match>,
-    pub possible_hosts: Vec<Match>,
+    /// Most likely host galaxy, if there is one near enough.
+    pub host: Option<Best>,
+    /// Every galaxy whose outskirts reach the position, the most likely first.
+    pub possible_hosts: Vec<Host>,
     pub sources: Vec<Report>,
     /// Present only with `--all`.
     pub sweep: Option<Sweep>,
@@ -190,13 +196,12 @@ pub fn cross(source: &str, r: &Row, pos: Position, error: f64, floor: f64, year:
 
 pub fn decide(pos: Position, error: f64, date: String, sources: Vec<Report>, sweep: Option<Sweep>) -> Outcome {
     let mut matches: Vec<_> = sources.iter().flat_map(|f| f.matches.clone()).collect();
-    let mut hosts: Vec<_> = sources.iter().flat_map(|f| f.hosts.clone()).collect();
+    let (best, hosts) = host::rank(pos, sources.iter().flat_map(|f| f.galaxies.clone()).collect());
     matches.sort_by(|a, b| {
         (b.compatible && b.reliable)
             .cmp(&(a.compatible && a.reliable))
             .then(a.separation_sigma.total_cmp(&b.separation_sigma))
     });
-    hosts.sort_by(|a, b| a.separation_arcsec.total_cmp(&b.separation_arcsec));
     let mut counts = BTreeMap::new();
     for f in &sources {
         *counts.entry(f.status).or_insert(0) += 1;
@@ -257,6 +262,7 @@ pub fn decide(pos: Position, error: f64, date: String, sources: Vec<Report>, swe
         essential_unanswered: missing,
         filter: vec![],
         matches,
+        host: best,
         possible_hosts: hosts,
         sources,
         sweep,
@@ -269,7 +275,6 @@ impl Outcome {
         if !kinds.is_empty() {
             let keep = |m: &Match| kinds.iter().any(|k| k.accepts(m.kind));
             self.matches.retain(keep);
-            self.possible_hosts.retain(keep);
             self.filter = kinds.to_vec();
         }
         self
@@ -309,7 +314,7 @@ mod tests {
             last_good_check: None,
             ms: 0,
             matches: rows.iter().map(|f| cross(id, f, P, 1.0, 0.0, 2026.0)).filter(|c| c.1).map(|c| c.0).collect(),
-            hosts: vec![],
+            galaxies: vec![],
         }
     }
     fn see(f: Vec<Report>) -> Outcome {

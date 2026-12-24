@@ -55,6 +55,13 @@ impl Position {
         (2.0 * h.sqrt().asin()).to_degrees() * 3600.0
     }
 
+    /// Direction towards another position, in degrees from north to east.
+    pub fn direction(&self, other: &Self) -> f64 {
+        let (d1, d2) = (self.dec.to_radians(), other.dec.to_radians());
+        let (s, c) = (other.ra - self.ra).to_radians().sin_cos();
+        (s * d2.cos()).atan2(d1.cos() * d2.sin() - d1.sin() * d2.cos() * c).to_degrees()
+    }
+
     /// Applies proper motion (mas/yr; the RA term already includes cos dec).
     /// Works on the tangent plane, so it also holds next to the poles.
     pub fn moved(&self, pmra: f64, pmdec: f64, years: f64) -> Self {
@@ -128,6 +135,13 @@ mod tests {
         assert!((p(359.9999, 0.0).separation(&p(0.0001, 0.0)) - 0.72).abs() < 1e-6);
         assert!((p(0.0, 89.9999).separation(&p(180.0, 89.9999)) - 0.72).abs() < 1e-6);
         assert!((p(10.0, 60.0).separation(&p(10.001, 60.0)) - 1.8).abs() < 1e-3);
+    }
+
+    #[test]
+    fn directions_go_from_north_to_east() {
+        for (other, angle) in [(p(10.0, 1.0), 0.0), (p(11.0, 0.0), 90.0), (p(9.0, 0.0), -90.0)] {
+            assert!((p(10.0, 0.0).direction(&other) - angle).abs() < 1e-9);
+        }
     }
 
     #[test]

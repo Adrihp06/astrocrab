@@ -1,5 +1,6 @@
 //! Asks every source and turns each answer into an honest status.
 use crate::geo::{Observatory, Position, decimal_year, julian_date};
+use crate::host::{Galaxy, Shape};
 use crate::model::*;
 use crate::net::{Failing, Net, check_status};
 use crate::sources::{Protocol, Source};
@@ -30,6 +31,9 @@ pub struct Question {
     pub date: DateTime<Utc>,
     pub observatory: Observatory,
 }
+
+/// Where a typical galaxy fades into the sky, in half-light radii.
+const HALF_LIGHT_TO_EDGE: f64 = 2.5;
 
 fn bad(m: impl Into<String>) -> Error {
     Error::Contract(m.into())
@@ -132,8 +136,9 @@ fn wanted_columns(f: &Source) -> Vec<String> {
             c.pmra.as_ref(),
             c.pmdec.as_ref(),
             c.epoch.as_ref(),
-            c.log_diameter.as_ref(),
+            c.redshift.as_ref(),
         ]);
+        let all = all.chain(c.shape.names().map(Some));
         for n in all.flatten() {
             if !v.contains(n) {
                 v.push(n.clone());
@@ -185,7 +190,17 @@ pub fn interpret(f: &Source, t: &votable::Table) -> Result<Vec<Row>, Error> {
     }
     let motion = ["mas/yr", "mas.yr**-1", "mas.yr-1"];
     let (class, pmra, pmdec) = (optional(&c.class, &[])?, optional(&c.pmra, &motion)?, optional(&c.pmdec, &motion)?);
-    let (epoch, diameter) = (optional(&c.epoch, &["yr"])?, optional(&c.log_diameter, &["log(0.1arcmin)"])?);
+    let (epoch, redshift) = (optional(&c.epoch, &["yr"])?, optional(&c.redshift, &[""])?);
+    let s = &c.shape;
+    let diameter = optional(&s.diameter, &["arcmin"])?;
+    let log_diameter = optional(&s.log_diameter, &["log(0.1arcmin)"])?;
+    let half_light = optional(&s.half_light_radius, &["arcsec", ""])?;
+    let (ratio, log_ratio) = (optional(&s.axis_ratio, &[""])?, optional(&s.log_axis_ratio, &[""])?);
+    let angle = optional(&s.angle, &["deg"])?;
+    let ellipticity = match &s.ellipticity {
+        Some([a, b]) => Some((t.column(a)?, t.column(b)?)),
+        None => None,
+    };
     if t.rows.len() > f.max_rows as usize {
         return Err(Error::Truncated(format!("more than {} rows", f.max_rows)));
     }
@@ -207,15 +222,30 @@ pub fn interpret(f: &Source, t: &votable::Table) -> Result<Vec<Row>, Error> {
             }
         }
         let (kind, reliable) = f.classify(k.as_deref());
+        let radius = maybe(diameter)?
+            .map(|d| d * 30.0)
+            .or(maybe(log_diameter)?.map(|l| 10f64.powf(l) * 3.0))
+            .or(maybe(half_light)?.map(|r| r * HALF_LIGHT_TO_EDGE))
+            .filter(|r| *r > 0.0);
+        let mut axes = maybe(ratio)?.or(maybe(log_ratio)?.map(|l| 10f64.powf(-l))).unwrap_or(1.0);
+        let mut towards = maybe(angle)?;
+        if let Some((e1, e2)) = ellipticity
+            && let (Some(x), Some(y)) = (value(e1)?, value(e2)?)
+        {
+            let e = x.hypot(y).min(0.99);
+            axes = (1.0 - e) / (1.0 + e);
+            towards = Some(y.atan2(x).to_degrees() / 2.0);
+        }
         // PGC lists every alias in one cell, separated by runs of spaces.
-        let label = if diameter.is_some() { r[name].split("  ").next().unwrap_or("") } else { &r[name] };
+        let label = if log_diameter.is_some() { r[name].split("  ").next().unwrap_or("") } else { &r[name] };
         let row = Row {
             error,
             kind,
             reliable,
             pm: maybe(pmra)?.zip(maybe(pmdec)?),
             epoch: maybe(epoch)?.or(f.epoch),
-            size: maybe(diameter)?.map(|l| 10f64.powf(l) * 6.0 / 2.0),
+            shape: radius.map(|radius_arcsec| Shape { radius_arcsec, axis_ratio: axes, angle: towards }),
+            redshift: maybe(redshift)?.filter(|z| *z > 0.0),
             class: k.as_deref().map(clean),
             ..Row::new(
                 if label.is_empty() { "(unnamed)".into() } else { clean(label) },
@@ -452,7 +482,7 @@ impl Engine {
             detail = Some(format!("crowded field: radius cut to {minimum:.0}\""));
         }
         let health = self.health(&f.id);
-        let (mut matches, mut hosts) = (vec![], vec![]);
+        let (mut matches, mut galaxies) = (vec![], vec![]);
         let status = match r {
             Err(e) => {
                 detail = Some(clean(&e.to_string()));
@@ -461,12 +491,17 @@ impl Engine {
             Ok(rows) => {
                 for x in &rows {
                     let (c, near) = cross(&f.id, x, q.pos, q.error, f.error_floor, decimal_year(q.date));
-                    if x.kind == Kind::Galaxy && !c.compatible {
-                        // With a known size, only galaxies whose disc (and a bit more) reaches the point.
-                        if x.size.is_none_or(|s| c.separation_arcsec <= s * 1.3) {
-                            hosts.push(c);
-                        }
-                    } else if near {
+                    if Kind::Galaxy.accepts(x.kind) {
+                        galaxies.push(Galaxy {
+                            source: f.id.clone(),
+                            name: x.name.clone(),
+                            pos: x.pos,
+                            shape: x.shape,
+                            redshift: x.redshift,
+                        });
+                    }
+                    // A galaxy that is not right here can only be a host.
+                    if near && (c.compatible || x.kind != Kind::Galaxy) {
                         matches.push(c);
                     }
                 }
@@ -483,8 +518,6 @@ impl Engine {
         if f.protocol.is_local() && status != Status::Failed {
             detail = self.with_db(|d| local::describe(d, &f.id));
         }
-        hosts = without_repeats(hosts);
-        hosts.truncate(5);
         Report {
             source: f.id.clone(),
             title: f.title.clone(),
@@ -496,7 +529,7 @@ impl Engine {
             last_good_check: health.last_good,
             ms: start.elapsed().as_millis() as u64,
             matches: without_repeats(matches),
-            hosts,
+            galaxies,
         }
     }
 

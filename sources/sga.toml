@@ -1,0 +1,36 @@
+id = "sga"
+title = "Siena Galaxy Atlas 2020 (large galaxies and their shape)"
+country = "USA"
+protocol = "vizier"
+urls = ["https://vizier.cds.unistra.fr/viz-bin/votable", "https://vizier.cfa.harvard.edu/viz-bin/votable"]
+table = "J/ApJS/269/3/sga2020"
+radius = 5400.0
+max_rows = 5000
+error_floor = 1.0
+moc = "CDS/J/ApJS/269/3/sga2020"
+default_kind = "galaxy"
+
+[columns]
+name = "Name"
+ra = "RAJ2000"
+dec = "DEJ2000"
+redshift = "z-LEDA"
+
+[columns.shape]
+diameter = "D26"
+axis_ratio = "b/a"
+angle = "PA"
+
+[[canaries]]
+kind = "known"
+ra = 210.8023
+dec = 54.3489
+radius = 60.0
+name = "NGC5457"
+tolerance = 5.0
+
+[[canaries]]
+kind = "empty"
+ra = 187.3
+dec = 2.06
+radius = 5.0

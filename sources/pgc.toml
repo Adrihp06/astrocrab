@@ -5,7 +5,7 @@ protocol = "vizier"
 urls = ["https://vizier.cds.unistra.fr/viz-bin/votable", "https://vizier.cfa.harvard.edu/viz-bin/votable"]
 table = "VII/237/pgc"
 radius = 5400.0
-max_rows = 2000
+max_rows = 5000
 error_floor = 2.0
 all_sky = true
 default_kind = "galaxy"
@@ -14,10 +14,11 @@ default_kind = "galaxy"
 name = "ANames"
 ra = "_RAJ2000"
 dec = "_DEJ2000"
-log_diameter = "logD25"
 
-[constraints]
-logD25 = ">1.0"
+[columns.shape]
+log_diameter = "logD25"
+log_axis_ratio = "logR25"
+angle = "PA"
 
 [[canaries]]
 kind = "known"

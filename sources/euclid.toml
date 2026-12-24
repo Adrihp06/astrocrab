@@ -1,11 +1,10 @@
+# The same query through TAP takes 20 to 60 seconds; here, one.
 id = "euclid"
 title = "Euclid DR1 (wide survey)"
 country = "Europe"
-protocol = "tap"
-urls = ["https://irsa.ipac.caltech.edu/TAP/sync"]
-seconds = 55
-table = "euclid_dr1_mer_catalogue_wide_survey"
-format = "votable"
+protocol = "cone"
+urls = ["https://irsa.ipac.caltech.edu/SCS?table=euclid_dr1_mer_catalogue_wide_survey"]
+seconds = 40
 radius = 5.0
 error_floor = 0.1
 

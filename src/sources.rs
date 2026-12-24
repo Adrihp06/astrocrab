@@ -35,8 +35,45 @@ pub struct Columns {
     pub pmra: Option<String>,
     pub pmdec: Option<String>,
     pub epoch: Option<String>,
-    /// log10 of the apparent diameter in 0.1 arcmin
+    pub redshift: Option<String>,
+    #[serde(default)]
+    pub shape: ShapeColumns,
+}
+
+/// Ellipse of a galaxy, in the ways the catalogues write it.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ShapeColumns {
+    /// Apparent diameter in arcminutes
+    pub diameter: Option<String>,
+    /// log10 of the apparent diameter in 0.1 arcminutes
     pub log_diameter: Option<String>,
+    /// Radius in arcseconds that holds half of the light
+    pub half_light_radius: Option<String>,
+    /// Minor axis over major axis
+    pub axis_ratio: Option<String>,
+    /// log10 of major axis over minor axis
+    pub log_axis_ratio: Option<String>,
+    /// Degrees from north to east
+    pub angle: Option<String>,
+    /// Both components of the ellipticity, instead of ratio and angle
+    pub ellipticity: Option<[String; 2]>,
+}
+
+impl ShapeColumns {
+    pub fn names(&self) -> impl Iterator<Item = &String> {
+        [
+            &self.diameter,
+            &self.log_diameter,
+            &self.half_light_radius,
+            &self.axis_ratio,
+            &self.log_axis_ratio,
+            &self.angle,
+        ]
+        .into_iter()
+        .flatten()
+        .chain(self.ellipticity.iter().flatten())
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -151,7 +188,8 @@ impl Source {
         if let (true, Some(c)) = (sql, &self.columns) {
             let mut names = vec![&c.name, &c.ra, &c.dec, &self.table, &self.frame];
             names.extend(&c.error);
-            names.extend([&c.class, &c.pmra, &c.pmdec, &c.epoch].into_iter().flatten());
+            names.extend([&c.class, &c.pmra, &c.pmdec, &c.epoch, &c.redshift].into_iter().flatten());
+            names.extend(c.shape.names());
             if names.iter().any(|n| !n.chars().all(|c| c.is_ascii_alphanumeric() || "_.".contains(c))) {
                 return e("table or column name not allowed");
             }
@@ -196,6 +234,7 @@ const BUILTIN: &[&str] = &builtin![
     "xmm",
     "legacy",
     "delve",
+    "sga",
 ];
 
 /// Built-in ones plus those in `~/.config/astrocrab/sources`, which win by `id`.
