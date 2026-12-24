@@ -172,6 +172,11 @@ impl Source {
         (k, self.reliable && !matches!(k, Kind::Other | Kind::Unknown))
     }
 
+    /// Can share one request with others: VizieR answers for several catalogues at a time.
+    pub fn shares(&self) -> bool {
+        self.protocol == Protocol::Vizier && self.constraints.is_empty() && self.radius <= 60.0
+    }
+
     /// Whether it measures distances well enough to tell a star.
     fn tells_stars(&self) -> bool {
         self.columns.as_ref().is_some_and(|c| c.parallax.is_some() && c.pm_error.is_some())

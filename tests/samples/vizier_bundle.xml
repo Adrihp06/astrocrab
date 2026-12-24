@@ -1,0 +1,204 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<VOTABLE version="1.4" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xmlns="http://www.ivoa.net/xml/VOTable/v1.3"
+  xsi:schemaLocation="http://www.ivoa.net/xml/VOTable/v1.3 http://www.ivoa.net/xml/VOTable/v1.3">
+ <DESCRIPTION>
+   VizieR Astronomical Server vizier.cfa.harvard.edu
+    Date: 2026-12-24T00:38:39 [V7.6.1]
+   Explanations and Statistics of UCDs:			See LINK below
+   In case of problem, please report to:	cds-question@unistra.fr
+ </DESCRIPTION>
+<!-- VOTable description at http://www.ivoa.net/Documents/latest/VOT.html -->
+<INFO name="service_protocol" value="ASU">  IVOID of the protocol through which the data was retrieved</INFO>
+<INFO name="request_date" value="2026-12-24T00:38:39">  Query execution date</INFO>
+<INFO name="request" value="https://vizier.cfa.harvard.edu/viz-bin/votable?-source=B/vsx/vsx,VII/294/catalog,B/gcvs/gcvs_cat&amp;-c=187.2779154%20%2B2.0523883&amp;-c.rs=15&amp;-out.max=501&amp;-out=Name,OID,RAJ2000,DEJ2000,Type,_RAJ2000,_DEJ2000,GCVS,VarType,z">  Full request URL</INFO>
+<INFO name="contact" value="cds-question@unistra.fr">  Email or URL to contact publisher</INFO>
+<INFO name="server_software" value="VizieR/7.6.1">  Software version</INFO>
+<INFO name="publisher" value="CDS">  Data centre that produced the VOTable</INFO>
+<INFO name="CatalogsExamined" value="3">
+  3 catalogues with potential matches were examined.
+</INFO>
+
+<!--
+Execution Reports
+ -->
+<INFO ID="Target" name="-c" value="187.277915+02.052388,rs=15.">
+Constraint -out=Name,OID,RAJ2000,DEJ2000,Type,_RAJ2000,_DEJ2000,GCVS,VarType,z</INFO>
+
+<RESOURCE ID="yCat_102027" name="B/vsx" type="results">
+  <DESCRIPTION>AAVSO International Variable Star Index VSX (Watson+, 2006-)</DESCRIPTION>  <INFO name="ivoid" value="ivo://cds.vizier/b/vsx">    IVOID of underlying data collection  </INFO>
+  <INFO name="data_ivoid" value="ivo://cds.vizier/b/vsx">    IVOID of underlying data collection  </INFO>
+  <INFO name="creator" value="Watson C.">    First author or institution  </INFO>
+  <INFO name="cites" value="bibcode:2006SASS...25...47W">    Article or Data origin sources  </INFO>
+  <INFO name="journal" value="SASS">    Journal name  </INFO>
+  <INFO name="original_date" value="2006">    Year of the article publication  </INFO>
+  <INFO name="reference_url" value="https://cdsarc.cds.unistra.fr/viz-bin/cat/B/vsx">    Dataset landing page  </INFO>
+  <INFO name="publication_date" value="2026-10-19">    Date of first publication in the data centre  </INFO>
+  <INFO name="rights_uri" value="https://cds.unistra.fr/vizier-org/licences_vizier.html">    Licence URI  </INFO>
+
+  <COOSYS ID="J2000" system="eq_FK5" equinox="J2000"/>
+  <TABLE ID="B_vsx_vsx" name="B/vsx/vsx">
+    <DESCRIPTION>Variable Star indeX, Version 2026-10-18 (\originalcolumnnames)</DESCRIPTION>
+    <!-- RowName: ${OID} -->
+    <!-- Definitions of GROUPs and FIELDs -->
+
+<!-- +++No column could be found to attach a LINK in table: B/vsx/vsx -->
+    <FIELD name="Name" ucd="meta.id;meta.main" datatype="char" arraysize="30"><!-- ucd="?" -->
+      <DESCRIPTION>Variable star identifier</DESCRIPTION>
+      <VALUES null=" " />
+    </FIELD>
+    <FIELD name="OID" ucd="meta.id" datatype="int" width="8"><!-- ucd="ID_NUMBER" -->
+      <DESCRIPTION>Internal identifier, can be used to link out to the VSX database (1)</DESCRIPTION>
+      <LINK href="http://www.aavso.org/vsx/index.php?view=detail.top&amp;oid=${OID}"/>
+    </FIELD>
+    <FIELD name="RAJ2000" ucd="pos.eq.ra;meta.main" ref="J2000" datatype="float" width="9" precision="5" unit="deg"><!-- ucd="POS_EQ_RA_MAIN" -->
+      <DESCRIPTION>Right ascension (J2000)</DESCRIPTION>
+    </FIELD>
+    <FIELD name="DEJ2000" ucd="pos.eq.dec;meta.main" ref="J2000" datatype="float" width="9" precision="5" unit="deg"><!-- ucd="POS_EQ_DEC_MAIN" -->
+      <DESCRIPTION>Declination (J2000)</DESCRIPTION>
+    </FIELD>
+    <FIELD name="Type" ucd="src.class" datatype="char" arraysize="30"><!-- ucd="?" -->
+      <DESCRIPTION>? Variability type, ariability type, as in GCVS catalog Variability type (see details of VSX type list)</DESCRIPTION>
+      <VALUES null=" " />
+
+<!-- No link in: \sed{s!/! / !g}{${}} -->
+    </FIELD>
+    <FIELD name="_RAJ2000" ucd="pos.eq.ra" ref="J2000" datatype="double" width="11" precision="7" unit="deg"><!-- ucd="POS_EQ_RA" -->
+      <DESCRIPTION>Right ascension (FK5, Equinox=J2000.0) (computed by VizieR, not part of the original data. The format may include more digits than the original data because of internal accuracy requirements in VizieR and across other CDS services)</DESCRIPTION>
+    </FIELD>
+    <FIELD name="_DEJ2000" ucd="pos.eq.dec" ref="J2000" datatype="double" width="11" precision="7" unit="deg"><!-- ucd="POS_EQ_DEC" -->
+      <DESCRIPTION>Declination (FK5, Equinox=J2000.0) (computed by VizieR, not part of the original data. The format may include more digits than the original data because of internal accuracy requirements in VizieR and across other CDS services)</DESCRIPTION>
+    </FIELD>
+<DATA><TABLEDATA>
+<TR><TD>3C 273</TD><TD>185255</TD><TD>187.27792</TD><TD>2.05239</TD><TD>AGN</TD><TD>187.2779236</TD><TD>2.0523901</TD></TR>
+</TABLEDATA></DATA>
+</TABLE>
+
+<!--
+Execution Reports
+ -->
+</RESOURCE>
+
+<RESOURCE ID="yCat_7294" name="VII/294" type="results">
+  <DESCRIPTION>The Million Quasars (Milliquas) catalogue, version 8 (Flesch, 2023)</DESCRIPTION>  <INFO name="ivoid" value="ivo://cds.vizier/vii/294">    IVOID of underlying data collection  </INFO>
+  <INFO name="data_ivoid" value="ivo://cds.vizier/vii/294">    IVOID of underlying data collection  </INFO>
+  <INFO name="creator" value="Flesch E.W">    First author or institution  </INFO>
+  <INFO name="cites" value="bibcode:2023OJAp....6E..49F">    Article or Data origin sources  </INFO>
+  <INFO name="journal" value="OJAp">    Journal name  </INFO>
+  <INFO name="original_date" value="2023">    Year of the article publication  </INFO>
+  <INFO name="reference_url" value="https://cdsarc.cds.unistra.fr/viz-bin/cat/VII/294">    Dataset landing page  </INFO>
+  <INFO name="publication_date" value="2024-02-12">    Date of first publication in the data centre  </INFO>
+  <INFO name="rights_uri" value="https://cds.unistra.fr/vizier-org/licences_vizier.html">    Licence URI  </INFO>
+
+  <TABLE ID="VII_294_catalog" name="VII/294/catalog">
+    <DESCRIPTION>The catalogue (v8), 30-Jul-2023</DESCRIPTION>
+    <!-- Definitions of GROUPs and FIELDs -->
+    <FIELD name="Name" ucd="meta.id;meta.main" datatype="char" arraysize="25"><!-- ucd="ID_MAIN" -->
+      <DESCRIPTION>ID from the literature, or J2000 (2)</DESCRIPTION>
+      <LINK href="http://vizier.cfa.harvard.edu/viz-bin/VizieR-5?-info=XML&amp;-out.add=.&amp;-source=VII/294/catalog&amp;recno=${recno}"/>
+    </FIELD>
+    <FIELD name="RAJ2000" ucd="pos.eq.ra;meta.main" ref="J2000" datatype="double" width="11" precision="7" unit="deg"><!-- ucd="POS_EQ_RA_MAIN" -->
+      <DESCRIPTION>Right ascension (J2000) (1)</DESCRIPTION>
+    </FIELD>
+    <FIELD name="DEJ2000" ucd="pos.eq.dec;meta.main" ref="J2000" datatype="double" width="11" precision="7" unit="deg"><!-- ucd="POS_EQ_DEC_MAIN" -->
+      <DESCRIPTION>Declination (J2000) (1)</DESCRIPTION>
+    </FIELD>
+    <FIELD name="Type" ucd="meta.code.class;src.class" datatype="char" arraysize="4"><!-- ucd="CLASS_OBJECT" -->
+      <DESCRIPTION>Classification of object, and associations (3)</DESCRIPTION>
+    </FIELD>
+    <FIELD name="_RAJ2000" ucd="pos.eq.ra" ref="J2000" datatype="double" width="13" precision="9" unit="deg"><!-- ucd="POS_EQ_RA" -->
+      <DESCRIPTION>Right ascension (FK5, Equinox=J2000.0) (computed by VizieR, not part of the original data. The format may include more digits than the original data because of internal accuracy requirements in VizieR and across other CDS services)</DESCRIPTION>
+    </FIELD>
+    <FIELD name="_DEJ2000" ucd="pos.eq.dec" ref="J2000" datatype="double" width="13" precision="9" unit="deg"><!-- ucd="POS_EQ_DEC" -->
+      <DESCRIPTION>Declination (FK5, Equinox=J2000.0) (computed by VizieR, not part of the original data. The format may include more digits than the original data because of internal accuracy requirements in VizieR and across other CDS services)</DESCRIPTION>
+    </FIELD>
+    <FIELD name="z" ucd="src.redshift" datatype="float" width="6" precision="3"><!-- ucd="REDSHIFT_HC" -->
+      <DESCRIPTION>? Redshift from the literature or estimated (7)</DESCRIPTION>
+      <VALUES null="NaN" />
+    </FIELD>
+    <FIELD name="recno" ucd="meta.record" datatype="int" width="8" type="hidden"><!-- ucd="RECORD" -->
+      <DESCRIPTION>Record number assigned by the VizieR team. Should Not be used for identification.</DESCRIPTION>
+      <LINK href="http://vizier.cfa.harvard.edu/viz-bin/VizieR-5?-info=XML&amp;-out.add=.&amp;-source=VII/294/catalog&amp;recno=${recno}"/>
+    </FIELD>
+<DATA><TABLEDATA>
+<TR><TD>3C 273</TD><TD>187.2779154</TD><TD>+02.0523886</TD><TD>QRX</TD><TD>187.277915400</TD><TD>+02.052388600</TD><TD>0.158</TD><TD>559065</TD></TR>
+</TABLEDATA></DATA>
+</TABLE>
+
+<!--
+Execution Reports
+ -->
+</RESOURCE>
+
+<RESOURCE ID="yCat_102025" name="B/gcvs" type="results">
+  <DESCRIPTION>General Catalogue of Variable Stars (Samus+, 2007-2017)</DESCRIPTION>  <INFO name="ivoid" value="ivo://cds.vizier/b/gcvs">    IVOID of underlying data collection  </INFO>
+  <INFO name="data_ivoid" value="ivo://cds.vizier/b/gcvs">    IVOID of underlying data collection  </INFO>
+  <INFO name="creator" value="Samus N.N.">    First author or institution  </INFO>
+  <INFO name="cites" value="bibcode:2017ARep...61...80S">    Article or Data origin sources  </INFO>
+  <INFO name="journal" value="ARep">    Journal name  </INFO>
+  <INFO name="original_date" value="2017">    Year of the article publication  </INFO>
+  <INFO name="reference_url" value="https://cdsarc.cds.unistra.fr/viz-bin/cat/B/gcvs">    Dataset landing page  </INFO>
+  <INFO name="publication_date" value="2025-04-23">    Date of first publication in the data centre  </INFO>
+  <INFO name="rights_uri" value="https://cds.unistra.fr/vizier-org/licences_vizier.html">    Licence URI  </INFO>
+
+  <TABLE ID="B_gcvs_gcvs_cat" name="B/gcvs/gcvs_cat">
+    <DESCRIPTION>GCVS catalog (GCVS 5.1, version Oct, 2020)</DESCRIPTION>
+    <!-- RowName: ${GCVS} -->
+    <!-- Definitions of GROUPs and FIELDs -->
+    <FIELD name="RAJ2000" ucd="pos.eq.ra;meta.main" ref="J2000" datatype="char" arraysize="11" xtype="hms"><!-- ucd="POS_EQ_RA_MAIN" -->
+      <DESCRIPTION>? Hours RA, equinox J2000.0 (G1)</DESCRIPTION>
+      <VALUES null=" " />
+    </FIELD>
+    <FIELD name="DEJ2000" ucd="pos.eq.dec;meta.main" ref="J2000" datatype="char" arraysize="11" xtype="dms"><!-- ucd="POS_EQ_DEC_MAIN" -->
+      <DESCRIPTION>? Degrees Dec, equinox J2000.0 (G1)</DESCRIPTION>
+      <VALUES null=" " />
+    </FIELD>
+    <FIELD name="_RAJ2000" ucd="pos.eq.ra" ref="J2000" datatype="double" width="11" precision="7" unit="deg"><!-- ucd="POS_EQ_RA" -->
+      <DESCRIPTION>Right ascension (FK5, Equinox=J2000.0) (computed by VizieR, not part of the original data. The format may include more digits than the original data because of internal accuracy requirements in VizieR and across other CDS services)</DESCRIPTION>
+    </FIELD>
+    <FIELD name="_DEJ2000" ucd="pos.eq.dec" ref="J2000" datatype="double" width="11" precision="7" unit="deg"><!-- ucd="POS_EQ_DEC" -->
+      <DESCRIPTION>Declination (FK5, Equinox=J2000.0) (computed by VizieR, not part of the original data. The format may include more digits than the original data because of internal accuracy requirements in VizieR and across other CDS services)</DESCRIPTION>
+    </FIELD>
+    <FIELD name="GCVS" ucd="meta.id;meta.main" datatype="char" arraysize="10"><!-- ucd="ID_MAIN" -->
+      <DESCRIPTION>Variable star designation (2)</DESCRIPTION>
+<!-- Variable star designation. \ifnum\Vphase&lt;4{\fg{DarkGreen}\em The designation in the constellation is separated from the constellation name by up to 5 blanks; an {\bf *} is therefore recommended to qualify this column, e.g.} {SS *Cyg }\fi(G1) -->
+
+      <LINK href="http://vizier.cfa.harvard.edu/viz-bin/VizieR-5?-info=XML&amp;-out.add=.&amp;-source=B/gcvs/gcvs_cat&amp;recno=${recno}"/>
+    </FIELD>
+    <FIELD name="VarType" ucd="meta.code;src.var" datatype="char" arraysize="10*"><!-- ucd="VAR_CLASS" -->
+      <DESCRIPTION>Type of variability (see file "vartype.txt")</DESCRIPTION>
+<!-- Type of variability (see file "\begin{tex}\vFile{B/gcvs/./vartype.txt}{vartype.txt}\end{tex}") -->
+
+
+<!-- No link in: \xNote{getype}{${$cat}}{${*}}{${}} -->
+    </FIELD>
+    <FIELD name="recno" ucd="meta.record" datatype="int" width="8" type="hidden"><!-- ucd="RECORD" -->
+      <DESCRIPTION>Record number assigned by the VizieR team. Should Not be used for identification.</DESCRIPTION>
+      <LINK href="http://vizier.cfa.harvard.edu/viz-bin/VizieR-5?-info=XML&amp;-out.add=.&amp;-source=B/gcvs/gcvs_cat&amp;recno=${recno}"/>
+    </FIELD>
+
+<!--  EMPTY result, no DATA part  -->
+
+</TABLE>
+<INFO name="matches" value="2">matching records</INFO>
+
+<INFO name="Warning" value="vc_coo can't change epoch"/>
+<INFO name="Warning" value="increase the precision for computed column 8"/>
+<INFO name="Warning" value="increase the precision for computed column 8"/>
+<INFO name="Warning" value="Column 'GCVS' unknown in 'B/vsx/vsx'"/>
+<INFO name="Warning" value="Column 'VarType' unknown in 'B/vsx/vsx'"/>
+<INFO name="Warning" value="Column 'z' unknown in 'B/vsx/vsx'"/>
+<INFO name="Warning" value="Column 'OID' unknown in 'VII/294/catalog'"/>
+<INFO name="Warning" value="vc_coo can't change epoch"/>
+<INFO name="Warning" value="increase the precision for computed column 10"/>
+<INFO name="Warning" value="increase the precision for computed column 10"/>
+<INFO name="Warning" value="Column 'GCVS' unknown in 'VII/294/catalog'"/>
+<INFO name="Warning" value="Column 'VarType' unknown in 'VII/294/catalog'"/>
+<INFO name="Warning" value="Column 'Name' unknown in 'B/gcvs/gcvs_cat'"/>
+<INFO name="Warning" value="Column 'OID' unknown in 'B/gcvs/gcvs_cat'"/>
+<INFO name="Warning" value="Column 'Type' unknown in 'B/gcvs/gcvs_cat'"/>
+<INFO name="Warning" value="vc_coo can't change epoch"/>
+<INFO name="Warning" value="increase the precision for computed column 8"/>
+<INFO name="Warning" value="Column 'z' unknown in 'B/gcvs/gcvs_cat'"/>
+</RESOURCE>
+</VOTABLE>

@@ -1,7 +1,7 @@
 //! Real answers, broken on purpose. Every fault must be an error: if any of them read as
 //! "zero results", Astrocrab would be lying.
 use astrocrab::check::judge;
-use astrocrab::engine::{Ask, address, inside, interpret};
+use astrocrab::engine::{Ask, address, inside, interpret, share};
 use astrocrab::geo::{Observatory, Position};
 use astrocrab::model::{Error, Kind, Row};
 use astrocrab::region::{Found, merge};
@@ -91,6 +91,22 @@ fn a_busy_server_is_an_outage() {
     ));
     assert!(matches!(says("The database is not currently reachable."), Err(Error::Outage(_))));
     assert!(matches!(says("unknown column ra"), Err(Error::Contract(_))));
+}
+
+#[test]
+fn one_answer_for_several_catalogues() {
+    let body = sample("vizier_bundle.xml");
+    let of = |id: &str, body: &str| share(&source(id), &votable::read_all(body).ok()?, POINT, 15.0, 10.0);
+    assert_eq!(of("vsx", &body).unwrap()[0].kind, Kind::ActiveNucleus);
+    assert_eq!(of("milliquas", &body).unwrap()[0].name, "3C 273");
+    assert!(of("gcvs", &body).unwrap().is_empty(), "asked, and it has nothing");
+    // Anything odd sends the source to be asked on its own; it never becomes an empty answer.
+    assert!(of("allwise", &body).is_none(), "not in the answer");
+    assert!(of("gcvs", &body.replace("name=\"VarType\"", "name=\"Other\"")).is_none());
+    assert!(of("gcvs", &body.replace("name=\"B/gcvs/gcvs_cat\"", "name=\"B/vsx/vsx\"")).is_none());
+    assert!(of("vsx", &body.replace("185255</TD><TD>187.27792", "185255</TD><TD>18.27792")).is_none());
+    assert!(of("vsx", &body[..body.len() / 2]).is_none());
+    assert!(votable::read(&body, false).is_err(), "one table was expected");
 }
 
 #[test]

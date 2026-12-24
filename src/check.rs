@@ -41,7 +41,8 @@ pub fn judge(c: &Canary, rows: &[Row]) -> Result<(), Error> {
     }
 }
 
-async fn one(e: &Engine, f: &Source) -> Result<(), Error> {
+/// `other` goes in the same request, as in a lookup, to prove that shared answers are read well too.
+async fn one(e: &Engine, f: &Source, other: Option<&Source>) -> Result<(), Error> {
     for c in &f.canaries {
         let pos = Position::new(c.ra, c.dec).map_err(Error::Contract)?;
         let date = match &c.date {
@@ -62,16 +63,25 @@ async fn one(e: &Engine, f: &Source) -> Result<(), Error> {
             )
             .await?,
         )?;
+        if let (CanaryKind::Known, Some(other)) = (c.kind, other) {
+            let radius = c.radius.unwrap_or(f.radius);
+            // Without a shared answer, lookups ask one by one: slower, and just as right.
+            if let Some(Some(rows)) = e.ask_together(&[f, other], pos, &[radius, radius]).await.first() {
+                judge(c, rows)?;
+            }
+        }
     }
     Ok(())
 }
 
 pub async fn sources(e: Arc<Engine>, list: Vec<Source>) -> Vec<Checked> {
     let mut t = JoinSet::new();
+    let sharing: Vec<Source> = crate::sources::load().unwrap_or_default().into_iter().filter(Source::shares).collect();
     for (n, f) in list.into_iter().enumerate() {
         let e = e.clone();
+        let other = sharing.iter().find(|o| f.shares() && o.id != f.id && o.urls == f.urls).cloned();
         t.spawn(async move {
-            let r = one(&e, &f).await;
+            let r = one(&e, &f, other.as_ref()).await;
             if let Err(x) = e.with_db(|d| store::record(d, &f.id, &r)) {
                 eprintln!("could not save the check of {}: {x}", f.id);
             }

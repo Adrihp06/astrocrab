@@ -96,15 +96,8 @@ pub fn address(f: &Source, base: &str, a: Ask) -> Result<Url, Error> {
             ]);
         }
         Protocol::Vizier => {
-            u.query_pairs_mut()
-                .extend_pairs([
-                    ("-source", f.table.as_str()),
-                    ("-c", &vizier_position(a.pos)),
-                    ("-c.rs", &format!("{:.3}", a.radius)),
-                    ("-out.max", &(f.max_rows + 1).to_string()),
-                    ("-out", &wanted_columns(f).join(",")),
-                ])
-                .extend_pairs(&f.constraints);
+            u = shared_address(&[f], base, a.pos, a.radius)?;
+            u.query_pairs_mut().extend_pairs(&f.constraints);
         }
         Protocol::Cone => return crate::sweep::cone_address(base, a.pos, a.radius),
         Protocol::Skybot => {
@@ -121,6 +114,44 @@ pub fn address(f: &Source, base: &str, a: Ask) -> Result<Url, Error> {
         Protocol::Tns | Protocol::Exoplanets => {}
     }
     Ok(u)
+}
+
+/// One question for several VizieR catalogues.
+pub fn shared_address(all: &[&Source], base: &str, pos: Position, radius: f64) -> Result<Url, Error> {
+    let mut u = Url::parse(base).map_err(|e| bad(e.to_string()))?;
+    let tables: Vec<&str> = all.iter().map(|f| f.table.as_str()).collect();
+    let mut columns: Vec<String> = vec![];
+    for c in all.iter().flat_map(|f| wanted_columns(f)) {
+        if !columns.contains(&c) {
+            columns.push(c);
+        }
+    }
+    let rows = all.iter().map(|f| f.max_rows).max().unwrap_or(0) + 1;
+    u.query_pairs_mut().extend_pairs([
+        ("-source", tables.join(",").as_str()),
+        ("-c", &vizier_position(pos)),
+        ("-c.rs", &format!("{radius:.3}")),
+        ("-out.max", &rows.to_string()),
+        ("-out", &columns.join(",")),
+    ]);
+    Ok(u)
+}
+
+/// What a shared answer says about one source, asked with its own `radius` within a wider one. `None` if
+/// anything looks odd: then the source is asked on its own, which is what decides.
+pub fn share(
+    f: &Source,
+    tables: &[(String, votable::Table)],
+    pos: Position,
+    asked: f64,
+    radius: f64,
+) -> Option<Vec<Row>> {
+    let mut mine = tables.iter().filter(|(n, _)| *n == f.table);
+    let (Some((_, t)), None) = (mine.next(), mine.next()) else { return None };
+    let mut rows = interpret(f, t).ok()?;
+    inside(&rows, pos, asked).ok()?;
+    rows.retain(|r| pos.separation(&r.pos) <= radius);
+    Some(rows)
 }
 
 /// Always with decimals and sign: VizieR rejects "150 +40".
@@ -320,6 +351,30 @@ fn without_repeats(mut v: Vec<Match>) -> Vec<Match> {
     q
 }
 
+fn minimum_radius(f: &Source, q: Question) -> f64 {
+    SIGMA_MARGINAL * q.error.hypot(f.error_floor) + 1.0
+}
+
+/// Sources per shared request. With more, one slow catalogue holds too many back.
+const SHARED: usize = 4;
+const SHARED_SECONDS: u64 = 30;
+
+/// Splits the sources into those that can share a request, in groups, and the rest, alone.
+fn groups(sources: &[Source]) -> Vec<Vec<(usize, Source)>> {
+    let numbered = sources.iter().cloned().enumerate();
+    let (sharing, alone): (Vec<_>, Vec<_>) = numbered.partition(|(_, f)| f.shares());
+    let mut out: Vec<Vec<(usize, Source)>> = alone.into_iter().map(|x| vec![x]).collect();
+    let mut open: Vec<Vec<(usize, Source)>> = vec![];
+    for x in sharing {
+        match open.iter_mut().find(|g| g.len() < SHARED && g[0].1.urls == x.1.urls) {
+            Some(g) => g.push(x),
+            None => open.push(vec![x]),
+        }
+    }
+    out.append(&mut open);
+    out
+}
+
 impl Engine {
     pub fn new(insist: bool) -> Result<Self, String> {
         Ok(Self { net: Net::new()?, db: Mutex::new(store::open()?), insist })
@@ -497,12 +552,53 @@ impl Engine {
         Ok(v)
     }
 
-    async fn report(&self, f: &Source, q: Question) -> Report {
+    /// Asks VizieR about several sources at once. `None` for those that must be asked on their own.
+    pub async fn ask_together(&self, all: &[&Source], pos: Position, radii: &[f64]) -> Vec<Option<Vec<Row>>> {
+        let nothing = || all.iter().map(|_| None).collect();
+        let asked = radii.iter().copied().fold(0.0, f64::max);
+        let Some(first) = all.first() else { return vec![] };
+        for base in self.net.order(&first.urls) {
+            if !self.insist && self.net.is_hopeless(&host_of(base)) {
+                continue;
+            }
+            let Ok(u) = shared_address(all, base, pos, asked) else { return nothing() };
+            let Ok(r) = self.net.get(u, MAX_BYTES, SHARED_SECONDS, !self.insist).await else { continue };
+            if check_status(&r).is_err() {
+                continue;
+            }
+            match r.text().and_then(votable::read_all) {
+                Ok(t) => return all.iter().zip(radii).map(|(f, radius)| share(f, &t, pos, asked, *radius)).collect(),
+                Err(Error::Outage(_)) => continue,
+                Err(_) => return nothing(),
+            }
+        }
+        nothing()
+    }
+
+    /// Reports of a few sources that share one request.
+    async fn reports(&self, group: Vec<(usize, Source)>, q: Question) -> Vec<(usize, Report)> {
         let start = Instant::now();
-        let minimum = SIGMA_MARGINAL * q.error.hypot(f.error_floor) + 1.0;
+        let mut shared = vec![None];
+        if group.len() > 1 {
+            let all: Vec<&Source> = group.iter().map(|x| &x.1).collect();
+            let radii: Vec<f64> = all.iter().map(|f| f.radius.max(minimum_radius(f, q))).collect();
+            shared = self.ask_together(&all, q.pos, &radii).await;
+        }
+        let mut out = vec![];
+        for ((n, f), rows) in group.into_iter().zip(shared) {
+            out.push((n, self.report(&f, q, start, rows).await));
+        }
+        out
+    }
+
+    async fn report(&self, f: &Source, q: Question, start: Instant, shared: Option<Vec<Row>>) -> Report {
+        let minimum = minimum_radius(f, q);
         let radius = f.radius.max(minimum);
         let ask = |radius| Ask { pos: q.pos, radius, date: q.date, observatory: q.observatory, kinds: &[] };
-        let mut r = self.ask(f, ask(radius)).await;
+        let mut r = match shared {
+            Some(rows) => Ok(rows),
+            None => self.ask(f, ask(radius)).await,
+        };
         let mut detail = None;
         if matches!(r, Err(Error::Truncated(_))) && radius > minimum {
             r = self.ask(f, ask(minimum)).await;
@@ -562,11 +658,12 @@ impl Engine {
 
     pub async fn look(self: Arc<Self>, sources: Vec<Source>, q: Question) -> Vec<Report> {
         let mut tasks = JoinSet::new();
-        for (n, f) in sources.iter().cloned().enumerate() {
+        for group in groups(&sources) {
             let me = self.clone();
-            tasks.spawn(async move { (n, me.report(&f, q).await) });
+            tasks.spawn(async move { me.reports(group, q).await });
         }
-        let (covered, mut reports) = tokio::join!(self.coverage(&sources, q.pos), tasks.join_all());
+        let (covered, reports) = tokio::join!(self.coverage(&sources, q.pos), tasks.join_all());
+        let mut reports: Vec<_> = reports.into_iter().flatten().collect();
         reports.sort_by_key(|r| r.0);
         let mut out = vec![];
         for (n, mut r) in reports {

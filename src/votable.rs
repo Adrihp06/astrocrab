@@ -60,14 +60,29 @@ fn is(n: &Node, name: &str) -> bool {
 
 /// A cut answer is an error.
 pub fn read(body: &str, needs_status: bool) -> Result<Table, Error> {
-    match read_even_cut(body, needs_status)? {
-        (_, true) => Err(Error::Truncated("the source hit its row limit".into())),
-        (t, false) => Ok(t),
-    }
+    whole(read_even_cut(body, needs_status)?)
+}
+
+fn whole<T>((t, cut): (T, bool)) -> Result<T, Error> {
+    if cut { Err(Error::Truncated("the source hit its row limit".into())) } else { Ok(t) }
+}
+
+/// Every table of an answer, with its name.
+pub fn read_all(body: &str) -> Result<Vec<(String, Table)>, Error> {
+    whole(tables(body, false)?)
 }
 
 /// Also tells whether the source cut the answer: what came is good, what is missing proves nothing.
 pub fn read_even_cut(body: &str, needs_status: bool) -> Result<(Table, bool), Error> {
+    let (mut all, cut) = tables(body, needs_status)?;
+    match (all.pop(), all.is_empty()) {
+        (Some((_, t)), true) => Ok((t, cut)),
+        (None, _) => Err(bad("no table")),
+        _ => Err(bad("more than one table")),
+    }
+}
+
+fn tables(body: &str, needs_status: bool) -> Result<(Vec<(String, Table)>, bool), Error> {
     if body.trim().is_empty() {
         return Err(bad("empty body"));
     }
@@ -94,11 +109,12 @@ pub fn read_even_cut(body: &str, needs_status: bool) -> Result<(Table, bool), Er
     if needs_status && !ok {
         return Err(bad("missing QUERY_STATUS"));
     }
-    let mut tables = doc.descendants().filter(|n| is(n, "TABLE"));
-    let table = tables.next().ok_or_else(|| bad("no table"))?;
-    if tables.next().is_some() {
-        return Err(bad("more than one table"));
-    }
+    let named = |n: Node| Ok((n.attribute("name").unwrap_or("").to_string(), one_table(&n)?));
+    let all: Result<_, Error> = doc.descendants().filter(|n| is(n, "TABLE")).map(named).collect();
+    Ok((all?, cut))
+}
+
+fn one_table(table: &Node) -> Result<Table, Error> {
     let columns: Vec<Column> = table.children().filter(|n| is(n, "FIELD")).map(|n| column(&n)).collect();
     if columns.is_empty() {
         return Err(bad("the table declares no columns"));
@@ -118,7 +134,7 @@ pub fn read_even_cut(body: &str, needs_status: bool) -> Result<(Table, bool), Er
             k => return Err(bad(format!("unsupported serialisation {k}"))),
         };
     }
-    Ok((Table { columns, rows }, cut))
+    Ok(Table { columns, rows })
 }
 
 fn column(n: &Node) -> Column {
