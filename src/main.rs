@@ -441,17 +441,26 @@ fn print_sources(engine: &Engine, all: &[Source], j: bool) -> Result<(), String>
     Ok(())
 }
 
+fn by_chance(p: f64) -> String {
+    match p * 100.0 {
+        p if p < 0.1 => "chance <0.1%".into(),
+        p if p < 10.0 => format!("chance {p:.1}%"),
+        p => format!("chance {p:.0}%"),
+    }
+}
+
 fn print_matches(title: &str, v: &[Match]) {
     if !v.is_empty() {
         out!("\n{title}");
     }
     for c in v {
         out!(
-            "  {:<11} {:<30} {:<26} {:>8.2}\"{}{}",
+            "  {:<11} {:<30} {:<26} {:>8.2}\"  {:<13}{}{}",
             c.source,
             c.name,
             c.class.as_deref().unwrap_or("-"),
             c.separation_arcsec,
+            c.chance.map(by_chance).unwrap_or_default(),
             if c.compatible { "" } else { "  (nearby)" },
             c.date.as_ref().map(|f| format!("  {f}")).unwrap_or_default()
         );

@@ -1,10 +1,12 @@
-# The Harvard mirror goes silent at times: two short tries work better than a long one.
+# CDS took its own server offline after a security incident (its notice of December 2026), and the Harvard mirror goes
+# silent at times.
+# The three are official; the South African one answers in a second.
 id = "simbad"
 title = "SIMBAD"
 country = "France"
 protocol = "tap"
 seconds = 18
-urls = ["https://simbad.cds.unistra.fr/simbad/sim-tap/sync", "https://simbad.harvard.edu/simbad/sim-tap/sync", "https://simbad.harvard.edu/simbad/sim-tap/sync"]
+urls = ["https://simbad.idia.ac.za/simbad/sim-tap/sync", "https://simbad.harvard.edu/simbad/sim-tap/sync", "https://simbad.cds.unistra.fr/simbad/sim-tap/sync"]
 essential = "simbad"
 table = "basic"
 format = "votable/td"

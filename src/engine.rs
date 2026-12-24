@@ -337,6 +337,22 @@ pub fn inside(rows: &[Row], p: Position, radius: f64) -> Result<(), Error> {
     }
 }
 
+/// What to say when two addresses fail. A broken contract says more than an outage; of two outages, both count:
+/// a server that is gone for good must not hide behind another one that is only slow.
+fn both(before: Option<Error>, now: Error) -> Error {
+    match (before, now) {
+        (Some(Error::Outage(a)), Error::Outage(b)) if a.contains(&b) => Error::Outage(a),
+        (Some(Error::Outage(a)), Error::Outage(b)) => Error::Outage(format!("{a}; {b}")),
+        (Some(e @ Error::Contract(_)), _) => e,
+        (_, e) => e,
+    }
+}
+
+/// Three figures are more than enough.
+fn round_chance(p: f64) -> f64 {
+    format!("{p:.2e}").parse().unwrap_or(p)
+}
+
 /// Repeats within one source (several observations of one object): the closest stays, and one
 /// without a class gives way to one that has it.
 fn without_repeats(mut v: Vec<Match>) -> Vec<Match> {
@@ -509,7 +525,7 @@ impl Engine {
         for base in urls {
             let host = host_of(base);
             if !self.insist && self.net.is_hopeless(&host) {
-                reason.get_or_insert(Error::Outage(format!("{host}: left alone, it keeps failing")));
+                reason = Some(both(reason, Error::Outage(format!("{host}: left alone, it keeps failing"))));
                 continue;
             }
             let start = Instant::now();
@@ -522,9 +538,7 @@ impl Engine {
             match r {
                 Ok(v) => return Ok(v),
                 Err(e @ Error::Truncated(_)) => return Err(e),
-                // A broken contract says more than an outage: that is the one to report.
-                Err(e) if !matches!(reason, Some(Error::Contract(_))) => reason = Some(e),
-                Err(_) => {}
+                Err(e) => reason = Some(both(reason, e)),
             }
         }
         Err(reason.unwrap_or_else(|| Error::Outage("no addresses".into())))
@@ -744,7 +758,7 @@ impl Engine {
 
     async fn report(&self, f: &Source, q: Question, start: Instant, shared: Option<Result<Vec<Row>, Error>>) -> Report {
         let minimum = minimum_radius(f, q);
-        let radius = f.radius.max(minimum);
+        let mut radius = f.radius.max(minimum);
         let ask = |radius| Ask { pos: q.pos, radius, date: q.date, observatory: q.observatory, kinds: &[] };
         let mut r = match shared {
             Some(r) => r,
@@ -753,6 +767,7 @@ impl Engine {
         let mut detail = None;
         if matches!(r, Err(Error::Truncated(_))) && radius > minimum {
             r = self.ask(f, ask(minimum)).await;
+            radius = minimum;
             detail = Some(format!("crowded field: radius cut to {minimum:.0}\""));
         }
         let health = self.health(&f.id);
@@ -780,6 +795,10 @@ impl Engine {
                     }
                 }
                 if !matches.is_empty() {
+                    for m in &mut matches {
+                        let alike = rows.iter().filter(|r| !m.reliable || r.kind == m.kind);
+                        m.chance = Some(round_chance(chance(m, crowd(alike, q.pos, radius), radius)));
+                    }
                     Status::Match
                 } else if let Some(m) = &health.quarantine {
                     detail = Some(format!("it answered empty, but it is quarantined: {m}"));
@@ -949,6 +968,16 @@ mod tests {
     fn at(ra: f64, dec: f64) -> Question {
         let pos = Position { ra, dec };
         Question { pos, error: 1.0, date: DateTime::UNIX_EPOCH, observatory: Observatory::EARTH_CENTRE }
+    }
+
+    #[test]
+    fn every_failing_address_is_named() {
+        let out = |m: &str| Error::Outage(m.into());
+        let e = both(Some(both(None, out("a: 404"))), out("b: slow"));
+        assert_eq!(e, out("a: 404; b: slow"));
+        assert_eq!(both(Some(e.clone()), out("b: slow")), e);
+        let broken = Error::Contract("c".into());
+        assert_eq!((both(Some(e), broken.clone()), both(Some(broken.clone()), out("d"))), (broken.clone(), broken));
     }
 
     #[test]

@@ -6,8 +6,11 @@ use crate::model::{Error, clean};
 use crate::net::check_status;
 use reqwest::Url;
 
-const SESAME: [&str; 2] =
-    ["https://vizier.cfa.harvard.edu/viz-bin/nph-sesame/-oI/SNV", "https://cds.unistra.fr/cgi-bin/nph-sesame/-oI/SNV"];
+const SESAME: [&str; 3] = [
+    "https://vizier.cfa.harvard.edu/viz-bin/nph-sesame/-oI/SNV",
+    "https://vizier.idia.ac.za/viz-bin/nph-sesame/-oI/SNV",
+    "https://cds.unistra.fr/cgi-bin/nph-sesame/-oI/SNV",
+];
 const NED: &str = "https://ned.ipac.caltech.edu/srs/ObjectLookup";
 
 #[derive(Debug, Clone, PartialEq)]

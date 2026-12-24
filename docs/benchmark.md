@@ -30,6 +30,12 @@ Of 100 random points, 72 were `inconclusive` (SIMBAD did not answer), 21 `listed
 None was called `not_found`, since an essential source was missing. The surveys are so deep that about one point in four
 has something faint within 3 sigma by chance (error of 0.7"). In one point, a match could have explained a transient.
 
+## Is `chance` right?
+
+At 300 random points in 12 fields, a source should give a chance below 5% at 5% of them at most. They gave from 0 to 3%, except NED (6.0%)
+and the Legacy Surveys (7.7%). NED takes the best of several types, and that adds up. Points of the same field share neighbours, so
+these figures are rough: read it as the size of the risk, not as a figure with decimals.
+
 ## Host galaxies
 
 The rules were corrected after looking at the first 80 supernovae, so they were measured again on 75 others.

@@ -120,6 +120,11 @@ pub struct Match {
     pub separation_arcsec: f64,
     pub separation_sigma: f64,
     pub compatible: bool,
+    /// Position errors of both, together (1 sigma)
+    pub error_arcsec: f64,
+    /// Probability that something of this source and kind (any kind, if this one is not reliable) is this close with
+    /// no relation at all, judging by how many it has around. `None` if that is not known.
+    pub chance: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -182,7 +187,8 @@ pub fn cross(source: &str, r: &Row, pos: Position, error: f64, floor: f64, year:
         _ => r.pos,
     };
     let sep = pos.separation(&now);
-    let n = sep / (error.powi(2) + floor.powi(2) + r.error.unwrap_or(0.0).powi(2)).sqrt();
+    let sigma = (error.powi(2) + floor.powi(2) + r.error.unwrap_or(0.0).powi(2)).sqrt();
+    let n = sep / sigma;
     let m = Match {
         source: source.into(),
         name: r.name.clone(),
@@ -195,8 +201,29 @@ pub fn cross(source: &str, r: &Row, pos: Position, error: f64, floor: f64, year:
         separation_arcsec: (sep * 1000.0).round() / 1000.0,
         separation_sigma: (n * 100.0).round() / 100.0,
         compatible: n <= SIGMA_COMPATIBLE,
+        error_arcsec: (sigma * 1000.0).round() / 1000.0,
+        chance: None,
     };
     (m, n <= SIGMA_MARGINAL)
+}
+
+/// Distinct objects among the rows within `radius`: some catalogues have a row for each observation.
+pub fn crowd<'a>(rows: impl IntoIterator<Item = &'a Row>, pos: Position, radius: f64) -> usize {
+    let mut seen: Vec<Position> = vec![];
+    for r in rows.into_iter().filter(|r| pos.separation(&r.pos) <= radius) {
+        if !seen.iter().any(|p| p.separation(&r.pos) < 0.5) {
+            seen.push(r.pos);
+        }
+    }
+    seen.len()
+}
+
+/// Probability that at least one of `crowd` unrelated objects, scattered over a circle of `radius`, falls as
+/// close as this match, or within the error if that is larger. The match itself is in the crowd: with a single
+/// object there is no way to know how rare it is, so the result is rather too high than too low.
+pub fn chance(m: &Match, crowd: usize, radius: f64) -> f64 {
+    let reach = m.separation_arcsec.max(m.error_arcsec) / radius;
+    -(-(crowd.max(1) as f64) * reach * reach).exp_m1()
 }
 
 pub fn decide(pos: Position, error: f64, date: String, sources: Vec<Report>, sweep: Option<Sweep>) -> Outcome {
@@ -387,6 +414,50 @@ mod tests {
         assert_eq!(one(&[row(4.0, Kind::Variable, true)]), Verdict::Uncertain);
         assert_eq!(one(&[row(1.0, Kind::Unknown, false), row(2.0, Kind::Unknown, false)]), Verdict::Uncertain);
         assert_eq!(one(&[row(1.0, Kind::Star, true), row(1.0, Kind::Galaxy, true)]), Verdict::Uncertain);
+    }
+
+    #[test]
+    fn chance_means_what_it_says() {
+        // Places with nothing to do with a made-up catalogue: a chance of 5 % must happen 5 % of the times.
+        let mut seed = 7u64;
+        let mut any = || {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            (seed >> 11) as f64 / (1u64 << 53) as f64
+        };
+        const RADIUS: f64 = 30.0;
+        for objects in [2, 12, 60] {
+            let (mut rare, mut even) = (0, 0);
+            for _ in 0..4000 {
+                let mut rows = vec![];
+                for _ in 0..objects {
+                    let (x, y) = (any() * 80.0 - 40.0, any() * 80.0 - 40.0);
+                    let pos = Position { ra: 10.0 + x / 3600.0, dec: y / 3600.0 };
+                    rows.push(Row::new("x".into(), pos));
+                }
+                let n = crowd(&rows, P, RADIUS);
+                let nearest = rows
+                    .iter()
+                    .filter(|r| P.separation(&r.pos) <= RADIUS)
+                    .map(|r| chance(&cross("a", r, P, 0.01, 0.0, 2026.0).0, n, RADIUS))
+                    .fold(1.0, f64::min);
+                rare += (nearest < 0.05) as u32;
+                even += (nearest < 0.5) as u32;
+            }
+            let (rare, even) = (rare as f64 / 4000.0, even as f64 / 4000.0);
+            assert!(rare < 0.065 && even < 0.55, "{objects}: {rare} {even}");
+            // With enough objects around it is not just a limit.
+            assert!(objects < 60 || (rare > 0.035 && even > 0.45), "{objects}: {rare} {even}");
+        }
+    }
+
+    #[test]
+    fn repeated_observations_are_one_object_and_the_error_counts() {
+        let rows = [row(1.0, Kind::Star, true), row(1.1, Kind::Star, true), row(20.0, Kind::Star, true)];
+        assert_eq!((crowd(&rows, P, 30.0), crowd(&rows, P, 10.0)), (2, 1));
+        let near = cross("a", &rows[0], P, 5.0, 0.0, 2026.0).0;
+        let far = cross("a", &row(5.0, Kind::Star, true), P, 5.0, 0.0, 2026.0).0;
+        assert_eq!(chance(&near, 2, 30.0), chance(&far, 2, 30.0), "closer than the error says nothing more");
+        assert!(chance(&near, 0, 30.0) > 0.0 && chance(&near, 100_000, 30.0) <= 1.0);
     }
 
     #[test]

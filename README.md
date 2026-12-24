@@ -19,14 +19,12 @@ who lists it, and which sources could not answer.
 ```console
 $ astrocrab look 187.27792 2.05239
 IDENTIFIED: vsx lists it as AGN
-Warning: no answer from simbad
 
 Matches
-  vsx         3C 273                         AGN                            0.00"
-  milliquas   3C 273                         QRX                            0.02"
-  ned         3C 273                         QSO                            0.02"
-  gaia        3700386905605055360            -                              0.02"
-  legacy      10995475558695725              -                              0.02"
+  vsx         3C 273                         AGN                            0.00"  chance 0.9%
+  milliquas   3C 273                         QRX                            0.02"  chance 2.0%
+  simbad      3C 273                         BLL                            0.02"  chance 0.1%
+  ned         3C 273                         QSO                            0.02"  chance 0.2%
   ...
 ```
 
@@ -105,6 +103,17 @@ the size of the image does not matter (a `.fits.gz` has to be unpacked whole). T
 | `inconclusive` | no clear match, and some essential source failed or has not answered yet |
 
 A galaxy does not explain a supernova away: it is named as its host.
+
+### Could it be a coincidence?
+
+```console
+  tns         SN 2023ixf                     SN II                          0.01"  chance 0.1%
+  panstarrs   173172109125834198             -                              4.13"  chance 70%     (nearby)
+```
+
+`chance` is the probability that something of that catalogue and type is this close with no relation at all, judging by how
+many it has around that point. In JSON it goes from 0 to 1. It does not change the verdict: where to draw the line is up to you.
+It looks at one catalogue at a time, and several catalogues of the same faint star are not independent proofs.
 
 ### Host galaxy
 

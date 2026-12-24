@@ -52,6 +52,8 @@ catalogue and what is left of the supernova of 1054.
 - VizieR takes as long for a circle of 8' as for a point (about 5 s). IRSA's cone sends every column: 22 MB for that circle, so
   ZTF and Euclid are asked one position at a time (`one_by_one`).
 - Coverage maps answer for a whole field too (`intersect=enclosed`). Only maps whose edge crosses it are asked for each position.
+- CDS took its SIMBAD and VizieR servers offline after a security incident; its [notice](https://cds.unistra.fr/) names the mirrors in Harvard and
+  South Africa. A 404 of the main server hid behind the timeout of a mirror for a day: now every address that fails is named.
 
 ## Fields and partial results
 
@@ -71,6 +73,13 @@ projections, old equinoxes, a rotated pole) is refused. The date is the middle o
 The library was written instead of taking one that exists: the fastest, fits-well, also writes and has some `unsafe` code, and does not read
 `.fits.gz`. HCOMPRESS keeps the arithmetic of CFITSIO but not its order: CFITSIO interleaves in place, jumping from row to row, and that is slow. Past the end of
 the data the bit reader gives zeros, and it is asked only once, at the end, whether it went too far.
+
+## Chance
+
+`chance` is `1 - exp(-n (r/R)^2)`: `n` distinct objects of the same source within `R` (its search radius), and `r` the separation, or the
+error of both positions if it is larger. For a source that classifies, only objects of the same type count: NED lists everything there
+is in M101, and that says nothing about how rare a supernova is. `n` includes the match itself, so a lonely one gets a
+limit and not a zero. It costs no extra request.
 
 ## Host galaxy
 
