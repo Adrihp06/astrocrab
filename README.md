@@ -92,7 +92,7 @@ sources, until the last one.
 field. 40 detections took between 45 and 99 seconds, and in 596 comparisons the answers were the same as one by one.
 
 `--image` turns pixels into coordinates and takes the date from the header. It reads the header only, so
-the size of the image does not matter. The image must be solved (WCS): TAN, SIP and TPV projections, `.fits` and `.fits.fz`.
+the size of the image does not matter. The image must be solved (WCS): TAN, SIP and TPV projections, `.fits`, `.fits.fz` and `.fits.gz`.
 
 ### Verdicts
 

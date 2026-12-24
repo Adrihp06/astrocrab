@@ -3,7 +3,7 @@ use crate::geo::Position;
 use chrono::{DateTime, NaiveDate, NaiveTime, TimeDelta, Utc};
 use serde::Serialize;
 use std::collections::HashMap;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{BufRead, Read, Seek, SeekFrom};
 
 const BLOCK: usize = 2880;
 /// Headers and extensions beyond this are not from an image of the sky.
@@ -113,6 +113,20 @@ fn data_bytes(h: &Header) -> Result<u64, String> {
 
 /// The first image of the file that knows its place in the sky.
 pub fn read(r: &mut (impl Read + Seek)) -> Result<Image, String> {
+    find(r, |r, n| {
+        let n = i64::try_from(n).map_err(std::io::Error::other)?;
+        r.seek(SeekFrom::Current(n)).map(|_| ())
+    })
+}
+
+/// The same for `.fits.gz`. It has to go through the pixels only if the position is in an extension.
+fn read_gzip(r: impl Read) -> Result<Image, String> {
+    find(&mut flate2::read::MultiGzDecoder::new(r), |r, n| {
+        std::io::copy(&mut r.take(n), &mut std::io::sink()).map(|_| ())
+    })
+}
+
+fn find<R: Read>(r: &mut R, skip: impl Fn(&mut R, u64) -> std::io::Result<()>) -> Result<Image, String> {
     let first = header(r)?.ok_or("empty file")?;
     if first.get("SIMPLE").map(String::as_str) != Some("T") {
         return Err("not a FITS file".into());
@@ -128,8 +142,7 @@ pub fn read(r: &mut (impl Read + Seek)) -> Result<Image, String> {
             }
             return image(&h);
         }
-        let skip = i64::try_from(data_bytes(&h)?).map_err(|_| "impossible size")?;
-        r.seek(SeekFrom::Current(skip)).map_err(|e| e.to_string())?;
+        skip(r, data_bytes(&h)?).map_err(|e| e.to_string())?;
         match header(r)? {
             Some(x) => h = x,
             None => break,
@@ -139,8 +152,10 @@ pub fn read(r: &mut (impl Read + Seek)) -> Result<Image, String> {
 }
 
 pub fn open(path: &str) -> Result<Image, String> {
-    let f = std::fs::File::open(path).map_err(|e| format!("{path}: {e}"))?;
-    read(&mut std::io::BufReader::new(f)).map_err(|e| format!("{path}: {e}"))
+    let because = |e: String| format!("{path}: {e}");
+    let mut f = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| because(e.to_string()))?);
+    let gzip = f.fill_buf().map_err(|e| because(e.to_string()))?.starts_with(&[0x1f, 0x8b]);
+    if gzip { read_gzip(f) } else { read(&mut f) }.map_err(because)
 }
 
 fn image(h: &Header) -> Result<Image, String> {
@@ -410,6 +425,19 @@ mod tests {
                 let off = i.at(x, y).unwrap().separation(&Position { ra, dec });
                 assert!(off < 0.001, "{name} {x},{y}: {off}\" away");
             }
+        }
+    }
+
+    #[test]
+    fn compressed_files_say_the_same() {
+        use std::io::Write;
+        for name in ["ztf", "ps1"] {
+            let mut z = flate2::write::GzEncoder::new(vec![], flate2::Compression::fast());
+            z.write_all(&sample(name)).unwrap();
+            let z = z.finish().unwrap();
+            let plain = read(&mut Cursor::new(sample(name))).unwrap();
+            assert_eq!(read_gzip(&z[..]).unwrap().at(9.0, 9.0), plain.at(9.0, 9.0));
+            assert!(read_gzip(&z[..z.len() / 2]).is_err());
         }
     }
 
