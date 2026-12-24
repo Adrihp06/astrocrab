@@ -15,8 +15,11 @@ use std::time::{Duration, Instant};
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
-const VIZIER: [&str; 2] =
-    ["https://vizier.cds.unistra.fr/viz-bin/votable", "https://vizier.cfa.harvard.edu/viz-bin/votable"];
+const VIZIER: [&str; 3] = [
+    "https://vizier.cds.unistra.fr/viz-bin/votable",
+    "https://vizier.cfa.harvard.edu/viz-bin/votable",
+    "https://vizier.idia.ac.za/viz-bin/votable",
+];
 /// After this many failures in a row a server is left alone for the rest of the sweep.
 const GIVE_UP: u32 = 6;
 /// These catalogues are not vetted one by one, so their positions are trusted less.
@@ -112,7 +115,7 @@ impl Engine {
 
     pub async fn ask_vizier(&self, table: &str, p: Position, radius: f64) -> Result<(Vec<Row>, bool), Error> {
         let mut last = Error::Outage("no address".into());
-        for (i, base) in VIZIER.iter().enumerate() {
+        for base in self.net.order(&VIZIER) {
             let mut u = Url::parse(base).map_err(|e| Error::Contract(e.to_string()))?;
             u.query_pairs_mut().extend_pairs([
                 ("-source", table),
@@ -124,7 +127,7 @@ impl Engine {
                 ("-out", "*src.class"),
             ]);
             let r = async {
-                let r = self.net.get(u, MAX_BYTES, 40, i == 0).await?;
+                let r = self.net.get(u, MAX_BYTES, 40, true).await?;
                 check_status(&r)?;
                 let (mut t, cut) = votable::read_even_cut(r.text()?, false)?;
                 // The computed J2000 columns are the position; any other is just data.
@@ -142,8 +145,9 @@ impl Engine {
             };
             match r.await {
                 Ok(v) => return Ok(v),
-                Err(e @ Error::Outage(_)) => last = e,
-                Err(e) => return Err(e),
+                // A mirror may lack a table that another one has.
+                Err(e) if !matches!(last, Error::Contract(_)) => last = e,
+                Err(_) => {}
             }
         }
         Err(last)

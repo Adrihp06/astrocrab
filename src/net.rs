@@ -22,8 +22,25 @@ pub struct Net {
     client: Client,
     total: Semaphore,
     hosts: Mutex<HashMap<String, Arc<Semaphore>>>,
+    /// Requests under way or queueing on each host, and how many seconds it takes to answer.
+    load: Mutex<HashMap<String, Load>>,
     /// Hosts that are failing, with how many times in a row and when the last one was.
     down: Mutex<HashMap<String, Failing>>,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+struct Load {
+    pending: usize,
+    seconds: Option<f64>,
+}
+
+/// Seconds until a host would answer one more request. Before knowing it, the first addresses are the best.
+fn expected(load: Load, slots: usize, place: usize) -> f64 {
+    (load.pending / slots + 1) as f64 * load.seconds.unwrap_or(3.0 * (place + 1) as f64)
+}
+
+pub fn host_of(url: &str) -> String {
+    Url::parse(url).ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_default()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -168,12 +185,17 @@ impl Net {
             .no_proxy()
             .build()
             .map_err(|e| e.to_string())?;
-        Ok(Self { client, total: Semaphore::new(32), hosts: Mutex::default(), down: Mutex::default() })
+        Ok(Self {
+            client,
+            total: Semaphore::new(32),
+            hosts: Mutex::default(),
+            load: Mutex::default(),
+            down: Mutex::default(),
+        })
     }
 
-    /// With `has_mirror`, a host that already failed is not tried again: the mirror goes next,
-    /// even if the failure came while this request was queueing.
-    pub async fn get(&self, url: Url, max: usize, seconds: u64, has_mirror: bool) -> Result<Answer, Error> {
+    /// With `give_up`, it does not insist on a server that turned out to be down while this request queued.
+    pub async fn get(&self, url: Url, max: usize, seconds: u64, give_up: bool) -> Result<Answer, Error> {
         if !acceptable(&url) {
             return Err(Error::Contract("address not allowed".into()));
         }
@@ -181,11 +203,15 @@ impl Net {
         let turn =
             lock(&self.hosts).entry(host.clone()).or_insert_with(|| Arc::new(Semaphore::new(per_host(&host)))).clone();
         let outage = |m: String| Error::Outage(format!("{host}: {m}"));
+        lock(&self.load).entry(host.clone()).or_default().pending += 1;
+        // Counted out however this ends, even if nobody waits for it any more.
+        let _pending = Leaving(self, host.clone());
         let _one = turn.acquire().await.map_err(|e| outage(e.to_string()))?;
         let _two = self.total.acquire().await.map_err(|e| outage(e.to_string()))?;
-        if has_mirror && self.is_down(&host) {
-            return Err(outage("it had already failed in this run".into()));
+        if give_up && self.is_hopeless(&host) {
+            return Err(outage("left alone, it keeps failing".into()));
         }
+        let start = std::time::Instant::now();
         let work = async {
             let mut r = self.client.get(url).send().await.map_err(|e| outage(cause(&e)))?;
             let status = r.status();
@@ -205,6 +231,12 @@ impl Net {
             Ok(x) => matches!(check_status(x), Err(Error::Outage(_))),
             Err(e) => matches!(e, Error::Outage(_)),
         };
+        if !failed {
+            let now = start.elapsed().as_secs_f64();
+            let mut load = lock(&self.load);
+            let l = load.entry(host.clone()).or_default();
+            l.seconds = Some(l.seconds.map_or(now, |s| s * 0.8 + now * 0.2));
+        }
         let mut down = lock(&self.down);
         if failed {
             let f = down.entry(host).or_insert(Failing { times: 0, last: Utc::now() });
@@ -216,6 +248,20 @@ impl Net {
         r
     }
 
+    /// The same addresses, starting with the one that should answer first. Failing ones go last.
+    pub fn order<'a, T: AsRef<str>>(&self, urls: &'a [T]) -> Vec<&'a str> {
+        let mut v: Vec<_> = urls
+            .iter()
+            .enumerate()
+            .map(|(i, u)| {
+                let host = host_of(u.as_ref());
+                let load = lock(&self.load).get(&host).copied().unwrap_or_default();
+                (self.is_down(&host), expected(load, per_host(&host), i), u.as_ref())
+            })
+            .collect();
+        v.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
+        v.into_iter().map(|x| x.2).collect()
+    }
     pub fn is_down(&self, host: &str) -> bool {
         lock(&self.down).get(host).is_some_and(|f| f.recent(Utc::now()))
     }
@@ -227,6 +273,15 @@ impl Net {
     }
     pub fn failing(&self) -> Vec<(String, Failing)> {
         lock(&self.down).iter().map(|(h, f)| (h.clone(), *f)).collect()
+    }
+}
+
+struct Leaving<'a>(&'a Net, String);
+impl Drop for Leaving<'_> {
+    fn drop(&mut self) {
+        if let Some(l) = lock(&self.0.load).get_mut(&self.1) {
+            l.pending -= 1;
+        }
     }
 }
 
@@ -262,6 +317,18 @@ mod tests {
         assert!(f(1, 1).recent(now) && !f(1, 1).hopeless(now) && f(3, 1).hopeless(now));
         assert!(!f(9, 6).hopeless(now), "after five minutes it gets another chance");
         assert!(!f(9, 20).recent(now));
+    }
+
+    #[test]
+    fn the_least_busy_mirror_goes_first() {
+        let net = Net::new().unwrap();
+        let urls = ["https://a.org/x", "https://b.org/x", "https://c.org/x"];
+        assert_eq!(net.order(&urls), urls);
+        lock(&net.load).insert("a.org".into(), Load { pending: 8, seconds: Some(3.0) });
+        assert_eq!(net.order(&urls)[0], urls[1], "five rounds of 3 s against one of 6 s");
+        let f = Failing { times: 1, last: Utc::now() };
+        net.recall(vec![("b.org".into(), f)]);
+        assert_eq!(net.order(&urls), [urls[2], urls[0], urls[1]]);
     }
 
     #[test]

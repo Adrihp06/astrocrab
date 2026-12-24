@@ -2,7 +2,7 @@
 use crate::geo::{Observatory, Position, decimal_year, julian_date};
 use crate::host::{Galaxy, Shape};
 use crate::model::*;
-use crate::net::{Failing, Net, check_status};
+use crate::net::{Failing, Net, check_status, host_of};
 use crate::sources::{Protocol, Source};
 use crate::store::{self, Health};
 use crate::{local, skybot, votable};
@@ -322,8 +322,8 @@ impl Engine {
         self.with_db(|d| store::health(d, id)).unwrap_or_default()
     }
 
-    async fn once(&self, f: &Source, base: &str, a: Ask<'_>, has_mirror: bool) -> Result<Vec<Row>, Error> {
-        let r = self.net.get(address(f, base, a)?, MAX_BYTES, f.seconds, has_mirror).await?;
+    async fn once(&self, f: &Source, base: &str, a: Ask<'_>) -> Result<Vec<Row>, Error> {
+        let r = self.net.get(address(f, base, a)?, MAX_BYTES, f.seconds, !self.insist).await?;
         if let Err(e) = check_status(&r) {
             // A 400 with a VOTable inside tells which column is missing: use it.
             return match (r.text().map(|t| votable::read(t, true)), e) {
@@ -350,20 +350,19 @@ impl Engine {
         }
         let mut reason: Option<Error> = None;
         let n = f.urls.len();
-        let host = |u: &str| Url::parse(u).ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_default();
-        let skipped = self.net.is_down(&host(&f.urls[0]));
-        for (i, base) in f.urls.iter().enumerate() {
-            if !self.insist && self.net.is_hopeless(&host(base)) {
-                let m = format!("{}: left alone, it keeps failing", host(base));
-                reason.get_or_insert(Error::Outage(m));
+        let urls = self.net.order(&f.urls);
+        for base in urls {
+            let host = host_of(base);
+            if !self.insist && self.net.is_hopeless(&host) {
+                reason.get_or_insert(Error::Outage(format!("{host}: left alone, it keeps failing")));
                 continue;
             }
             let start = Instant::now();
-            let mut r = self.once(f, base, a, i + 1 < n).await;
+            let mut r = self.once(f, base, a).await;
             // Without a mirror, a quick failure deserves another try. A slow one does not.
             if n == 1 && matches!(r, Err(Error::Outage(_))) && start.elapsed().as_secs() < 15 {
                 tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-                r = self.once(f, base, a, false).await;
+                r = self.once(f, base, a).await;
             }
             match r {
                 Ok(v) => return Ok(v),
@@ -372,14 +371,6 @@ impl Engine {
                 Err(e) if !matches!(reason, Some(Error::Contract(_))) => reason = Some(e),
                 Err(_) => {}
             }
-        }
-        // The main server was skipped because it failed recently: one chance before giving up.
-        if n > 1
-            && skipped
-            && (self.insist || !self.net.is_hopeless(&host(&f.urls[0])))
-            && let Ok(v) = self.once(f, &f.urls[0], a, false).await
-        {
-            return Ok(v);
         }
         Err(reason.unwrap_or_else(|| Error::Outage("no addresses".into())))
     }

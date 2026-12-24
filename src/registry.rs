@@ -33,7 +33,7 @@ async fn query(e: &Engine, sql: &str) -> Result<Vec<csv::StringRecord>, Error> {
             ("QUERY", sql),
         ]);
         let r = async {
-            let a = e.net.get(u, 20_000_000, 90, true).await?;
+            let a = e.net.get(u, 20_000_000, 90, false).await?;
             check_status(&a)?;
             csv::Reader::from_reader(a.text()?.as_bytes())
                 .into_records()
