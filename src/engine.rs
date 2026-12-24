@@ -9,8 +9,9 @@ use crate::{local, skybot, votable};
 use chrono::{DateTime, TimeDelta, Timelike, Utc};
 use reqwest::{StatusCode, Url};
 use rusqlite::Connection;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use std::time::Instant;
 use tokio::task::JoinSet;
 
@@ -111,6 +112,7 @@ pub fn address(f: &Source, base: &str, a: Ask) -> Result<Url, Error> {
                 ("-observer", a.observatory.code()),
             ]);
         }
+        Protocol::Jpl => return skybot::jpl::address(base, a),
         Protocol::Tns | Protocol::Exoplanets => {}
     }
     Ok(u)
@@ -359,9 +361,66 @@ fn minimum_radius(f: &Source, q: Question) -> f64 {
 const SHARED: usize = 4;
 const SHARED_SECONDS: u64 = 30;
 
+/// A backup starts at once if the main source fails, or when it takes longer than this.
+const PATIENCE: Duration = Duration::from_secs(20);
+/// Between one partial result and the next.
+const PAUSE: Duration = Duration::from_secs(5);
+
+/// What a source says about each question of a field. `None`: ask that one on its own.
+type Answers = Vec<Option<Result<Vec<Row>, Error>>>;
+
+/// The part of a field that belongs to one question.
+fn portion(f: &Source, rows: &[Row], q: Question) -> Vec<Row> {
+    let radius = f.radius.max(minimum_radius(f, q));
+    let fast = f.fast_star_radius.unwrap_or(0.0);
+    let near = |r: &&Row| {
+        let s = q.pos.separation(&r.pos);
+        s <= radius || (s <= fast && r.pm.is_some_and(|(x, y)| x.abs() > 800.0 || y.abs() > 800.0))
+    };
+    rows.iter().filter(near).cloned().collect()
+}
+
+/// Circle around several positions, in arcseconds. Not the smallest one, but close.
+fn around(all: &[Question]) -> (Position, f64) {
+    let first = all[0].pos;
+    // On the plane that touches the first one, so neither the poles nor 0h matter.
+    let flat: Vec<(f64, f64)> = all
+        .iter()
+        .map(|q| {
+            let (s, a) = (first.separation(&q.pos) * 1000.0, first.direction(&q.pos).to_radians());
+            (s * a.sin(), s * a.cos())
+        })
+        .collect();
+    let middle = |v: Vec<f64>| {
+        (v.iter().copied().fold(f64::INFINITY, f64::min) + v.iter().copied().fold(f64::NEG_INFINITY, f64::max)) / 2.0
+    };
+    let centre =
+        first.moved(middle(flat.iter().map(|p| p.0).collect()), middle(flat.iter().map(|p| p.1).collect()), 1.0);
+    (centre, all.iter().map(|q| centre.separation(&q.pos)).fold(0.0, f64::max))
+}
+
+/// Largest distance between a position and the first one of its field, in arcseconds.
+const FIELD_RADIUS: f64 = 480.0;
+
+/// Groups positions that can share their requests: close together, same date and same observatory.
+pub fn fields<T>(all: Vec<(T, Question)>) -> Vec<Vec<(T, Question)>> {
+    let mut out: Vec<Vec<(T, Question)>> = vec![];
+    for (name, q) in all {
+        let same = |g: &&mut Vec<(T, Question)>| {
+            let first = g[0].1;
+            first.date == q.date && first.observatory == q.observatory && first.pos.separation(&q.pos) <= FIELD_RADIUS
+        };
+        match out.iter_mut().find(same) {
+            Some(g) => g.push((name, q)),
+            None => out.push(vec![(name, q)]),
+        }
+    }
+    out
+}
+
 /// Splits the sources into those that can share a request, in groups, and the rest, alone.
 fn groups(sources: &[Source]) -> Vec<Vec<(usize, Source)>> {
-    let numbered = sources.iter().cloned().enumerate();
+    let numbered = sources.iter().cloned().enumerate().filter(|(_, f)| f.backup_of.is_none());
     let (sharing, alone): (Vec<_>, Vec<_>) = numbered.partition(|(_, f)| f.shares());
     let mut out: Vec<Vec<(usize, Source)>> = alone.into_iter().map(|x| vec![x]).collect();
     let mut open: Vec<Vec<(usize, Source)>> = vec![];
@@ -425,10 +484,15 @@ impl Engine {
         if f.protocol == Protocol::Skybot && r.status == StatusCode::NO_CONTENT {
             return Ok(vec![]);
         }
-        let rows = match f.protocol {
+        let mut rows = match f.protocol {
+            Protocol::Jpl => skybot::jpl::read(r.text()?)?,
             Protocol::Skybot => skybot::read(r.text()?)?,
             p => interpret(f, &votable::read(r.text()?, p == Protocol::Tap)?)?,
         };
+        if f.protocol == Protocol::Jpl {
+            // It searches in a box.
+            rows.retain(|r| a.pos.separation(&r.pos) <= a.radius);
+        }
         inside(&rows, a.pos, f.fast_star_radius.unwrap_or(0.0).max(a.radius))?;
         Ok(rows)
     }
@@ -528,18 +592,61 @@ impl Engine {
         self.write(move |db| local::import_exoplanets(db, &csv, local::MIN_EXOPLANETS)).await.map(|_| ())
     }
 
-    /// Catalogues covering the point, according to the CDS. `None` if it could not be known.
-    async fn coverage(&self, sources: &[Source], p: Position) -> Option<HashSet<String>> {
-        let ids: Vec<String> = sources.iter().filter_map(|f| f.moc.as_ref()).map(|m| format!("ID={m}")).collect();
-        self.covering(&ids.join("||"), p).await.ok()
+    /// Whether each catalogue with a map covers each position. Nothing about those that could not be known.
+    async fn coverage(&self, sources: &[Source], qs: &[Question]) -> Vec<HashMap<String, bool>> {
+        let ids: Vec<&String> = sources.iter().filter_map(|f| f.moc.as_ref()).collect();
+        let list = |v: &[&String]| v.iter().map(|m| format!("ID={m}")).collect::<Vec<_>>().join("||");
+        let mut known = HashMap::new();
+        if qs.len() > 1 {
+            // First the whole field: only the catalogues whose edge crosses it need every position.
+            let (centre, extent) = around(qs);
+            let all = list(&ids);
+            let (touching, holding) = tokio::join!(
+                self.covering_within(&all, centre, extent + 5.0, "overlaps"),
+                self.covering_within(&all, centre, extent + 5.0, "enclosed")
+            );
+            if let (Ok(touching), Ok(holding)) = (touching, holding) {
+                for m in &ids {
+                    if holding.contains(*m) {
+                        known.insert((*m).clone(), true);
+                    } else if !touching.contains(*m) {
+                        known.insert((*m).clone(), false);
+                    }
+                }
+            }
+        }
+        let doubtful: Vec<&String> = ids.into_iter().filter(|m| !known.contains_key(*m)).collect();
+        let filter = list(&doubtful);
+        let mut out = vec![known; qs.len()];
+        if !doubtful.is_empty() {
+            // The limit of requests per server sets the pace.
+            let each = qs.iter().map(|q| self.covering(&filter, q.pos));
+            for (known, r) in out.iter_mut().zip(together(each).await) {
+                if let Ok(c) = r {
+                    known.extend(doubtful.iter().map(|m| ((*m).clone(), c.contains(*m))));
+                }
+            }
+        }
+        out
     }
 
     pub async fn covering(&self, filter: &str, p: Position) -> Result<HashSet<String>, Error> {
+        self.covering_within(filter, p, 5.0, "overlaps").await
+    }
+
+    async fn covering_within(
+        &self,
+        filter: &str,
+        p: Position,
+        radius: f64,
+        relation: &str,
+    ) -> Result<HashSet<String>, Error> {
         let mut u = Url::parse(COVERAGE).map_err(|e| bad(e.to_string()))?;
         u.query_pairs_mut().extend_pairs([
             ("RA", format!("{:.5}", p.ra).as_str()),
             ("DEC", &format!("{:.5}", p.dec)),
-            ("SR", "0.0014"),
+            ("SR", &format!("{:.4}", radius / 3600.0)),
+            ("intersect", relation),
             ("get", "id"),
             ("expr", filter),
         ]);
@@ -575,28 +682,72 @@ impl Engine {
         nothing()
     }
 
-    /// Reports of a few sources that share one request.
-    async fn reports(&self, group: Vec<(usize, Source)>, q: Question) -> Vec<(usize, Report)> {
-        let start = Instant::now();
-        let mut shared = vec![None];
-        if group.len() > 1 {
-            let all: Vec<&Source> = group.iter().map(|x| &x.1).collect();
-            let radii: Vec<f64> = all.iter().map(|f| f.radius.max(minimum_radius(f, q))).collect();
-            shared = self.ask_together(&all, q.pos, &radii).await;
+    /// One source for a whole field. Where there are too many objects, half the field at a time.
+    async fn ask_field(&self, f: &Source, qs: &[Question]) -> Answers {
+        if qs.len() < 2 || f.one_by_one || f.protocol.is_local() {
+            return qs.iter().map(|_| None).collect();
         }
-        let mut out = vec![];
-        for ((n, f), rows) in group.into_iter().zip(shared) {
-            out.push((n, self.report(&f, q, start, rows).await));
+        let (centre, extent) = around(qs);
+        let wide = f.widened(extent);
+        let radius = extent + qs.iter().map(|q| f.radius.max(minimum_radius(f, *q))).fold(0.0, f64::max);
+        let ask = Ask { pos: centre, radius, date: qs[0].date, observatory: qs[0].observatory, kinds: &[] };
+        match self.ask(&wide, ask).await {
+            Ok(rows) => qs.iter().map(|q| Some(Ok(portion(f, &rows, *q)))).collect(),
+            Err(Error::Truncated(_)) => {
+                let mut order: Vec<usize> = (0..qs.len()).collect();
+                let east = |i: &usize| {
+                    let (s, a) = (centre.separation(&qs[*i].pos), centre.direction(&qs[*i].pos).to_radians());
+                    (s * a.sin(), s * a.cos())
+                };
+                let width = |k: fn((f64, f64)) -> f64| {
+                    let v: Vec<f64> = order.iter().map(|i| k(east(i))).collect();
+                    v.iter().copied().fold(f64::NEG_INFINITY, f64::max)
+                        - v.iter().copied().fold(f64::INFINITY, f64::min)
+                };
+                let axis: fn((f64, f64)) -> f64 = if width(|p| p.0) >= width(|p| p.1) { |p| p.0 } else { |p| p.1 };
+                order.sort_by(|a, b| axis(east(a)).total_cmp(&axis(east(b))));
+                let (a, b) = order.split_at(order.len() / 2);
+                let part = |v: &[usize]| v.iter().map(|i| qs[*i]).collect::<Vec<_>>();
+                let (qa, qb) = (part(a), part(b));
+                let (ra, rb) = tokio::join!(Box::pin(self.ask_field(f, &qa)), Box::pin(self.ask_field(f, &qb)));
+                let mut out: Answers = qs.iter().map(|_| None).collect();
+                for (i, r) in order.iter().zip(ra.into_iter().chain(rb)) {
+                    out[*i] = r;
+                }
+                out
+            }
+            Err(e) => qs.iter().map(|_| Some(Err(e.clone()))).collect(),
         }
-        out
     }
 
-    async fn report(&self, f: &Source, q: Question, start: Instant, shared: Option<Vec<Row>>) -> Report {
+    /// Reports of a few sources that share their requests: one for each source and question.
+    async fn reports(&self, group: Vec<(usize, Source)>, qs: Vec<Question>) -> Vec<(usize, Vec<Report>)> {
+        let start = Instant::now();
+        let mut shared: Vec<Option<Vec<Row>>> = group.iter().map(|_| None).collect();
+        let (centre, extent) = around(&qs);
+        if group.len() > 1 {
+            let wide: Vec<Source> =
+                group.iter().map(|x| if qs.len() > 1 { x.1.widened(extent) } else { x.1.clone() }).collect();
+            let own = |f: &Source| qs.iter().map(|q| f.radius.max(minimum_radius(f, *q))).fold(0.0, f64::max);
+            let radii: Vec<f64> = wide.iter().map(|f| extent + own(f)).collect();
+            shared = self.ask_together(&wide.iter().collect::<Vec<_>>(), centre, &radii).await;
+        }
+        let one = async |n: usize, f: Source, rows: Option<Vec<Row>>| {
+            let answers = match rows {
+                Some(rows) => qs.iter().map(|q| Some(Ok(portion(&f, &rows, *q)))).collect(),
+                None => self.ask_field(&f, &qs).await,
+            };
+            (n, together(qs.iter().zip(answers).map(|(q, a)| self.report(&f, *q, start, a))).await)
+        };
+        together(group.into_iter().zip(shared).map(|((n, f), rows)| one(n, f, rows))).await
+    }
+
+    async fn report(&self, f: &Source, q: Question, start: Instant, shared: Option<Result<Vec<Row>, Error>>) -> Report {
         let minimum = minimum_radius(f, q);
         let radius = f.radius.max(minimum);
         let ask = |radius| Ask { pos: q.pos, radius, date: q.date, observatory: q.observatory, kinds: &[] };
         let mut r = match shared {
-            Some(rows) => Ok(rows),
+            Some(r) => r,
             None => self.ask(f, ask(radius)).await,
         };
         let mut detail = None;
@@ -656,26 +807,181 @@ impl Engine {
         }
     }
 
-    pub async fn look(self: Arc<Self>, sources: Vec<Source>, q: Question) -> Vec<Report> {
+    /// Asks every source about a field of positions: a list of reports for each one.
+    /// With `partial`, once that time has passed it hands over what there is, again and again until it ends.
+    pub async fn look(
+        self: Arc<Self>,
+        sources: Vec<Source>,
+        qs: Vec<Question>,
+        partial: Option<Duration>,
+        mut tell: impl FnMut(Vec<Vec<Report>>),
+    ) -> Vec<Vec<Report>> {
+        if qs.is_empty() {
+            return vec![];
+        }
+        let start = tokio::time::Instant::now();
         let mut tasks = JoinSet::new();
         for group in groups(&sources) {
-            let me = self.clone();
-            tasks.spawn(async move { me.reports(group, q).await });
+            let (me, qs) = (self.clone(), qs.clone());
+            tasks.spawn(async move { me.reports(group, qs).await });
         }
-        let (covered, reports) = tokio::join!(self.coverage(&sources, q.pos), tasks.join_all());
-        let mut reports: Vec<_> = reports.into_iter().flatten().collect();
-        reports.sort_by_key(|r| r.0);
-        let mut out = vec![];
-        for (n, mut r) in reports {
-            if let (Some(c), Some(m)) = (&covered, &sources[n].moc) {
+        let mut coverage = std::pin::pin!(self.coverage(&sources, &qs));
+        let mut covered: Option<Vec<HashMap<String, bool>>> = None;
+        let mut got: Vec<Option<Vec<Report>>> = vec![None; sources.len()];
+        let mut backups: Vec<(usize, Option<tokio::task::AbortHandle>)> =
+            (0..sources.len()).filter(|n| sources[*n].backup_of.is_some()).map(|n| (n, None)).collect();
+        let mut next = partial.map(|p| start + p);
+        let mut news = true;
+        loop {
+            // Backups: not needed, needed, or not known yet.
+            backups.retain_mut(|(n, running)| {
+                let main = sources.iter().position(|f| Some(&f.id) == sources[*n].backup_of.as_ref());
+                let answer = main.and_then(|m| got[m].as_ref());
+                let failed = answer.is_some_and(|v| v.iter().any(|r| r.status == Status::Failed));
+                if answer.is_some() && !failed {
+                    if let Some(x) = running {
+                        x.abort();
+                    }
+                    return false;
+                }
+                if running.is_none() && (failed || main.is_none() || start.elapsed() >= PATIENCE) {
+                    let (me, qs, one) = (self.clone(), qs.clone(), vec![(*n, sources[*n].clone())]);
+                    *running = Some(tasks.spawn(async move { me.reports(one, qs).await }));
+                }
+                got[*n].is_none()
+            });
+            if tasks.is_empty() && covered.is_some() {
+                break;
+            }
+            let late = backups.iter().any(|b| b.1.is_none());
+            tokio::select! {
+                Some(done) = tasks.join_next() => {
+                    // Only a backup that is not needed any more gets cancelled.
+                    for (n, r) in done.into_iter().flatten() {
+                        got[n] = Some(r);
+                        news = true;
+                    }
+                }
+                c = &mut coverage, if covered.is_none() => covered = Some(c),
+                () = tokio::time::sleep_until(start + PATIENCE), if late => {}
+                () = tokio::time::sleep_until(next.unwrap_or(start)), if next.is_some() => {
+                    next = Some(tokio::time::Instant::now() + PAUSE);
+                    if std::mem::take(&mut news) {
+                        let waiting = |n: usize| sources[n].backup_of.is_none() || backups.iter().any(|b| b.0 == n && b.1.is_some());
+                        let so_far: Vec<_> = (0..sources.len())
+                            .filter_map(|n| got[n].clone().or_else(|| {
+                                waiting(n).then(|| vec![self.pending(&sources[n], start.elapsed()); qs.len()])
+                            }).map(|r| (n, r)))
+                            .collect();
+                        tell(arrange(&sources, so_far, covered.as_deref(), qs.len()));
+                    }
+                }
+            }
+        }
+        let all = got.into_iter().enumerate().filter_map(|(n, r)| Some((n, r?))).collect();
+        arrange(&sources, all, covered.as_deref(), qs.len())
+    }
+
+    fn pending(&self, f: &Source, so_far: Duration) -> Report {
+        Report {
+            source: f.id.clone(),
+            title: f.title.clone(),
+            country: f.country.clone(),
+            essential: f.essential.clone(),
+            status: Status::Pending,
+            detail: None,
+            coverage_known: f.all_sky,
+            last_good_check: self.health(&f.id).last_good,
+            ms: so_far.as_millis() as u64,
+            matches: vec![],
+            galaxies: vec![],
+        }
+    }
+}
+
+/// Runs them all at once on this task and keeps their order.
+async fn together<T>(all: impl Iterator<Item = impl Future<Output = T>>) -> Vec<T> {
+    let mut left: Vec<_> = all.map(|f| (Box::pin(f), None)).collect();
+    std::future::poll_fn(|cx| {
+        let mut busy = false;
+        for (f, out) in &mut left {
+            if out.is_none() {
+                match f.as_mut().poll(cx) {
+                    std::task::Poll::Ready(x) => *out = Some(x),
+                    std::task::Poll::Pending => busy = true,
+                }
+            }
+        }
+        if busy { std::task::Poll::Pending } else { std::task::Poll::Ready(()) }
+    })
+    .await;
+    left.into_iter().filter_map(|x| x.1).collect()
+}
+
+/// From "each source, all positions" to "each position, all sources", with what is known of their coverage.
+fn arrange(
+    sources: &[Source],
+    all: Vec<(usize, Vec<Report>)>,
+    covered: Option<&[HashMap<String, bool>]>,
+    positions: usize,
+) -> Vec<Vec<Report>> {
+    let mut out: Vec<Vec<Report>> = vec![vec![]; positions];
+    for (n, reports) in all {
+        for (i, mut r) in reports.into_iter().enumerate() {
+            let map = sources[n].moc.as_ref().and_then(|m| covered?.get(i)?.get(m));
+            if let Some(inside) = map {
                 r.coverage_known = true;
                 // Coverage only qualifies an empty answer; it never skips a question or hides a failure.
-                if r.status == Status::Empty && !c.contains(m) {
+                if r.status == Status::Empty && !inside {
                     r.status = Status::NotCovered;
                 }
             }
-            out.push(r);
+            out[i].push(r);
         }
-        out
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(ra: f64, dec: f64) -> Question {
+        let pos = Position { ra, dec };
+        Question { pos, error: 1.0, date: DateTime::UNIX_EPOCH, observatory: Observatory::EARTH_CENTRE }
+    }
+
+    #[test]
+    fn close_positions_share_a_field() {
+        let later = Question { date: Utc::now(), ..at(10.0, 5.0) };
+        let v = vec![(1, at(10.0, 5.0)), (2, at(50.0, 5.0)), (3, at(10.1, 5.05)), (4, later), (5, at(10.0, 5.2))];
+        let names: Vec<Vec<i32>> = fields(v).into_iter().map(|g| g.into_iter().map(|x| x.0).collect()).collect();
+        assert_eq!(names, [vec![1, 3], vec![2], vec![4], vec![5]]);
+    }
+
+    #[test]
+    fn the_circle_holds_every_position() {
+        for v in [
+            vec![at(359.99, 0.0), at(0.01, 0.1), at(0.05, -0.05)],
+            vec![at(10.0, 89.99), at(190.0, 89.99), at(100.0, 89.95)],
+            vec![at(10.0, 5.0)],
+        ] {
+            let (c, r) = around(&v);
+            assert!(v.iter().all(|q| c.separation(&q.pos) <= r + 1e-9));
+            let widest = v.iter().flat_map(|a| v.iter().map(|b| a.pos.separation(&b.pos))).fold(0.0, f64::max);
+            assert!(r <= widest * 0.8 + 1e-9, "{r} for a field of {widest}");
+        }
+    }
+
+    #[test]
+    fn a_portion_keeps_what_one_question_would_get() {
+        let f = crate::sources::load().unwrap().into_iter().find(|f| f.id == "gaia").unwrap();
+        let star = |arcsec: f64, pm: f64| Row {
+            pm: Some((0.0, pm)),
+            ..Row::new(format!("{arcsec} {pm}"), Position { ra: 10.0, dec: arcsec / 3600.0 })
+        };
+        let rows = [star(10.0, 1.0), star(100.0, 1.0), star(100.0, -900.0), star(400.0, 5000.0)];
+        let kept: Vec<String> = portion(&f, &rows, at(10.0, 0.0)).into_iter().map(|r| r.name).collect();
+        assert_eq!(kept, ["10 1", "100 -900"]);
     }
 }

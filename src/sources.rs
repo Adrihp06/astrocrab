@@ -12,6 +12,7 @@ pub enum Protocol {
     /// Virtual Observatory position service; `table` stays empty
     Cone,
     Skybot,
+    Jpl,
     /// Searched in a copy kept on this computer
     Tns,
     Exoplanets,
@@ -112,6 +113,11 @@ pub struct Source {
     pub urls: Vec<String>,
     #[serde(default = "seconds")]
     pub seconds: u64,
+    /// It sends so much about each object that a whole field takes longer than each position on its own.
+    #[serde(default)]
+    pub one_by_one: bool,
+    /// Only asked when this other source fails or is late.
+    pub backup_of: Option<String>,
     /// Essential group: one answering source of the group is enough.
     pub essential: Option<String>,
     #[serde(default)]
@@ -177,6 +183,15 @@ impl Source {
         self.protocol == Protocol::Vizier && self.constraints.is_empty() && self.radius <= 60.0
     }
 
+    /// The same source, ready to cover a field `extent` arcseconds around.
+    pub fn widened(&self, extent: f64) -> Self {
+        Self {
+            max_rows: self.max_rows.max(FIELD_ROWS),
+            fast_star_radius: self.fast_star_radius.map(|r| r + extent),
+            ..self.clone()
+        }
+    }
+
     /// Whether it measures distances well enough to tell a star.
     fn tells_stars(&self) -> bool {
         self.columns.as_ref().is_some_and(|c| c.parallax.is_some() && c.pm_error.is_some())
@@ -227,6 +242,7 @@ const BUILTIN: &[&str] = &builtin![
     "ned",
     "tns",
     "skybot",
+    "jpl",
     "gaia",
     "gaia_vizier",
     "vsx",
@@ -253,6 +269,9 @@ const BUILTIN: &[&str] = &builtin![
     "delve",
     "sga",
 ];
+
+/// Row limit when one request covers a whole field.
+const FIELD_ROWS: u32 = 10_000;
 
 /// Built-in ones plus those in `~/.config/astrocrab/sources`, which win by `id`.
 pub fn load() -> Result<Vec<Source>, String> {

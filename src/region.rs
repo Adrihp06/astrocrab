@@ -52,17 +52,24 @@ pub fn merge(mut all: Vec<(String, Found)>) -> Vec<Found> {
 impl Engine {
     pub async fn region(self: Arc<Self>, sources: Vec<Source>, q: Question, radius: f64, kinds: Vec<Kind>) -> Region {
         let chosen: Vec<Source> = sources.into_iter().filter(|f| f.knows(&kinds)).collect();
+        let (backups, chosen): (Vec<_>, Vec<_>) = chosen.into_iter().partition(|f| f.backup_of.is_some());
         let mut tasks = JoinSet::new();
         let asked = chosen.iter().map(|f| f.id.clone()).collect();
         for mut f in chosen {
             let (me, kinds) = (self.clone(), kinds.clone());
+            let backup = backups.iter().find(|b| b.backup_of.as_ref() == Some(&f.id)).cloned();
             tasks.spawn(async move {
                 f.max_rows = 5_000;
                 f.fast_star_radius = None;
-                let r = me
-                    .ask(&f, Ask { pos: q.pos, radius, date: q.date, observatory: q.observatory, kinds: &kinds })
-                    .await;
-                (f.id, kinds, r)
+                let ask = Ask { pos: q.pos, radius, date: q.date, observatory: q.observatory, kinds: &kinds };
+                let r = me.ask(&f, ask).await;
+                match (r, backup) {
+                    (Err(e), Some(b)) => match me.ask(&b, ask).await {
+                        Ok(rows) => (b.id, kinds, Ok(rows)),
+                        Err(_) => (f.id, kinds, Err(e)),
+                    },
+                    (r, _) => (f.id, kinds, r),
+                }
             });
         }
         let (mut failed, mut all) = (vec![], vec![]);

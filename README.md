@@ -40,7 +40,7 @@ means many archives, each with its own format, and one trap: **a server that fai
 server that found nothing.**
 
 - **A failure is never "not found".** Broken, cut or unexpected answers are reported as failures.
-- **29 main sources in under a minute**: stars, variables, galaxies, active nuclei, supernovae, transients,
+- **29 main sources, most in under 10 seconds**: stars, variables, galaxies, active nuclei, supernovae, transients,
   exoplanets and asteroids, from radio to X-rays.
 - **About 3,000 catalogues with `--all`**: every VizieR table that covers the point and every position service in
   the Virtual Observatory registry.
@@ -66,6 +66,8 @@ astrocrab look 187.27792 2.05239 --all                 # every catalogue there i
 astrocrab find "SN 2023ixf"                            # by name
 astrocrab region 210.8 54.35 --radius 15m --type supernova
 astrocrab batch positions.csv > answers.jsonl          # many at once: RA,DEC,NAME,ERROR,DATE,OBSERVATORY
+astrocrab image photo.fits                             # where a FITS image looks at, and when
+astrocrab batch pixels.csv --image photo.fits          # detections of that image: X,Y,NAME,ERROR
 astrocrab sources                                      # the sources and their health
 ```
 
@@ -77,6 +79,21 @@ ones the place counts too: `--observatory 950`, with your [IAU code](https://www
 `galaxy` (active nuclei included), `active-nucleus`, `exoplanet`, `solar-system`.
 `--type` only hides results: every source is still asked and the verdict does not change.
 
+### No waiting for the slow ones
+
+After 10 seconds, `look` shows what it has, names the sources that are still running, and prints the full answer
+when they finish. Choose the time with `--partial 5`, or wait for everything with `--partial 0`. With `--json` and in
+`batch`, `--partial` writes one JSON object per line: `complete` is `false`, and `pending` names the missing
+sources, until the last one.
+
+### Many detections of one image
+
+`batch` puts together the positions that are close (up to 8') and share their date, and asks most sources once for the whole
+field. 40 detections took between 45 and 99 seconds, and in 596 comparisons the answers were the same as one by one.
+
+`--image` turns pixels into coordinates and takes the date from the header. It reads the header only, so
+the size of the image does not matter. The image must be solved (WCS): TAN, SIP and TPV projections, `.fits` and `.fits.fz`.
+
 ### Verdicts
 
 | Verdict | Meaning |
@@ -85,7 +102,7 @@ ones the place counts too: `--observatory 950`, with your [IAU code](https://www
 | `listed` | it is in catalogues, unclassified |
 | `uncertain` | sources disagree, or the match is marginal or ambiguous |
 | `not_found` | every essential source answered and none has it |
-| `inconclusive` | no clear match, and some essential source failed |
+| `inconclusive` | no clear match, and some essential source failed or has not answered yet |
 
 A galaxy does not explain a supernova away: it is named as its host.
 
@@ -121,7 +138,7 @@ Method, empty places and limits: [benchmark](docs/benchmark.md).
 |---|---|
 | **Everything** | SIMBAD, NED |
 | **Transients** | Transient Name Server, ALeRCE (ZTF and Rubin alerts), ZTF DR24 |
-| **Solar system** | SkyBoT |
+| **Solar system** | SkyBoT, and JPL when it fails or is late |
 | **Stars and variables** | Gaia DR4 and DR3, VSX, GCVS, LAMOST DR5 |
 | **Exoplanets** | NASA Exoplanet Archive |
 | **Galaxies and active nuclei** | GLADE+, PGC/HyperLEDA, Siena Galaxy Atlas, Milliquas |

@@ -366,6 +366,39 @@ fn only_position_radius_and_date_go_out() {
 }
 
 #[test]
+fn jpl_real_and_broken() {
+    let read = skybot::jpl::read;
+    let body = sample("jpl_known.json");
+    let known = source("jpl");
+    judge(known.canaries.iter().find(|c| c.kind == CanaryKind::Known).unwrap(), &read(&body).unwrap()).unwrap();
+    assert!(read(&sample("jpl_empty.json")).unwrap().is_empty());
+    for (from, to) in [
+        ("\"n_second_pass\"", "\"other\""),
+        ("Astrometric RA", "Apparent RA"),
+        ("12:29:04.75", "12:79:04.75"),
+        ("NASA/JPL Small", "Another small"),
+    ] {
+        assert!(body.contains(from) && read(&body.replacen(from, to, 1)).is_err(), "{from}");
+    }
+    assert!(read(&sample("jpl_empty.json").replace("no matching records", "too busy")).is_err());
+    assert!(read(&body[..body.len() / 2]).is_err() && read("<html>").is_err());
+
+    let at = |ra, dec| {
+        let date = "2023-02-25T00:00:00Z".parse().unwrap();
+        let a =
+            Ask { pos: Position { ra, dec }, radius: 59.0, date, observatory: Observatory::EARTH_CENTRE, kinds: &[] };
+        address(&source("jpl"), "https://ssd-api.jpl.nasa.gov/sb_ident.api", a).unwrap().to_string()
+    };
+    let u = at(187.2697225, -2.0463);
+    assert!(u.contains("fov-ra-center=12-29-04.73&fov-dec-center=M02-02-46.68"), "{u}");
+    assert!(u.contains("obs-time=2023-02-25_00%3A00%3A00") && u.contains("fov-dec-hwidth=0.016667"), "{u}");
+    assert!(
+        at(359.9999999, 60.0).contains("fov-ra-center=00-00-00.00") && at(1.0, 60.0).contains("fov-ra-hwidth=0.03335")
+    );
+    assert!(at(1.0, 89.999).contains("fov-ra-hwidth=180"));
+}
+
+#[test]
 fn a_type_filter_reaches_the_query() {
     let f = source("simbad");
     let u = address(

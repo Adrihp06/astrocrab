@@ -13,6 +13,10 @@ use tokio::sync::Semaphore;
 pub fn per_host(host: &str) -> usize {
     match host {
         h if h.starts_with("vizier") => 6,
+        // Coverage maps: small and quick.
+        "alasky.cds.unistra.fr" => 6,
+        // Its rules ask for one at a time.
+        "ssd-api.jpl.nasa.gov" => 1,
         "heasarc.gsfc.nasa.gov" | "irsa.ipac.caltech.edu" => 4,
         _ => 2,
     }

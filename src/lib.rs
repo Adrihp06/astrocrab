@@ -1,6 +1,7 @@
 //! Astrocrab: is this object already catalogued? The contract lives in PLAN.md.
 pub mod check;
 pub mod engine;
+pub mod fits;
 pub mod geo;
 pub mod host;
 pub mod local;

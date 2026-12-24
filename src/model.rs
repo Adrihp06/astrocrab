@@ -5,7 +5,7 @@ use crate::sweep::Sweep;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub const SCHEMA_VERSION: u32 = 3;
+pub const SCHEMA_VERSION: u32 = 4;
 pub const SIGMA_COMPATIBLE: f64 = 3.0;
 pub const SIGMA_MARGINAL: f64 = 5.0;
 
@@ -47,6 +47,8 @@ pub enum Status {
     NotCovered,
     Failed,
     Quarantined,
+    /// It has not answered yet
+    Pending,
 }
 
 /// Outage: it will come back by itself. Contract: it answers, but not what we expect.
@@ -159,6 +161,9 @@ pub struct Outcome {
     pub explanations: BTreeSet<Kind>,
     pub counts: BTreeMap<Status, usize>,
     pub essential_unanswered: Vec<String>,
+    /// False while some sources are still being asked: the verdict may change.
+    pub complete: bool,
+    pub pending: Vec<String>,
     pub filter: Vec<Kind>,
     pub matches: Vec<Match>,
     /// Most likely host galaxy, if there is one near enough.
@@ -196,7 +201,7 @@ pub fn cross(source: &str, r: &Row, pos: Position, error: f64, floor: f64, year:
 
 pub fn decide(pos: Position, error: f64, date: String, sources: Vec<Report>, sweep: Option<Sweep>) -> Outcome {
     let mut matches: Vec<_> = sources.iter().flat_map(|f| f.matches.clone()).collect();
-    let (best, hosts) = host::rank(pos, sources.iter().flat_map(|f| f.galaxies.clone()).collect());
+    let (mut best, hosts) = host::rank(pos, sources.iter().flat_map(|f| f.galaxies.clone()).collect());
     matches.sort_by(|a, b| {
         (b.compatible && b.reliable)
             .cmp(&(a.compatible && a.reliable))
@@ -213,7 +218,21 @@ pub fn decide(pos: Position, error: f64, date: String, sources: Vec<Report>, swe
             f.essential.as_ref() == Some(g) && matches!(f.status, Status::Match | Status::Empty | Status::NotCovered)
         })
     };
-    let missing: Vec<String> = groups.into_iter().filter(|g| !answered(g)).cloned().collect();
+    let (waiting, missing): (Vec<String>, Vec<String>) = groups
+        .into_iter()
+        .filter(|g| !answered(g))
+        .cloned()
+        .partition(|g| sources.iter().any(|f| f.essential.as_ref() == Some(g) && f.status == Status::Pending));
+    let pending: Vec<String> =
+        sources.iter().filter(|f| f.status == Status::Pending).map(|f| f.source.clone()).collect();
+    let mut without = vec![];
+    if !missing.is_empty() {
+        without.push(format!("no answer from: {}", missing.join(", ")));
+    }
+    if !waiting.is_empty() {
+        without.push(format!("still waiting for: {}", waiting.join(", ")));
+    }
+    let without = without.join("; ");
 
     let firm: Vec<_> = matches.iter().filter(|c| c.compatible).collect();
     let reliable: Vec<_> = firm.iter().filter(|c| c.reliable).collect();
@@ -235,15 +254,15 @@ pub fn decide(pos: Position, error: f64, date: String, sources: Vec<Report>, swe
     } else if !firm.is_empty() {
         (Verdict::Listed, "it is in catalogues, but none says what it is".into())
     } else if !matches.is_empty() {
-        if missing.is_empty() {
+        if without.is_empty() {
             (Verdict::Uncertain, "only marginal matches".into())
         } else {
-            (Verdict::Inconclusive, format!("only marginal matches, and no answer from: {}", missing.join(", ")))
+            (Verdict::Inconclusive, format!("only marginal matches, and {without}"))
         }
     } else if swept > 0 {
         (Verdict::Uncertain, format!("only {swept} minor catalogue records match; check them by hand"))
-    } else if !missing.is_empty() {
-        (Verdict::Inconclusive, format!("essential sources did not answer: {}", missing.join(", ")))
+    } else if !without.is_empty() {
+        (Verdict::Inconclusive, format!("nothing so far, but {without}"))
     } else {
         (Verdict::NotFound, "every essential source answered and none has it".into())
     };
@@ -254,6 +273,10 @@ pub fn decide(pos: Position, error: f64, date: String, sources: Vec<Report>, swe
             matches!(k, Kind::Supernova | Kind::Transient | Kind::Variable | Kind::ActiveNucleus | Kind::SolarSystem)
         })
         .collect();
+    if let (false, Some(b)) = (pending.is_empty(), &mut best) {
+        // A better one may still arrive.
+        b.sure = false;
+    }
     Outcome {
         schema_version: SCHEMA_VERSION,
         position: pos,
@@ -264,6 +287,8 @@ pub fn decide(pos: Position, error: f64, date: String, sources: Vec<Report>, swe
         explanations,
         counts,
         essential_unanswered: missing,
+        complete: pending.is_empty(),
+        pending,
         filter: vec![],
         matches,
         host: best,
@@ -339,6 +364,19 @@ mod tests {
         let near = [row(4.0, Kind::Variable, true)];
         let r = see(vec![report("a", None, Status::Match, &near), report("b", Some("b"), Status::Failed, &[])]);
         assert_eq!(r.verdict, Verdict::Inconclusive, "a marginal match does not make up for a missing source");
+    }
+
+    #[test]
+    fn a_source_still_running_is_neither_empty_nor_failed() {
+        let r = see(vec![report("a", Some("a"), Status::Empty, &[]), report("b", Some("b"), Status::Pending, &[])]);
+        assert_eq!((r.verdict, r.complete), (Verdict::Inconclusive, false));
+        assert!(r.essential_unanswered.is_empty() && r.pending == ["b"] && r.reason.contains("waiting for: b"));
+        let found = report("a", None, Status::Match, &[row(1.0, Kind::Star, true)]);
+        let r = see(vec![found, report("b", None, Status::Pending, &[])]);
+        assert_eq!((r.verdict, r.complete), (Verdict::Identified, false));
+        // Its backup answered meanwhile.
+        let r = see(vec![report("a", Some("g"), Status::Pending, &[]), report("b", Some("g"), Status::Empty, &[])]);
+        assert_eq!((r.verdict, r.complete), (Verdict::NotFound, false));
     }
 
     #[test]

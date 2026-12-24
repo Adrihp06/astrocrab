@@ -13,7 +13,8 @@ catalogue and what is left of the supernova of 1054.
 2. Each source ends in one status: `match`, `empty`, `not_covered`, `failed` or `quarantined`.
 3. Servers only get the position, the radius and, for asteroids, the date and the observatory code (plus the name in `find`). Never
    anything about the user or the candidate. The User-Agent is the program name and version.
-4. Every active source is always asked. A match does not stop the others.
+4. Every active source is always asked. A match does not stop the others. The only exception is a backup (`backup_of`):
+   it is asked when its main source fails or takes over 20 s.
 5. A galaxy does not rule a supernova out.
 6. Built-in sources use HTTPS. Bounded size, time and redirects. Queries only carry numbers formatted by the
    program. Registry addresses are third-party data: private networks are never reached. No `unsafe`.
@@ -46,6 +47,27 @@ catalogue and what is left of the supernova of 1054.
 - Some resolvers fail for names that exist (`archive.cefca.es`): 1.1.1.1 is the second option.
 - 3C 273 is `QSO` in NED, `BLL` in SIMBAD, `AGN` in VSX.
 
+- JPL's small-body identification takes 40 to 120 s and wants one request at a time. It searches in a box, whose width in right
+  ascension is in coordinate degrees.
+- VizieR takes as long for a circle of 8' as for a point (about 5 s). IRSA's cone sends every column: 22 MB for that circle, so
+  ZTF and Euclid are asked one position at a time (`one_by_one`).
+- Coverage maps answer for a whole field too (`intersect=enclosed`). Only maps whose edge crosses it are asked for each position.
+
+## Fields and partial results
+
+Positions of a batch within 8' and with the same date and observatory form a field. Each source gets one circle that holds them all,
+and each position takes its part, with the radius it would have asked for alone. A circle with over 10,000 objects is split
+in two, again and again; a position left alone is asked as in `look`.
+
+A partial result is a normal one where some sources are `pending`. A pending source counts as unanswered, so it can
+never end in `not_found`, and no host is called sure until the end.
+
+## FITS
+
+Only headers are read: size, projection and date. No pixels, so no detection of sources. The conversion agrees with
+Astropy within 0.001" on real ZTF (TPV), Pan-STARRS (compressed) and SDSS headers, and on made-up SIP ones. Anything else (other
+projections, old equinoxes, a rotated pole) is refused. The date is the middle of the exposure, and a day without an hour is no date.
+
 ## Host galaxy
 
 Every galaxy that any source returns competes. Its distance to the light is divided by the radius of its ellipse in that
@@ -58,6 +80,7 @@ galaxy that three or more sources know. How often this is right: [benchmark](ben
 
 - Services outside the registry, or with only a web page, are not reached. Known ones: Lasair (needs an
   account), Fink (same ZTF and Rubin alerts as ALeRCE), NOIRLab's NSC DR2 (too slow; DR1 is in the registry), CATS (Russia), the Russian half of eROSITA (not public).
+- `batch --image` does not guess the observatory: give it with `--observatory`.
 - Without `--observatory`, asteroids are placed as seen from the centre of the Earth (Eros was 17" off in January 2026).
 - Very fast stars: only Gaia DR4 and SIMBAD look for them within 300".
 - `region` is limited to 2 degrees and 5,000 rows per source; beyond that it says it is incomplete.

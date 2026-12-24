@@ -3,6 +3,7 @@ id = "ztf"
 title = "ZTF DR24 (objects seen repeatedly)"
 country = "USA"
 protocol = "cone"
+one_by_one = true
 urls = ["https://irsa.ipac.caltech.edu/SCS?table=ztf_objects_dr24"]
 seconds = 40
 radius = 5.0

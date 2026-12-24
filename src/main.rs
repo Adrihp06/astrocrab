@@ -1,4 +1,5 @@
-use astrocrab::engine::{Engine, Question};
+use astrocrab::engine::{Engine, Question, fields};
+use astrocrab::fits;
 use astrocrab::geo::{Observatory, Position, decimal_year, parse_angle};
 use astrocrab::model::{Kind, Match, Outcome, Status, Verdict, decide};
 use astrocrab::region::Region;
@@ -8,6 +9,7 @@ use chrono::{DateTime, Utc};
 use clap::{Args, Parser, Subcommand};
 use std::process::ExitCode;
 use std::sync::Arc;
+use std::time::Duration;
 
 /// Like `println!`, but silent if the reader closes early (`astrocrab ... | head`).
 macro_rules! out {
@@ -42,6 +44,10 @@ struct LookArgs {
     /// Also ask every VizieR catalogue covering the point and every registry service (slow)
     #[arg(long)]
     all: bool,
+    /// Show what there is after this many seconds and go on; 0 waits for everything. With `--json`, each result
+    /// is one line, and the last one has `"complete": true` [default: 10, and 0 with --json]
+    #[arg(long, value_name = "SECONDS")]
+    partial: Option<u64>,
     #[arg(long)]
     json: bool,
 }
@@ -66,13 +72,33 @@ enum Command {
         args: LookArgs,
     },
     /// Look many positions up. Reads lines `RA,DEC[,NAME[,ERROR[,DATE[,OBSERVATORY]]]]` and writes one JSON object
-    /// per line, in the order they finish, each with its `name`
+    /// per line, in the order they finish, each with its `name`. Positions close together with the same date
+    /// share their requests
     Batch {
         /// File with the positions, or `-` for the standard input
         file: String,
-        /// Positions at a time. Each server still gets only a few requests at once
+        /// FITS image the positions belong to: lines are then `X,Y[,NAME[,ERROR]]`, in pixels, the first one being
+        /// 1,1. The date also comes from the image
+        #[arg(long)]
+        image: Option<String>,
+        /// Date of the lines without one, UTC. Defaults to that of the image, or now
+        #[arg(long)]
+        date: Option<DateTime<Utc>>,
+        /// IAU code of the observatory, for the lines without one
+        #[arg(long, default_value = "500")]
+        observatory: Observatory,
+        /// Also write what there is after this many seconds, with `"complete": false`
+        #[arg(long, value_name = "SECONDS", value_parser = clap::value_parser!(u64).range(1..))]
+        partial: Option<u64>,
+        /// Fields at a time. Each server still gets only a few requests at once
         #[arg(long, default_value_t = 4, value_parser = clap::value_parser!(u8).range(1..=8))]
         jobs: u8,
+    },
+    /// Say where a FITS image looks at, and when. It reads the header, not the pixels
+    Image {
+        file: String,
+        #[arg(long)]
+        json: bool,
     },
     /// List the objects of some kinds in an area
     #[command(allow_negative_numbers = true)]
@@ -137,9 +163,31 @@ async fn look(engine: Arc<Engine>, all: Vec<Source>, pos: Position, a: LookArgs)
     let q = Question { pos, error: a.error, date: a.date.unwrap_or_else(Utc::now), observatory: a.observatory };
     engine.recall_down();
     let sweep = async { if a.all { Some(engine.clone().sweep(&all, q, decimal_year(q.date)).await) } else { None } };
-    let (reports, sweep) = tokio::join!(engine.clone().look(all.clone(), q), sweep);
+    let partial = a.partial.unwrap_or(if a.json { 0 } else { 10 });
+    let outcome = |mut v: Vec<Vec<_>>, sweep| {
+        decide(pos, a.error, q.date.to_rfc3339(), v.pop().unwrap_or_default(), sweep).filtered(&a.kinds)
+    };
+    let mut shown = false;
+    let tell = |v| {
+        let r = outcome(v, None);
+        if a.json {
+            out!("{}", serde_json::to_string(&r).unwrap_or_default());
+        } else if !shown {
+            print(&r);
+            out!("\nStill asking: {}. The full answer comes next.\n", r.pending.join(", "));
+        } else if !r.complete {
+            eprintln!("still asking: {}", r.pending.join(", "));
+        }
+        shown = true;
+    };
+    let look = engine.clone().look(all.clone(), vec![q], (partial > 0).then(|| Duration::from_secs(partial)), tell);
+    let (reports, sweep) = tokio::join!(look, sweep);
     engine.save_down();
-    let r = decide(pos, a.error, q.date.to_rfc3339(), reports, sweep).filtered(&a.kinds);
+    let r = outcome(reports, sweep);
+    if a.json && partial > 0 {
+        out!("{}", serde_json::to_string(&r).map_err(|e| e.to_string())?);
+        return Ok(());
+    }
     if a.json {
         return json(&r);
     }
@@ -147,48 +195,84 @@ async fn look(engine: Arc<Engine>, all: Vec<Source>, pos: Position, a: LookArgs)
     Ok(())
 }
 
-fn read_line(line: &str) -> Result<(String, Question), String> {
+/// What the lines of a batch leave out.
+struct Defaults {
+    image: Option<fits::Image>,
+    date: DateTime<Utc>,
+    observatory: Observatory,
+}
+
+fn read_line(line: &str, d: &Defaults) -> Result<(String, Question), String> {
     let c: Vec<&str> = line.split(',').map(str::trim).collect();
-    let [ra, dec, rest @ ..] = c.as_slice() else { return Err("expected RA,DEC".into()) };
+    let [ra, dec, rest @ ..] = c.as_slice() else { return Err("expected two coordinates".into()) };
     let given = |i: usize| rest.get(i).copied().filter(|x| !x.is_empty());
     let error = given(1).map_or(Ok(1.0), str::parse).map_err(|_| "the error is not a number")?;
     check_error(error)?;
-    let date = given(2).map_or(Ok(Utc::now()), str::parse).map_err(|_| "invalid date")?;
-    let observatory = given(3).map_or(Ok(Observatory::EARTH_CENTRE), str::parse)?;
+    let date = given(2).map_or(Ok(d.date), str::parse).map_err(|_| "invalid date")?;
+    let observatory = given(3).map_or(Ok(d.observatory), str::parse)?;
     if rest.len() > 4 {
         return Err("too many values".into());
     }
     let name = given(0).map_or_else(|| format!("{ra} {dec}"), str::to_string);
-    Ok((name, Question { pos: Position::parse(ra, dec)?, error, date, observatory }))
+    let pos = match &d.image {
+        Some(i) => {
+            let pixel = |s: &str| s.parse::<f64>().map_err(|_| format!("not a pixel: {s:?}"));
+            i.at(pixel(ra)?, pixel(dec)?)?
+        }
+        None => Position::parse(ra, dec)?,
+    };
+    Ok((name, Question { pos, error, date, observatory }))
 }
 
-async fn batch(engine: Arc<Engine>, all: Vec<Source>, file: &str, jobs: usize) -> Result<(), String> {
+async fn batch(
+    engine: Arc<Engine>,
+    all: Vec<Source>,
+    file: &str,
+    defaults: Defaults,
+    partial: Option<Duration>,
+    jobs: usize,
+) -> Result<(), String> {
     let text = if file == "-" { std::io::read_to_string(std::io::stdin()) } else { std::fs::read_to_string(file) };
     let mut list = vec![];
     // Every line is read before asking anything: a mistake must not show up halfway.
     for (n, l) in text.map_err(|e| format!("{file}: {e}"))?.lines().enumerate() {
         if !l.trim().is_empty() && !l.starts_with('#') {
-            list.push(read_line(l).map_err(|e| format!("line {}: {e}", n + 1))?);
+            list.push(read_line(l, &defaults).map_err(|e| format!("line {}: {e}", n + 1))?);
         }
     }
     engine.recall_down();
-    let mut left = list.into_iter();
-    let mut running = tokio::task::JoinSet::new();
-    loop {
-        while running.len() < jobs
-            && let Some((name, q)) = left.next()
-        {
-            let (engine, all) = (engine.clone(), all.clone());
-            running.spawn(async move { (name, q, engine.look(all, q).await) });
-        }
-        let Some(done) = running.join_next().await else { break };
-        let (name, q, reports) = done.map_err(|e| e.to_string())?;
+    fn write(name: &str, q: Question, reports: Vec<astrocrab::model::Report>) -> Result<(), String> {
+        use std::io::Write;
         let r = decide(q.pos, q.error, q.date.to_rfc3339(), reports, None);
         let mut v = serde_json::to_value(&r).map_err(|e| e.to_string())?;
         v["name"] = name.into();
-        use std::io::Write;
-        // If the reader is gone there is nobody to look anything else up for.
-        writeln!(std::io::stdout(), "{v}").map_err(|e| e.to_string())?;
+        writeln!(std::io::stdout(), "{v}").map_err(|e| e.to_string())
+    }
+    let mut left = fields(list).into_iter();
+    let mut running = tokio::task::JoinSet::new();
+    loop {
+        while running.len() < jobs
+            && let Some(field) = left.next()
+        {
+            let (engine, all) = (engine.clone(), all.clone());
+            running.spawn(async move {
+                let qs = field.iter().map(|x| x.1).collect();
+                let show = |v: Vec<Vec<_>>| {
+                    for ((name, q), reports) in field.iter().zip(v) {
+                        // If nobody reads any more, the final answers will find out.
+                        let _ = write(name, *q, reports);
+                    }
+                };
+                let reports = engine.look(all, qs, partial, show).await;
+                (field, reports)
+            });
+        }
+        let Some(done) = running.join_next().await else { break };
+        let (field, reports) = done.map_err(|e| e.to_string())?;
+        for ((name, q), reports) in field.into_iter().zip(reports) {
+            // If the reader is gone there is nobody to look anything else up for.
+            write(&name, q, reports)?;
+        }
     }
     engine.save_down();
     Ok(())
@@ -207,8 +291,28 @@ async fn run() -> Result<ExitCode, String> {
             look(engine, all, Position::parse(&ra, &dec)?, args).await?;
             Ok(ExitCode::SUCCESS)
         }
-        Command::Batch { file, jobs } => {
-            batch(engine, all, &file, jobs.into()).await?;
+        Command::Batch { file, image, date, observatory, partial, jobs } => {
+            let image = image.map(|i| fits::open(&i)).transpose()?;
+            if image.as_ref().is_some_and(|i| i.date.is_none()) && date.is_none() {
+                eprintln!(
+                    "warning: the image does not say when it was taken; without --date, asteroids are those of now"
+                );
+            }
+            let date = date.or(image.as_ref().and_then(|i| i.date)).unwrap_or_else(Utc::now);
+            let d = Defaults { image, date, observatory };
+            batch(engine, all, &file, d, partial.map(Duration::from_secs), jobs.into()).await?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Image { file, json: j } => {
+            let s = fits::open(&file)?.summary();
+            if j {
+                json(&s)?;
+            } else {
+                out!("Centre  {:.6} {:+.6}", s.centre.ra, s.centre.dec);
+                out!("Size    {} x {} pixels of {:.3}\"", s.width_pixels, s.height_pixels, s.arcsec_per_pixel);
+                out!("Radius  {:.1}' to the corners", s.radius_arcsec / 60.0);
+                out!("Date    {}", s.date.as_deref().unwrap_or("unknown"));
+            }
             Ok(ExitCode::SUCCESS)
         }
         Command::Find { name, args } => {
@@ -396,6 +500,7 @@ fn print(r: &Outcome) {
             Status::NotCovered => "not covered",
             Status::Failed => "FAILED",
             Status::Quarantined => "QUARANTINED",
+            Status::Pending => "still asking",
         };
         out!("  {:<12} {:<17} {:>5.1} s  {}", f.source, e, f.ms as f64 / 1000.0, f.detail.as_deref().unwrap_or(""));
     }

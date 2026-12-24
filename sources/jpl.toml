@@ -1,0 +1,29 @@
+# It takes 40 to 100 s, so it is only asked when SkyBoT fails or is late.
+id = "jpl"
+title = "JPL Small-Body Identification"
+country = "USA"
+protocol = "jpl"
+backup_of = "skybot"
+seconds = 240
+urls = ["https://ssd-api.jpl.nasa.gov/sb_ident.api"]
+essential = "skybot"
+radius = 60.0
+error_floor = 1.0
+all_sky = true
+default_kind = "solar-system"
+
+[[canaries]]
+kind = "known"
+ra = 187.2697225
+dec = 2.0463
+radius = 30.0
+date = "2023-02-25T00:00:00Z"
+name = "894387 (2017 SU190)"
+tolerance = 2.0
+
+[[canaries]]
+kind = "empty"
+ra = 187.27
+dec = 85.0
+radius = 3.6
+date = "2023-02-25T00:00:00Z"
