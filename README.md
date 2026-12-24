@@ -68,6 +68,7 @@ astrocrab batch positions.csv > answers.jsonl          # many at once: RA,DEC,NA
 astrocrab image photo.fits                             # where a FITS image looks at, and when
 astrocrab batch pixels.csv --image photo.fits          # detections of that image: X,Y,NAME,ERROR
 astrocrab local match < positions.jsonl                # thousands at once, against the local copies only: no network
+astrocrab local transits < signals.jsonl               # known planets and TESS candidates by TIC, period and epoch: no network
 astrocrab sources                                      # the sources and their health
 astrocrab log                                          # what has been failing lately, and why
 ```
@@ -113,6 +114,9 @@ $ echo '{"id": "a", "ra": 210.91067, "dec": 54.31165}' | astrocrab local match
 It writes a header with the state of each copy, and then one JSON line for each line read. For each source, the status is `found`, `absent`,
 `incomplete`, `stale` or `error`. Only those two catalogues have a copy: **`absent` says nothing about Gaia, SIMBAD, variable stars or any
 other**. The whole contract: [local match](docs/local-match.md).
+
+`astrocrab local transits` does the same for signals of TESS stars: it lists the confirmed planets and TOIs of a TIC, false positives included, and compares
+their periods and epochs with yours. It gives evidence, not a verdict: [local transits](docs/local-transits.md).
 
 ### Verdicts
 

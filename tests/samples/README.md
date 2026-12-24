@@ -1,3 +1,6 @@
 Real answers, recorded on 2026-12-23 and unedited, except `tns.csv`: the header and four rows of
 that day's public file. SIMBAD comes from its Harvard mirror: Strasbourg was down and returned
 `cds_404.html`. Failures are simulated from these in `tests/failures.rs`.
+
+`transits_ps.csv` and `transits_toi.csv` are some rows of the answers of the NASA Exoplanet Archive on 2026-12-24, unedited.
+`transits_exact.csv` is made up: `scripts/transits_exact.py > tests/samples/transits_exact.csv` writes it again.
