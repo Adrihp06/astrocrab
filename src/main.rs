@@ -5,7 +5,7 @@ use astrocrab::model::{Kind, Match, Outcome, Status, Verdict, decide};
 use astrocrab::region::Region;
 use astrocrab::sources::{self, Source};
 use astrocrab::trace::{self, Attempt, Failure};
-use astrocrab::{check, registry, store};
+use astrocrab::{bulk, check, local, registry, store};
 use chrono::{DateTime, Utc};
 use clap::{Args, Parser, Subcommand};
 use std::process::ExitCode;
@@ -149,6 +149,9 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Work with the copies kept on this computer: TNS and the confirmed exoplanets, and no other catalogue
+    #[command(subcommand)]
+    Local(Local),
     /// List the sources and their health
     Sources {
         /// Download the worldwide registry again
@@ -159,15 +162,62 @@ enum Command {
     },
 }
 
-#[tokio::main(flavor = "current_thread")]
-async fn main() -> ExitCode {
-    match run().await {
+#[derive(Subcommand)]
+enum Local {
+    /// Compare many positions with the copies, without any network and without writing anything. Reads one JSON
+    /// object per line, `{"id": "a", "ra": 210.91, "dec": 54.31}`, with optional `error_arcsec` and `radius_arcsec`,
+    /// and writes a header and one JSON object per line, in the same order. See docs/local-match.md
+    Match {
+        /// The least that a copy must reach to say `absent`: tns=2026-12-24T11:00:00Z. Can be repeated
+        #[arg(long, value_name = "SOURCE=UTC", value_parser = bulk::parse_need)]
+        need: Vec<(&'static str, DateTime<Utc>)>,
+    },
+    /// Download what is new. Sends no position. Exits with 3 if a copy could not be updated
+    Update,
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let r = match cli.command {
+        // Before the engine and the async runtime: this one must not even be able to use the network.
+        Command::Local(Local::Match { need }) => local_match(&need),
+        command => tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|e| e.to_string())
+            .and_then(|t| t.block_on(run(command, cli.verbose))),
+    };
+    match r {
         Ok(c) => c,
         Err(e) => {
             eprintln!("error: {e}");
             ExitCode::from(1)
         }
     }
+}
+
+fn local_match(need: &[(&'static str, DateTime<Utc>)]) -> Result<ExitCode, String> {
+    let copies = bulk::read(&bulk::base()?)?;
+    bulk::run(&copies, need, Utc::now(), std::io::stdin().lock(), std::io::stdout().lock())?;
+    Ok(ExitCode::SUCCESS)
+}
+
+async fn local_update(engine: &Engine, all: &[Source]) -> ExitCode {
+    let mut code = 0;
+    for f in all.iter().filter(|f| f.protocol.is_local()) {
+        let r = engine.refresh(f).await;
+        // `refresh` forgives a failure while the copy is recent.
+        let failed = engine.with_db(|d| store::meta(d, &format!("{}_failure", f.id))).is_some_and(|x| !x.is_empty());
+        if r.is_err() || failed {
+            code = 3;
+        }
+        match (engine.with_db(|d| local::describe(d, &f.id)), r) {
+            (Some(text), _) => out!("{:<11} {text}", f.id),
+            (None, Err(e)) => out!("{:<11} no copy: {e}", f.id),
+            (None, Ok(())) => out!("{:<11} no copy", f.id),
+        }
+    }
+    ExitCode::from(code)
 }
 
 fn json(v: &impl serde::Serialize) -> Result<(), String> {
@@ -299,14 +349,13 @@ fn check_error(e: f64) -> Result<(), String> {
     if (0.01..=60.0).contains(&e) { Ok(()) } else { Err("the error must be between 0.01 and 60 arcseconds".into()) }
 }
 
-async fn run() -> Result<ExitCode, String> {
-    let cli = Cli::parse();
-    if cli.verbose {
+async fn run(command: Command, verbose: bool) -> Result<ExitCode, String> {
+    if verbose {
         trace::tell_live();
     }
     let all = sources::load()?;
-    let engine = Arc::new(Engine::new(matches!(cli.command, Command::Check { .. }))?);
-    match cli.command {
+    let engine = Arc::new(Engine::new(matches!(command, Command::Check { .. }))?);
+    match command {
         Command::Look { ra, dec, args } => {
             look(engine, all, Position::parse(&ra, &dec)?, args).await?;
             Ok(ExitCode::SUCCESS)
@@ -421,6 +470,8 @@ async fn run() -> Result<ExitCode, String> {
             print_log(&engine, source.as_deref(), days, limit, j)?;
             Ok(ExitCode::SUCCESS)
         }
+        // `match` never gets here: `main` runs it without an engine.
+        Command::Local(_) => Ok(local_update(&engine, &all).await),
         Command::Sources { update, json: j } => {
             if update {
                 registry::refresh(&engine, true).await.map_err(|e| e.to_string())?;

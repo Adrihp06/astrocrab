@@ -71,6 +71,7 @@ dependencies = [
 name = "astrocrab"
 version = "0.6.0"
 dependencies = [
+ "aws-lc-rs",
  "chrono",
  "clap",
  "crabfits",

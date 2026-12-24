@@ -6,14 +6,19 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use std::path::PathBuf;
 
-pub fn folder() -> Result<PathBuf, String> {
+/// Where the data go. It does not create the folder.
+pub fn place() -> Result<PathBuf, String> {
     let base = std::env::var_os("ASTROCRAB_DATA").map(PathBuf::from).or_else(|| {
         std::env::var_os("XDG_DATA_HOME")
             .map(PathBuf::from)
             .or_else(|| std::env::home_dir().map(|h| h.join(".local/share")))
             .map(|p| p.join("astrocrab"))
     });
-    let c = base.ok_or("no place to keep data: set ASTROCRAB_DATA")?;
+    base.ok_or("no place to keep data: set ASTROCRAB_DATA".into())
+}
+
+pub fn folder() -> Result<PathBuf, String> {
+    let c = place()?;
     std::fs::create_dir_all(&c).map_err(|e| format!("{}: {e}", c.display()))?;
     Ok(c)
 }

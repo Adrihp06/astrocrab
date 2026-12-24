@@ -21,6 +21,8 @@ lto = "thin"
 strip = true
 
 [dependencies]
+# Already here through reqwest; used for SHA-256
+aws-lc-rs = { version = "1.20.0", default-features = false }
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "std", "serde"] }
 clap = { version = "4.6.10", features = ["derive"] }
 crabfits = { path = "crabfits", version = "0.1.0" }

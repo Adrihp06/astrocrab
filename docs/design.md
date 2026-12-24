@@ -67,6 +67,21 @@ catalogue and what is left of the supernova of 1054.
 - When at least three servers were tried and none could be reached, the fault is ours: nothing is logged and no server is marked as failing.
 - In JSON, `attempts` appears only if something went wrong, so that clean answers stay small.
 
+## Local match
+
+The contract is in [local-match.md](local-match.md). Why it is so:
+
+- `main` runs it before the engine and the async runtime exist, so there is nothing that could open a connection.
+- SQLite wants to create `-wal` and `-shm` even to read a base in WAL mode, and fails in a folder it cannot write. With nothing in the
+  log the base is a plain file: it is opened as `immutable`, and read again if its size or time changed meanwhile, or if a log appeared.
+  With data in the log it is opened with `readonly_shm`: SQLite gives a consistent view and still writes nothing.
+- The rows are read whole and sorted by declination in memory. The fingerprint needs them all anyway, nothing is answered before the
+  snapshot is known to be good, and no lock is held while the answers are written.
+- The fingerprint is computed at each query (it is part of the half second), so bases of older versions have one too, and it
+  tells what was really read, not what somebody noted down when updating.
+- The base does not note which hours it holds, only the last one. The hours of a day are added in order from midnight, so the gap ends at
+  the midnight before the last hour. If the daily file is late for several days, some hours inside that gap may be there.
+
 ## Fields and partial results
 
 Positions of a batch within 8' and with the same date and observatory form a field. Each source gets one circle that holds them all,

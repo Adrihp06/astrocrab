@@ -573,9 +573,9 @@ impl Engine {
     /// Brings the local copy up to date. If that fails, a recent copy still counts.
     pub async fn refresh(&self, f: &Source) -> Result<(), Error> {
         let (r, limit) = if f.protocol == Protocol::Tns {
-            (self.refresh_tns(&f.urls[0]).await, TimeDelta::hours(72))
+            (self.refresh_tns(&f.urls[0]).await, local::fresh_for("tns"))
         } else {
-            (self.refresh_exoplanets(&f.urls[0]).await, TimeDelta::days(30))
+            (self.refresh_exoplanets(&f.urls[0]).await, local::fresh_for("exoplanets"))
         };
         let failure = r.as_ref().err().map(|e| clean(&e.to_string())).unwrap_or_default();
         let _ = self.with_db(|d| store::set_meta(d, &format!("{}_failure", f.id), &failure));

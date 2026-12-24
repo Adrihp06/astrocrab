@@ -1,4 +1,5 @@
 //! Astrocrab: is this object already catalogued? The design is in docs/design.md.
+pub mod bulk;
 pub mod check;
 pub mod engine;
 pub mod fits;

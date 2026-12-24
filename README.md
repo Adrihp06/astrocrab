@@ -67,6 +67,7 @@ astrocrab region 210.8 54.35 --radius 15m --type supernova   # everything of a k
 astrocrab batch positions.csv > answers.jsonl          # many at once: RA,DEC,NAME,ERROR,DATE,OBSERVATORY
 astrocrab image photo.fits                             # where a FITS image looks at, and when
 astrocrab batch pixels.csv --image photo.fits          # detections of that image: X,Y,NAME,ERROR
+astrocrab local match < positions.jsonl                # thousands at once, against the local copies only: no network
 astrocrab sources                                      # the sources and their health
 astrocrab log                                          # what has been failing lately, and why
 ```
@@ -99,6 +100,19 @@ field. 40 detections took between 45 and 99 seconds, and in 596 comparisons the 
 
 `--image` turns pixels into coordinates and takes the date from the header. It reads the headers only, so
 the size of the image does not matter (a `.fits.gz` has to be unpacked whole). The image must be solved (WCS): TAN, SIP and TPV projections, `.fits`, `.fits.fz` and `.fits.gz`.
+
+### Thousands of positions, without telling anybody
+
+`astrocrab local match` compares positions with the copies of TNS and of the confirmed exoplanets kept on your computer. It uses no
+network at all and writes nothing: 10,000 positions take about half a second. `astrocrab local update` downloads what is new, and sends no position.
+
+```console
+$ echo '{"id": "a", "ra": 210.91067, "dec": 54.31165}' | astrocrab local match
+```
+
+It writes a header with the state of each copy, and then one JSON line for each line read. For each source, the status is `found`, `absent`,
+`incomplete`, `stale` or `error`. Only those two catalogues have a copy: **`absent` says nothing about Gaia, SIMBAD, variable stars or any
+other**. The whole contract: [local match](docs/local-match.md).
 
 ### Verdicts
 
@@ -230,7 +244,7 @@ bit against CFITSIO and several times faster than it in our tests.
 ## Privacy
 
 Servers receive the position, the radius and, for asteroids, the date and the observatory code. `find` also sends the name you type.
-TNS and the exoplanet list are searched in local copies. If your computer cannot resolve a server name, Cloudflare's
+TNS and the exoplanet list are searched in local copies, and `local match` uses nothing else and no network. If your computer cannot resolve a server name, Cloudflare's
 public DNS is asked for that name only. Some registry services, used only with `--all`, have no HTTPS.
 
 ## Credits and license

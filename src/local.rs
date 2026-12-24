@@ -143,6 +143,11 @@ pub fn import_exoplanets(db: &mut Connection, csv: &[u8], minimum: usize) -> Res
     Ok(n)
 }
 
+/// How long a copy is recent enough to say that something is not listed.
+pub fn fresh_for(source: &str) -> TimeDelta {
+    if source == "tns" { TimeDelta::hours(72) } else { TimeDelta::days(30) }
+}
+
 /// An old copy cannot claim that something is not listed.
 pub fn is_current(db: &Connection, source: &str, now: DateTime<Utc>, limit: TimeDelta) -> Result<(), Error> {
     match store::meta_time(db, &format!("{source}_until")) {
@@ -152,26 +157,32 @@ pub fn is_current(db: &Connection, source: &str, now: DateTime<Utc>, limit: Time
     }
 }
 
+/// Class in words, kind, and whether the class says what it is.
+pub fn classify(source: &str, class: &str) -> (String, Kind, bool) {
+    if source == "exoplanets" {
+        return (format!("exoplanet ({class})"), Kind::Exoplanet, true);
+    }
+    if class.is_empty() {
+        return ("reported, unclassified".into(), Kind::Transient, false);
+    }
+    let sn = class.starts_with("SN") || class.starts_with("SLSN");
+    let kind = match class {
+        _ if sn => Kind::Supernova,
+        "AGN" | "QSO" => Kind::ActiveNucleus,
+        "Galaxy" => Kind::Galaxy,
+        "CV" | "Varstar" | "M dwarf" | "WR" => Kind::Variable,
+        "Other" | "Std-spec" | "Light-Echo" => Kind::Other,
+        _ => Kind::Transient,
+    };
+    (class.into(), kind, kind != Kind::Other)
+}
+
 fn to_row(source: &str, r: &rusqlite::Row) -> rusqlite::Result<Row> {
     let pos = Position { ra: r.get("ra")?, dec: r.get("dec")? };
     let (class, date): (String, String) = (r.get("class")?, r.get("date")?);
-    let base = Row { date: Some(date).filter(|d| !d.is_empty()), ..Row::new(r.get("name")?, pos) };
-    Ok(if source == "exoplanets" {
-        Row { class: Some(format!("exoplanet ({class})")), kind: Kind::Exoplanet, reliable: true, ..base }
-    } else if class.is_empty() {
-        Row { class: Some("reported, unclassified".into()), kind: Kind::Transient, ..base }
-    } else {
-        let sn = class.starts_with("SN") || class.starts_with("SLSN");
-        let kind = match class.as_str() {
-            _ if sn => Kind::Supernova,
-            "AGN" | "QSO" => Kind::ActiveNucleus,
-            "Galaxy" => Kind::Galaxy,
-            "CV" | "Varstar" | "M dwarf" | "WR" => Kind::Variable,
-            "Other" | "Std-spec" | "Light-Echo" => Kind::Other,
-            _ => Kind::Transient,
-        };
-        Row { class: Some(class), kind, reliable: kind != Kind::Other, ..base }
-    })
+    let (class, kind, reliable) = classify(source, &class);
+    let date = Some(date).filter(|d| !d.is_empty());
+    Ok(Row { class: Some(class), kind, reliable, date, ..Row::new(r.get("name")?, pos) })
 }
 
 pub fn search(db: &Connection, source: &str, p: Position, radius: f64) -> Result<Vec<Row>, Error> {
