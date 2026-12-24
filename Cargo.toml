@@ -1,3 +1,6 @@
+[workspace]
+members = ["crabfits"]
+
 [package]
 name = "astrocrab"
 version = "0.5.0"
@@ -20,8 +23,8 @@ strip = true
 [dependencies]
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "std", "serde"] }
 clap = { version = "4.6.10", features = ["derive"] }
+crabfits = { path = "crabfits", version = "0.1.0" }
 csv = "1.4.0"
-flate2 = "1.1.11"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "gzip"] }
 roxmltree = "0.21.3"
 rusqlite = { version = "0.44.0", features = ["bundled"] }

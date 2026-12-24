@@ -106,7 +106,7 @@ pub fn address(f: &Source, base: &str, a: Ask) -> Result<Url, Error> {
                 ("-ep", format!("{:.6}", julian_date(a.date)).as_str()),
                 ("-ra", &ra),
                 ("-dec", &dec),
-                ("-rd", &format!("{:.6}", a.radius / 3600.0)),
+                ("-rd", &format!("{:.6}", a.radius.max(skybot::LEAST_CIRCLE) / 3600.0)),
                 ("-mime", "text"),
                 ("-output", "basic"),
                 ("-observer", a.observatory.code()),
@@ -489,8 +489,8 @@ impl Engine {
             Protocol::Skybot => skybot::read(r.text()?)?,
             p => interpret(f, &votable::read(r.text()?, p == Protocol::Tap)?)?,
         };
-        if f.protocol == Protocol::Jpl {
-            // It searches in a box.
+        if matches!(f.protocol, Protocol::Jpl | Protocol::Skybot) {
+            // One searches in a box, and the other is asked for a wider circle.
             rows.retain(|r| a.pos.separation(&r.pos) <= a.radius);
         }
         inside(&rows, a.pos, f.fast_star_radius.unwrap_or(0.0).max(a.radius))?;

@@ -2,6 +2,10 @@
 use crate::geo::{Position, sexagesimal};
 use crate::model::{Error, Kind, Row};
 
+/// Asked for a circle of up to 0.1 degrees, it silently leaves out asteroids that it lists for 0.25 or more.
+/// Hence it is always asked for at least this (arcseconds), and what is far is dropped here.
+pub const LEAST_CIRCLE: f64 = 1800.0;
+
 pub fn read(body: &str) -> Result<Vec<Row>, Error> {
     let bad = |m: String| Error::Contract(m);
     let mut lines = body.lines().filter(|l| !l.trim().is_empty());

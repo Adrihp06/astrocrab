@@ -91,8 +91,8 @@ sources, until the last one.
 `batch` puts together the positions that are close (up to 8') and share their date, and asks most sources once for the whole
 field. 40 detections took between 45 and 99 seconds, and in 596 comparisons the answers were the same as one by one.
 
-`--image` turns pixels into coordinates and takes the date from the header. It reads the header only, so
-the size of the image does not matter. The image must be solved (WCS): TAN, SIP and TPV projections, `.fits`, `.fits.fz` and `.fits.gz`.
+`--image` turns pixels into coordinates and takes the date from the header. It reads the headers only, so
+the size of the image does not matter (a `.fits.gz` has to be unpacked whole). The image must be solved (WCS): TAN, SIP and TPV projections, `.fits`, `.fits.fz` and `.fits.gz`.
 
 ### Verdicts
 
@@ -179,6 +179,11 @@ for each quarantined source, which closes itself on recovery ([script](scripts/d
 - Services that need an account, or only have a web page, are not asked.
 
 The rest, and what was learned about each archive, is in the [design notes](docs/design.md).
+
+## Reading FITS from Rust
+
+The reader inside is a library of its own, [crabfits](crabfits): images, every tile compression and tables, checked bit by
+bit against CFITSIO and several times faster than it in our tests.
 
 ## Privacy
 

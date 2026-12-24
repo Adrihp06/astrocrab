@@ -27,7 +27,7 @@ catalogue and what is left of the supernova of 1054.
   coordinates without decimals ("150 +40"). One request can name several catalogues: four
   take as long as one, thirteen take twice that. Missing or odd parts of a shared answer are asked again on their own.
 - VizieR mirrors come and go (Strasbourg was down for days). Each request goes to the one expected to answer first.
-- SkyBoT says "nothing here" with an empty 204. An empty 200 is a fault. It takes 2 to 90 s for no visible reason.
+- SkyBoT says "nothing here" with an empty 204. An empty 200 is a fault. It takes 2 to 90 s for no visible reason. In small circles (0.1 degrees or less) it silently leaves out asteroids that it lists in wide ones, so it is always asked for 0.5 degrees.
 - The TNS daily file ends when the day in its first line starts, and can be late. Hourly files only exist for the
   current day. An hour without reports has its date and nothing else.
 - The NASA Exoplanet Archive blocks cone queries: the whole table is downloaded instead.
@@ -64,9 +64,13 @@ never end in `not_found`, and no host is called sure until the end.
 
 ## FITS
 
-Only headers are read: size, projection and date. No pixels, so no detection of sources. The conversion agrees with
-Astropy within 0.001" on real ZTF (TPV), Pan-STARRS (compressed) and SDSS headers, and on made-up SIP ones. Anything else (other
+The reader is a library apart, [crabfits](../crabfits). Astrocrab uses only headers: size, projection and date. No pixels, so no detection
+of sources. The conversion agrees with Astropy within 0.0001" on real ZTF (TPV), Pan-STARRS (compressed) and SDSS headers, and on made-up SIP ones. Anything else (other
 projections, old equinoxes, a rotated pole) is refused. The date is the middle of the exposure, and a day without an hour is no date.
+
+The library was written instead of taking one that exists: the fastest, fits-well, also writes and has some `unsafe` code, and does not read
+`.fits.gz`. HCOMPRESS keeps the arithmetic of CFITSIO but not its order: CFITSIO interleaves in place, jumping from row to row, and that is slow. Past the end of
+the data the bit reader gives zeros, and it is asked only once, at the end, whether it went too far.
 
 ## Host galaxy
 

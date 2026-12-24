@@ -73,8 +73,8 @@ version = "0.5.0"
 dependencies = [
  "chrono",
  "clap",
+ "crabfits",
  "csv",
- "flate2",
  "reqwest",
  "roxmltree",
  "rusqlite",
@@ -306,6 +306,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "792875f53bfca91efff5671af88fdc4e2522c9f2252002f23045316c3aaaba4f"
 dependencies = [
  "libc",
+]
+
+[[package]]
+name = "crabfits"
+version = "0.1.0"
+dependencies = [
+ "flate2",
 ]
 
 [[package]]
