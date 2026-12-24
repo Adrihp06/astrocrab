@@ -11,6 +11,9 @@ const MARGIN: f64 = 2.0;
 /// Radius given to galaxies that nobody measured.
 const UNKNOWN_RADIUS: f64 = 4.0;
 
+/// Galaxies listed by this many sources are real ones, whole.
+const WELL_KNOWN: usize = 3;
+
 /// Apparent ellipse of a galaxy.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct Shape {
@@ -139,12 +142,16 @@ fn merge(all: Vec<Galaxy>) -> Vec<Galaxy> {
 pub fn rank(pos: Position, all: Vec<Galaxy>) -> (Option<Best>, Vec<Host>) {
     let all = merge(all);
     // Surveys break large galaxies into pieces, each listed as one more galaxy.
+    let count = |g: &Galaxy| g.source.split(',').count();
     let whole = |g: &Galaxy| {
         !all.iter().any(|big| {
             let (Some(b), small) = (big.shape, g.shape.map_or(UNKNOWN_RADIUS, |s| s.radius_arcsec)) else {
                 return false;
             };
-            b.radius_arcsec > 3.0 * small && big.pos.separation(&g.pos) < b.towards(big.pos.direction(&g.pos))
+            let inside = big.pos.separation(&g.pos) < b.towards(big.pos.direction(&g.pos));
+            // Seen by a single survey and without a redshift, within a galaxy that everybody lists.
+            let loose = count(g) == 1 && g.redshift.is_none() && count(big) >= WELL_KNOWN;
+            inside && (b.radius_arcsec > 3.0 * small || loose)
         })
     };
     let mut hosts: Vec<Host> = all.iter().filter(|g| whole(g)).map(|g| measured(g, pos)).collect();
@@ -204,6 +211,21 @@ mod tests {
         let (best, all) = rank(P, vec![galaxy("a", 9.0, 0.0, shape), galaxy("b", -11.0, 0.0, shape)]);
         assert!(!best.unwrap().sure && all.len() == 2);
         assert!(rank(P, vec![galaxy("far", 100.0, 0.0, shape)]).0.is_none());
+    }
+
+    #[test]
+    fn a_large_piece_does_not_beat_the_galaxy_that_everybody_lists() {
+        let v = |piece_z| {
+            let mut v: Vec<Galaxy> =
+                ["sga", "pgc", "ned"].iter().map(|n| galaxy(n, 13.0, 0.0, Some((40.0, 1.0, 0.0)))).collect();
+            let mut piece = galaxy("piece", 1.0, 0.0, Some((19.0, 1.0, 0.0)));
+            piece.redshift = piece_z;
+            v.push(piece);
+            rank(P, v)
+        };
+        let (best, all) = v(None);
+        assert!(best.unwrap().host.name != "piece" && all.len() == 1);
+        assert_eq!(v(Some(0.1)).1.len(), 2, "with its own redshift it is another galaxy");
     }
 
     #[test]

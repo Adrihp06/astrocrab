@@ -116,6 +116,13 @@ GOOD = {"supernova": {"supernova", "transient"}, "variable": {"variable"}, "cata
         "quasar": {"active-nucleus"}, "galaxy": {"galaxy", "active-nucleus"}, "white dwarf": {"star", "variable"}, "asteroid": {"solar-system"}}
 
 
+def plain(name):
+    """UGC 6495, UGC06495 and ugc6495 are one name."""
+    letters = "".join(c for c in name.upper() if c.isalpha())
+    digits = "".join(c for c in name if c.isdigit())
+    return letters, digits.lstrip("0")
+
+
 def separation(a, b):
     d = math.radians(a[1]), math.radians(b[1])
     h = math.sin((d[1] - d[0]) / 2) ** 2 + math.cos(d[0]) * math.cos(d[1]) * math.sin(math.radians(b[0] - a[0]) / 2) ** 2
@@ -149,7 +156,8 @@ def score():
         if "host" in t:
             place = t["host"][1:]
             off = separation((t["ra"], t["dec"]), place)
-            near = lambda h: separation((h["position"]["ra"], h["position"]["dec"]), place) < max(6, 0.12 * off)
+            # The offsets were rounded or measured from photographs: the name settles the doubtful ones.
+            near = lambda h: plain(h["name"]) == plain(t["host"][0]) or separation((h["position"]["ra"], h["position"]["dec"]), place) < max(6, 0.12 * off)
             listed = a.get("possible_hosts", [])
             best = a.get("host")
             hosts["n"] += 1

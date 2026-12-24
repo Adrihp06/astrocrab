@@ -83,9 +83,9 @@ ones the place counts too: `--observatory 950`, with your [IAU code](https://www
 |---|---|
 | `identified` | some source says what it is |
 | `listed` | it is in catalogues, unclassified |
-| `uncertain` | sources disagree, or the match is marginal |
+| `uncertain` | sources disagree, or the match is marginal or ambiguous |
 | `not_found` | every essential source answered and none has it |
-| `inconclusive` | not found, but some essential source failed |
+| `inconclusive` | no clear match, and some essential source failed |
 
 A galaxy does not explain a supernova away: it is named as its host.
 
@@ -99,6 +99,21 @@ Host galaxy
 The nearest galaxy is often the wrong one: a big galaxy far away beats a tiny one next to the light. So
 distances are measured in radii of each galaxy, along the direction of the light and following the tilt of its
 disc. If two galaxies compete, it says that none is clear.
+
+## How often is it right?
+
+With known objects moved by a small random error, and SIMBAD down that day:
+
+| | Right |
+|---|---|
+| Supernovae | 80 of 80 |
+| Galaxies and quasars | 60 of 60 |
+| Variable stars, cataclysmic ones included | 49 of 50 |
+| Asteroids | 24 of 30 |
+| White dwarfs, as stars | 15 of 20 |
+| Host galaxy of a supernova | 71 of 75 |
+
+Method, empty places and limits: [benchmark](docs/benchmark.md).
 
 ## Sources
 
@@ -150,7 +165,7 @@ The rest, and what was learned about each archive, is in the [design notes](docs
 
 ## Privacy
 
-Servers receive the position, the radius and, for asteroids, the date. `find` also sends the name you type.
+Servers receive the position, the radius and, for asteroids, the date and the observatory code. `find` also sends the name you type.
 TNS and the exoplanet list are searched in local copies. If your computer cannot resolve a server name, Cloudflare's
 public DNS is asked for that name only. Some registry services, used only with `--all`, have no HTTPS.
 

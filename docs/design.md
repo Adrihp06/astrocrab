@@ -11,7 +11,7 @@ catalogue and what is left of the supernova of 1054.
 
 1. An error, an unreadable, cut or unexpected answer, or an HTML page with code 200 is a failure, never zero results.
 2. Each source ends in one status: `match`, `empty`, `not_covered`, `failed` or `quarantined`.
-3. Servers only get the position, the radius and, for asteroids, the date (plus the name in `find`). Never
+3. Servers only get the position, the radius and, for asteroids, the date and the observatory code (plus the name in `find`). Never
    anything about the user or the candidate. The User-Agent is the program name and version.
 4. Every active source is always asked. A match does not stop the others.
 5. A galaxy does not rule a supernova out.
@@ -23,12 +23,16 @@ catalogue and what is left of the supernova of 1054.
 ## Facts learned (2026-12-23)
 
 - VizieR: an empty result is a table with columns and no data; a missing table is an error. It rejects
-  coordinates without decimals ("150 +40"). Asking many catalogues in one request times out: one by one works.
-- SkyBoT says "nothing here" with an empty 204. An empty 200 is a fault.
+  coordinates without decimals ("150 +40"). One request can name several catalogues: four
+  take as long as one, thirteen take twice that. Missing or odd parts of a shared answer are asked again on their own.
+- VizieR mirrors come and go (Strasbourg was down for days). Each request goes to the one expected to answer first.
+- SkyBoT says "nothing here" with an empty 204. An empty 200 is a fault. It takes 2 to 90 s for no visible reason.
 - The TNS daily file ends when the day in its first line starts, and can be late. Hourly files only exist for the
   current day. An hour without reports has its date and nothing else.
 - The NASA Exoplanet Archive blocks cone queries: the whole table is downloaded instead.
 - NED mixes in absorption lines (`AbLS`) at the position of the quasar behind them.
+- NED gives `V*` to some supernovae (SN 2015ap): a name like "SN 2015ap" says more than the type.
+- Gaia: parallax and motion both above 5 times their errors mean a star. Below that, nothing is claimed.
 - SIMBAD's error column is `coo_err_maj`. Its Harvard mirror goes silent at times.
 - Many registered examples are too narrow to contain anything, so an empty one is retried ten times wider.
 - Old services (MAST) announce an external DTD: it is dropped, never fetched. Entities are refused.
@@ -41,6 +45,14 @@ catalogue and what is left of the supernova of 1054.
 - An outage quarantines a source after three failed checks in a row over at least 24 hours.
 - Some resolvers fail for names that exist (`archive.cefca.es`): 1.1.1.1 is the second option.
 - 3C 273 is `QSO` in NED, `BLL` in SIMBAD, `AGN` in VSX.
+
+## Host galaxy
+
+Every galaxy that any source returns competes. Its distance to the light is divided by the radius of its ellipse in that
+direction (directional light radius, Sullivan et al. 2006). The smallest wins, up to 3 radii. It is sure when it is under
+1.5 and the next one is at least twice as far. Entries within 20% of the radius of a larger one are the same galaxy; much
+smaller ones inside it are pieces of it, and so are those that a single survey lists, without a redshift, inside a
+galaxy that three or more sources know. How often this is right: [benchmark](benchmark.md).
 
 ## Known limits
 
