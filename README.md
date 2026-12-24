@@ -160,16 +160,17 @@ disc. If two galaxies compete, it says that none is clear.
 
 ## How often is it right?
 
-With known objects moved by a small random error, and SIMBAD down that day:
+With 340 random positions, each moved by a small random error (0.6.0, December 2026):
 
 | | Right |
 |---|---|
 | Supernovae | 80 of 80 |
 | Galaxies and quasars | 60 of 60 |
-| Variable stars, cataclysmic ones included | 49 of 50 |
-| Asteroids (0.5.0) | 30 of 30 |
-| White dwarfs, as stars | 15 of 20 |
-| Host galaxy of a supernova | 71 of 75 |
+| Asteroids | 30 of 30 |
+| Variable stars, cataclysmic ones included | 46 of 50 |
+| White dwarfs, as stars | 17 of 20 |
+| Host galaxy of a supernova | 68 of 80 |
+| The same, when it says it is sure | 66 of 73 |
 
 Method, empty places and limits: [benchmark](docs/benchmark.md).
 
