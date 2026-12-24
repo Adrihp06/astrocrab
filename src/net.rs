@@ -247,11 +247,11 @@ impl Net {
             outage(text)
         };
         let work = async {
-            let mut r = self.client.get(url).send().await.map_err(&broken)?;
+            let mut r = self.client.get(url).send().await.map_err(broken)?;
             let status = r.status();
             lock(&seen).code = Some(status.as_u16());
             let mut body = vec![];
-            while let Some(t) = r.chunk().await.map_err(&broken)? {
+            while let Some(t) = r.chunk().await.map_err(broken)? {
                 if body.len() + t.len() > max {
                     lock(&seen).problem = Some(Problem::TooMuch);
                     return Err(Error::Truncated(format!("{host}: more than {max} bytes")));
