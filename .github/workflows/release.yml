@@ -24,7 +24,7 @@ jobs:
     env:
       TARGET: ${{ matrix.target }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: rustup toolchain install stable --profile minimal --target "$TARGET" && rustup default stable
       - if: contains(matrix.target, 'musl')
         run: sudo apt-get update -q && sudo apt-get install -yq musl-tools
@@ -44,7 +44,7 @@ jobs:
           else
             cp "target/$TARGET/release/astrocrab" "$name" && tar czf "$name.tar.gz" "$name"
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.target }}
           path: astrocrab-*.*
@@ -59,7 +59,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { merge-multiple: true }
       - run: |
           sha256sum astrocrab-* > SHA256SUMS && cat SHA256SUMS
