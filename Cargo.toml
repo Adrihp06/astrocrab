@@ -1,10 +1,11 @@
 [package]
 name = "astrocrab"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/Adrihp06/astrocrab"
 readme = "README.md"
+exclude = [".github", "scripts", "systemd", "assets"]
 keywords = ["astronomy", "catalog", "crossmatch", "virtual-observatory", "transients"]
 categories = ["science", "command-line-utilities"]
 description = "Is this object of the sky already catalogued? Asks the public astronomical databases"
@@ -28,3 +29,10 @@ serde_json = "1.0.157"
 tokio = { version = "1.55.0", features = ["rt", "macros", "time", "sync"] }
 toml = "1.2.3"
 zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
+
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/{ name }-{ target }.{ archive-format }"
+bin-dir = "{ name }-{ target }/{ bin }{ binary-ext }"
+
+[package.metadata.binstall.overrides.x86_64-pc-windows-msvc]
+pkg-fmt = "zip"

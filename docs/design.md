@@ -33,6 +33,8 @@ catalogue and what is left of the supernova of 1054.
 - Many registered examples are too narrow to contain anything, so an empty one is retried ten times wider.
 - Old services (MAST) announce an external DTD: it is dropped, never fetched. Entities are refused.
 - Repeated detections (XMM has 70 of 3C 273) become one record.
+- IRSA answers a cone through `SCS?table=` in one second; the same query through its TAP takes 20 to 60.
+- A server that fails three times in a row is left alone for five minutes. Only `check` insists.
 - MAST says OVERFLOW even with one row. In the sweep, a cut answer keeps what it brought and never counts as empty.
 - NOIRLab's position service works for tables the registry does not list (`/scs/ls_dr10/tractor`); its TAP does not answer.
 - `gsss.stsci.edu` sends rows with one cell more than its header: refused (its catalogues are in VizieR too).
@@ -44,6 +46,6 @@ catalogue and what is left of the supernova of 1054.
 
 - Services outside the registry, or with only a web page, are not reached. Known ones: Lasair (needs an
   account), Fink (same ZTF and Rubin alerts as ALeRCE), NOIRLab's NSC DR2 (too slow; DR1 is in the registry), CATS (Russia), the Russian half of eROSITA (not public).
-- SkyBoT is asked from the centre of the Earth: a very close asteroid may appear away from its place.
+- Without `--observatory`, asteroids are placed as seen from the centre of the Earth (Eros was 17" off in January 2026).
 - Very fast stars: only Gaia DR4 and SIMBAD look for them within 300".
 - `region` is limited to 2 degrees and 5,000 rows per source; beyond that it says it is incomplete.

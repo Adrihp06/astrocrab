@@ -1,0 +1,66 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-unknown-linux-musl, os: ubuntu-latest }
+          - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm }
+          - { target: aarch64-apple-darwin, os: macos-latest }
+          - { target: x86_64-apple-darwin, os: macos-latest }
+          - { target: x86_64-pc-windows-msvc, os: windows-latest }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal --target "$TARGET" && rustup default stable
+      - if: contains(matrix.target, 'musl')
+        run: sudo apt-get update -q && sudo apt-get install -yq musl-tools
+      - run: cargo test --locked --target "$TARGET"
+      - run: cargo build --release --locked --target "$TARGET"
+      - name: Try the program
+        run: |
+          bin="target/$TARGET/release/astrocrab"
+          "$bin" --version
+          "$bin" sources --json | grep -q '"simbad"'
+      - name: Pack
+        run: |
+          name="astrocrab-$TARGET"
+          mkdir "$name" && cp README.md LICENSE "$name"
+          if [[ $TARGET == *windows* ]]; then
+            cp "target/$TARGET/release/astrocrab.exe" "$name" && 7z a "$name.zip" "$name"
+          else
+            cp "target/$TARGET/release/astrocrab" "$name" && tar czf "$name.tar.gz" "$name"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: astrocrab-*.*
+          if-no-files-found: error
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { merge-multiple: true }
+      - run: |
+          sha256sum astrocrab-* > SHA256SUMS && cat SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --generate-notes astrocrab-* SHA256SUMS

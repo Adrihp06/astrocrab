@@ -8,7 +8,7 @@ pub fn folder() -> Result<PathBuf, String> {
     let base = std::env::var_os("ASTROCRAB_DATA").map(PathBuf::from).or_else(|| {
         std::env::var_os("XDG_DATA_HOME")
             .map(PathBuf::from)
-            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
+            .or_else(|| std::env::home_dir().map(|h| h.join(".local/share")))
             .map(|p| p.join("astrocrab"))
     });
     let c = base.ok_or("no place to keep data: set ASTROCRAB_DATA")?;

@@ -40,7 +40,7 @@ means many archives, each with its own format, and one trap: **a server that fai
 server that found nothing.**
 
 - **A failure is never "not found".** Broken, cut or unexpected answers are reported as failures.
-- **28 main sources in under a minute**: stars, variables, galaxies, active nuclei, supernovae, transients,
+- **29 main sources in under a minute**: stars, variables, galaxies, active nuclei, supernovae, transients,
   exoplanets and asteroids, from radio to X-rays.
 - **About 3,000 catalogues with `--all`**: every VizieR table that covers the point and every position service in
   the Virtual Observatory registry.
@@ -49,7 +49,8 @@ server that found nothing.**
 
 ## Install
 
-With a recent [Rust](https://rustup.rs):
+Download it for Linux, macOS or Windows from [the latest release](https://github.com/Adrihp06/astrocrab/releases/latest),
+or with a recent [Rust](https://rustup.rs):
 
 ```sh
 cargo install --git https://github.com/Adrihp06/astrocrab
@@ -64,11 +65,13 @@ astrocrab look 210.91067 54.31165 --type supernova     # show only one kind
 astrocrab look 187.27792 2.05239 --all                 # every catalogue there is
 astrocrab find "SN 2023ixf"                            # by name
 astrocrab region 210.8 54.35 --radius 15m --type supernova
+astrocrab batch positions.csv > answers.jsonl          # many at once: RA,DEC,NAME,ERROR,DATE,OBSERVATORY
 astrocrab sources                                      # the sources and their health
 ```
 
 Add `--json` to any of them to use it from another program, and `--date` with the date of the
-observation: without it today is used, and asteroids will not be where they were.
+observation: without it today is used, and asteroids will not be where they were. For the closest
+ones the place counts too: `--observatory 950`, with your [IAU code](https://www.minorplanetcenter.net/iau/lists/ObsCodesF.html).
 
 **Types:** `supernova`, `transient` (supernovae included), `star` (variables included), `variable`,
 `galaxy` (active nuclei included), `active-nucleus`, `exoplanet`, `solar-system`.
@@ -84,7 +87,18 @@ observation: without it today is used, and asteroids will not be where they were
 | `not_found` | every essential source answered and none has it |
 | `inconclusive` | not found, but some essential source failed |
 
-A galaxy does not explain a supernova away: it is listed as a possible host.
+A galaxy does not explain a supernova away: it is named as its host.
+
+### Host galaxy
+
+```console
+Host galaxy
+  NGC5457                          262.66"  0.30 of its radius  z=0.0008  (sga, pgc, glade)
+```
+
+The nearest galaxy is often the wrong one: a big galaxy far away beats a tiny one next to the light. So
+distances are measured in radii of each galaxy, along the direction of the light and following the tilt of its
+disc. If two galaxies compete, it says that none is clear.
 
 ## Sources
 
@@ -95,7 +109,7 @@ A galaxy does not explain a supernova away: it is listed as a possible host.
 | **Solar system** | SkyBoT |
 | **Stars and variables** | Gaia DR4 and DR3, VSX, GCVS, LAMOST DR5 |
 | **Exoplanets** | NASA Exoplanet Archive |
-| **Galaxies and active nuclei** | GLADE+, PGC/HyperLEDA, Milliquas |
+| **Galaxies and active nuclei** | GLADE+, PGC/HyperLEDA, Siena Galaxy Atlas, Milliquas |
 | **Optical surveys** | Pan-STARRS1, SDSS DR16, SkyMapper DR4, Legacy Surveys DR10, DELVE DR2, Euclid DR1 |
 | **Infrared** | AllWISE, 2MASS, AKARI |
 | **X-rays** | Chandra, XMM-Newton, eROSITA |
@@ -129,7 +143,7 @@ for each quarantined source, which closes itself on recovery ([script](scripts/d
 ## Limits
 
 - It says whether something is **catalogued**, not whether it is real. `not_found` is not a discovery.
-- It does not choose the host galaxy of a transient. For that, see [Sherlock](https://github.com/thespacedoctor/sherlock).
+- A galaxy that no source measured counts as a small one, so its supernovae can be given to a neighbour.
 - Services that need an account, or only have a web page, are not asked.
 
 The rest, and what was learned about each archive, is in the [design notes](docs/design.md).
