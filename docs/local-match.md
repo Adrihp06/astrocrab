@@ -59,7 +59,8 @@ A result:
 - `line` counts from 1. `error` says what is wrong with the line; `id` is `null` if it could not be read.
 - `matches` has **every** object within the radius, by separation and then by key. More than one means that the position is ambiguous:
   nothing is chosen, and there is no verdict and no host galaxy.
-- `discovery_date` is when the object was **discovered**, not when TNS published it: do not use it as "known at that time". For
+- `discovery_date` is when the object was **discovered**, not when TNS published it: do not use it as "known at that time";
+  for that there is [`--known-at`](known-at.md). For
   exoplanets it is only a year.
 - Positions are those of the catalogue, without proper motion: the planets of a very fast star can be out of the radius.
 

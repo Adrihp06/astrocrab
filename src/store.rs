@@ -51,7 +51,8 @@ pub fn prepare(c: &Connection) -> rusqlite::Result<()> {
          CREATE TABLE IF NOT EXISTS services(
            url TEXT PRIMARY KEY, id TEXT, title TEXT, ra REAL, dec REAL, sr REAL,
            checked TEXT, result TEXT, detail TEXT);",
-    )
+    )?;
+    c.execute_batch(crate::past::TABLES)
 }
 
 pub fn meta(c: &Connection, key: &str) -> Option<String> {

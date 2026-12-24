@@ -2,7 +2,7 @@
 //! The contract is in docs/local-match.md.
 use crate::geo::Position;
 use crate::model::Kind;
-use crate::{local, store};
+use crate::{local, past, store};
 use aws_lc_rs::digest;
 use chrono::{DateTime, TimeDelta, Utc};
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
@@ -43,14 +43,28 @@ pub enum Problem {
     Stale,
     HourlyGap,
     BeforeRequiredCutoff,
+    // Only in questions about the past: see docs/known-at.md.
+    OutOfStep,
+    KnownAtAfterCutoff,
+    NearCutoff,
+    UndatedObject,
+    SeeKnownAt,
+    NoPast,
 }
 
 impl Problem {
-    fn status(self) -> Status {
+    pub fn status(self) -> Status {
         match self {
-            Self::BadRequest | Self::NoCopy | Self::CutoffInTheFuture => Status::Error,
+            Self::BadRequest | Self::NoCopy | Self::CutoffInTheFuture | Self::SeeKnownAt | Self::NoPast => {
+                Status::Error
+            }
             Self::Stale => Status::Stale,
-            Self::HourlyGap | Self::BeforeRequiredCutoff => Status::Incomplete,
+            Self::HourlyGap
+            | Self::BeforeRequiredCutoff
+            | Self::OutOfStep
+            | Self::KnownAtAfterCutoff
+            | Self::NearCutoff
+            | Self::UndatedObject => Status::Incomplete,
         }
     }
 }
@@ -102,6 +116,8 @@ struct Header<'a> {
     utc: DateTime<Utc>,
     scope: &'static str,
     sources: &'a BTreeMap<&'static str, State>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    known_at: Option<&'a past::Header>,
 }
 
 #[derive(Deserialize)]
@@ -112,6 +128,13 @@ struct Request {
     dec: f64,
     error_arcsec: Option<f64>,
     radius_arcsec: Option<f64>,
+    /// Any value counts as given, even `null`: a lost date must not become a question about today.
+    #[serde(default, deserialize_with = "given")]
+    known_at: Option<serde_json::Value>,
+}
+
+fn given<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<serde_json::Value>, D::Error> {
+    serde_json::Value::deserialize(d).map(Some)
 }
 
 #[derive(Serialize)]
@@ -144,6 +167,24 @@ struct Line<'a> {
     error: Option<String>,
     radius_arcsec: Option<f64>,
     sources: BTreeMap<&'static str, Answer<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    known_at: Option<past::Answer<'a>>,
+}
+
+/// The moment of the questions about the past.
+#[derive(Debug, Clone, Copy)]
+pub enum KnownAt {
+    /// For every line without its own.
+    Time(DateTime<Utc>),
+    /// Every line brings its own.
+    Each,
+}
+
+pub fn parse_known_at(s: &str) -> Result<KnownAt, String> {
+    if s == "each" {
+        return Ok(KnownAt::Each);
+    }
+    s.parse().map(KnownAt::Time).map_err(|_| format!("expected `each` or a UTC date like 2026-12-21T00:00:00Z: {s:?}"))
 }
 
 /// A minimum cutoff: `tns=2026-12-24T11:00:00Z`.
@@ -180,6 +221,16 @@ fn stamp(base: &Path) -> std::io::Result<(u64, SystemTime, bool)> {
 /// - otherwise somebody is writing, or was cut short: SQLite gives a consistent view, using the `-shm` that is there.
 pub fn read(base: &Path) -> Result<Snapshot, String> {
     steady(base, read_all)
+}
+
+/// The same, with the history of TNS at that same moment.
+pub fn read_with_past(base: &Path) -> Result<(Snapshot, past::Past), String> {
+    steady(base, |c| {
+        let t = c.unchecked_transaction().map_err(|e| e.to_string())?;
+        let all = read_rows(&t)?;
+        let past = past::read(&t, &all["tns"])?;
+        Ok((all, past))
+    })
 }
 
 /// What `f` reads, once nothing changed while it was reading.
@@ -224,9 +275,33 @@ fn connect(base: &Path, quiet: bool) -> Result<Connection, String> {
 }
 
 fn read_all(c: &Connection) -> Result<Snapshot, String> {
-    let sql = |e: rusqlite::Error| e.to_string();
     // One transaction, so that rows and cutoffs belong together.
-    let t = c.unchecked_transaction().map_err(sql)?;
+    read_rows(&*c.unchecked_transaction().map_err(|e| e.to_string())?)
+}
+
+fn objects(t: &Connection, source: &str) -> Result<Vec<Object>, String> {
+    let sql = |e: rusqlite::Error| e.to_string();
+    // Without an index: the rows count, not what an index says about them.
+    let mut s = t.prepare("SELECT key,name,class,date,ra,dec FROM local NOT INDEXED WHERE source=?1").map_err(sql)?;
+    let mut rows = s.query([source]).map_err(sql)?;
+    let mut objects = vec![];
+    while let Some(r) = rows.next().map_err(sql)? {
+        let text = |i: usize| r.get_ref(i)?.as_str().map(Box::from).map_err(rusqlite::Error::from);
+        let pos = Position::new(r.get(4).map_err(sql)?, r.get(5).map_err(sql)?)?;
+        let (key, name, class, date) =
+            (|| Ok((text(0)?, text(1)?, text(2)?, text(3)?)))().map_err(|e: rusqlite::Error| e.to_string())?;
+        objects.push(Object { key, name, class, date, pos });
+    }
+    Ok(objects)
+}
+
+/// The fingerprint of the rows of a source, as in the header.
+pub fn fingerprint_of(t: &Connection, source: &str) -> Result<String, String> {
+    Ok(fingerprint(&mut objects(t, source)?))
+}
+
+fn read_rows(t: &Connection) -> Result<Snapshot, String> {
+    let sql = |e: rusqlite::Error| e.to_string();
     let health: String = t.query_row("PRAGMA quick_check(1)", [], |r| r.get(0)).map_err(sql)?;
     if health != "ok" {
         return Err(format!("it is damaged: {health}"));
@@ -238,18 +313,7 @@ fn read_all(c: &Connection) -> Result<Snapshot, String> {
     };
     let mut all = Snapshot::new();
     for source in SOURCES {
-        // Without an index: the rows count, not what an index says about them.
-        let mut s =
-            t.prepare("SELECT key,name,class,date,ra,dec FROM local NOT INDEXED WHERE source=?1").map_err(sql)?;
-        let mut rows = s.query([source]).map_err(sql)?;
-        let mut objects = vec![];
-        while let Some(r) = rows.next().map_err(sql)? {
-            let text = |i: usize| r.get_ref(i)?.as_str().map(Box::from).map_err(rusqlite::Error::from);
-            let pos = Position::new(r.get(4).map_err(sql)?, r.get(5).map_err(sql)?)?;
-            let (key, name, class, date) =
-                (|| Ok((text(0)?, text(1)?, text(2)?, text(3)?)))().map_err(|e: rusqlite::Error| e.to_string())?;
-            objects.push(Object { key, name, class, date, pos });
-        }
+        let mut objects = objects(t, source)?;
         let fingerprint = fingerprint(&mut objects);
         objects.sort_by(|a, b| a.pos.dec.total_cmp(&b.pos.dec));
         let hour = if source == "tns" { time("tns_hour".into())? } else { None };
@@ -258,7 +322,7 @@ fn read_all(c: &Connection) -> Result<Snapshot, String> {
     Ok(all)
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
@@ -279,6 +343,16 @@ fn fingerprint(objects: &mut [Object]) -> String {
 }
 
 impl Held {
+    pub fn until(&self) -> Option<DateTime<Utc>> {
+        self.until
+    }
+    pub fn hour(&self) -> Option<DateTime<Utc>> {
+        self.hour
+    }
+    pub fn fingerprint(&self) -> &str {
+        &self.fingerprint
+    }
+
     fn state(&self, source: &str, required: Option<DateTime<Utc>>, now: DateTime<Utc>) -> State {
         let limit = local::fresh_for(source);
         let mut problems = vec![];
@@ -345,8 +419,11 @@ impl Held {
     }
 }
 
+/// Position, radius and, in questions about the past, the moment.
+type What = (Position, f64, Option<DateTime<Utc>>);
+
 /// The id, even if the rest is wrong, and what to look for.
-fn understand(line: &[u8]) -> (Option<String>, Result<(Position, f64), String>) {
+fn understand(line: &[u8], known_at: Option<KnownAt>) -> (Option<String>, Result<What, String>) {
     let q: Request = match serde_json::from_slice(line) {
         Ok(q) => q,
         Err(e) => {
@@ -365,7 +442,17 @@ fn understand(line: &[u8]) -> (Option<String>, Result<(Position, f64), String>) 
         if !(radius > 0.0 && radius <= MAX_RADIUS) {
             return Err(format!("the radius must be over 0 and up to {MAX_RADIUS} arcseconds"));
         }
-        Ok((pos, radius))
+        let time = match (&q.known_at, known_at) {
+            (None, None) => None,
+            (Some(_), None) => return Err("`known_at` needs the option --known-at".into()),
+            (None, Some(KnownAt::Time(t))) => Some(t),
+            (None, Some(KnownAt::Each)) => return Err("`known_at` is missing".into()),
+            (Some(v), _) => {
+                let t = v.as_str().and_then(|t| t.parse().ok());
+                Some(t.ok_or_else(|| format!("`known_at` is not a UTC date like 2026-12-21T00:00:00Z: {v}"))?)
+            }
+        };
+        Ok((pos, radius, time))
     };
     let r = what();
     (Some(q.id), r)
@@ -376,21 +463,36 @@ pub fn run(
     snapshot: &Snapshot,
     need: &[(&'static str, DateTime<Utc>)],
     now: DateTime<Utc>,
+    input: impl BufRead,
+    output: impl Write,
+) -> Result<(), String> {
+    run_known_at(snapshot, None, need, now, input, output)
+}
+
+/// The same, or what TNS had at a past moment if there is a history to ask.
+pub fn run_known_at(
+    snapshot: &Snapshot,
+    history: Option<(&past::Past, KnownAt)>,
+    need: &[(&'static str, DateTime<Utc>)],
+    now: DateTime<Utc>,
     mut input: impl BufRead,
     mut output: impl Write,
 ) -> Result<(), String> {
+    let required = |source: &str| need.iter().filter(|n| n.0 == source).map(|n| n.1).max();
     let mut write = |v: serde_json::Result<String>| {
         let v = v.map_err(|e| e.to_string())?;
         writeln!(output, "{v}").map_err(|e| format!("writing the answers: {e}"))
     };
-    let states: BTreeMap<_, _> = snapshot
-        .iter()
-        .map(|(s, held)| {
-            let required = need.iter().filter(|n| n.0 == *s).map(|n| n.1).max();
-            (*s, held.state(s, required, now))
-        })
-        .collect();
-    let id = digest::digest(&digest::SHA256, &serde_json::to_vec(&states).map_err(|e| e.to_string())?);
+    let states: BTreeMap<_, _> = snapshot.iter().map(|(s, held)| (*s, held.state(s, required(s), now))).collect();
+    let head = history.map(|(past, known_at)| {
+        let time = if let KnownAt::Time(t) = known_at { Some(t) } else { None };
+        past.header(time, required("tns"), now)
+    });
+    let mut everything = serde_json::to_vec(&states).map_err(|e| e.to_string())?;
+    if let Some(h) = &head {
+        everything.extend(serde_json::to_vec(h).map_err(|e| e.to_string())?);
+    }
+    let id = digest::digest(&digest::SHA256, &everything);
     let id = hex(&id.as_ref()[..8]);
     write(serde_json::to_string(&Header {
         schema: SCHEMA,
@@ -401,6 +503,7 @@ pub fn run(
         utc: now,
         scope: SCOPE,
         sources: &states,
+        known_at: head.as_ref(),
     }))?;
     let mut text = vec![];
     for line in 1.. {
@@ -408,11 +511,16 @@ pub fn run(
         if input.read_until(b'\n', &mut text).map_err(|e| format!("reading line {line}: {e}"))? == 0 {
             break;
         }
-        let (request, what) = understand(&text);
+        let (request, what) = understand(&text, history.map(|h| h.1));
         let sources = snapshot.iter().map(|(source, held)| {
             let state = &states[source];
             let answer = match &what {
-                Ok((pos, radius)) => {
+                // The present never answers a question about the past, not even by mistake.
+                Ok((_, _, Some(_))) => {
+                    let problems = if *source == "tns" { &[Problem::SeeKnownAt] } else { &[Problem::NoPast] };
+                    Answer { status: Status::Error, problems, matches: vec![] }
+                }
+                Ok((pos, radius, None)) => {
                     let matches = held.matches(source, *pos, *radius);
                     let status = if matches.is_empty() { state.status_without_match } else { Status::Found };
                     Answer { status, problems: &state.problems, matches }
@@ -420,6 +528,10 @@ pub fn run(
                 Err(_) => Answer { status: Status::Error, problems: &[Problem::BadRequest], matches: vec![] },
             };
             (*source, answer)
+        });
+        let known_at = history.map(|(past, _)| match &what {
+            Ok((pos, radius, Some(time))) => past.answer(*pos, *radius, *time, required("tns"), now),
+            _ => past::Answer::refused(),
         });
         write(serde_json::to_string(&Line {
             schema: SCHEMA,
@@ -429,6 +541,7 @@ pub fn run(
             line,
             id: request,
             sources: sources.collect(),
+            known_at,
             radius_arcsec: what.as_ref().ok().map(|w| w.1),
             error: what.as_ref().err().cloned(),
         }))?;

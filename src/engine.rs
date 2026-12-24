@@ -6,7 +6,7 @@ use crate::net::{Answer, Failing, Net, check_status, host_of};
 use crate::sources::{Protocol, Source};
 use crate::store::{self, Health};
 use crate::trace::{self, Attempt, Problem};
-use crate::{local, skybot, votable};
+use crate::{local, past, skybot, votable};
 use chrono::{DateTime, TimeDelta, Timelike, Utc};
 use reqwest::{StatusCode, Url};
 use rusqlite::Connection;
@@ -603,7 +603,9 @@ impl Engine {
         let until = || self.with_db(|d| store::meta_time(d, "tns_until"));
         let midnight = now.date_naive().and_hms_opt(0, 0, 0).map(|d| d.and_utc()).unwrap_or(now);
         let tried = self.with_db(|d| store::meta_time(d, "tns_tried"));
-        if until().is_none_or(|u| u < midnight) && tried.is_none_or(|t| now - t > TimeDelta::minutes(30)) {
+        // A copy updated by an older astrocrab has no history: the daily file starts it again.
+        let behind = self.with_db(past::behind);
+        if (behind || until().is_none_or(|u| u < midnight)) && tried.is_none_or(|t| now - t > TimeDelta::minutes(30)) {
             let _ = self.with_db(|d| store::set_meta(d, "tns_tried", &now.to_rfc3339()));
             let zip = self.download(url, 80_000_000).await?;
             self.write(|db| local::import_tns(db, zip, local::MIN_TNS)).await?;

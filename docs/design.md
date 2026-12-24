@@ -82,6 +82,19 @@ The contract is in [local-match.md](local-match.md). Why it is so:
 - The base does not note which hours it holds, only the last one. The hours of a day are added in order from midnight, so the gap ends at
   the midnight before the last hour. If the daily file is late for several days, some hours inside that gap may be there.
 
+## Known at
+
+The contract is in [known-at.md](known-at.md). Why it is so:
+
+- The file of TNS has only the present of each object, so every version is kept from the first copy on. `local` keeps its shape, because older
+  versions of the program write in it by position; what is new goes in other tables.
+- The history says by itself how far it reaches (`tns_copy`). `tns_history` in `meta` holds the cutoffs and the fingerprint of the present copy that
+  goes with it: if they differ, somebody else changed the copy.
+- A file loaded late can fall between two others. The later one noted only its changes, so for each object that the new file changes, the state that
+  the later one confirmed is written down too. Hourly files note every object they list, changed or not, for the same reason.
+- `lastmodified` could prove that some present values are old, but nobody promises that it moves with every change. It is only given, and never
+  used to call something known.
+
 ## Fields and partial results
 
 Positions of a batch within 8' and with the same date and observatory form a field. Each source gets one circle that holds them all,

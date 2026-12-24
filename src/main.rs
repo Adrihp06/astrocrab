@@ -5,7 +5,7 @@ use astrocrab::model::{Kind, Match, Outcome, Status, Verdict, decide};
 use astrocrab::region::Region;
 use astrocrab::sources::{self, Source};
 use astrocrab::trace::{self, Attempt, Failure};
-use astrocrab::{bulk, check, local, registry, store};
+use astrocrab::{bulk, check, local, past, registry, store};
 use chrono::{DateTime, Utc};
 use clap::{Args, Parser, Subcommand};
 use std::process::ExitCode;
@@ -171,7 +171,13 @@ enum Local {
         /// The least that a copy must reach to say `absent`: tns=2026-12-24T11:00:00Z. Can be repeated
         #[arg(long, value_name = "SOURCE=UTC", value_parser = bulk::parse_need)]
         need: Vec<(&'static str, DateTime<Utc>)>,
+        /// Ask what TNS had received by this time instead: 2026-12-21T00:00:00Z, or `each` if every line brings its
+        /// own `known_at`. The answer goes in `known_at`, apart from the usual one. See docs/known-at.md
+        #[arg(long, value_name = "UTC|each", value_parser = bulk::parse_known_at)]
+        known_at: Option<bulk::KnownAt>,
     },
+    /// Add an old daily file of TNS (.csv.zip or .csv) to the history that --known-at uses, without any network
+    LoadTns { file: std::path::PathBuf },
     /// Download what is new. Sends no position. Exits with 3 if a copy could not be updated
     Update,
 }
@@ -180,7 +186,8 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
     let r = match cli.command {
         // Before the engine and the async runtime: this one must not even be able to use the network.
-        Command::Local(Local::Match { need }) => local_match(&need),
+        Command::Local(Local::Match { need, known_at }) => local_match(&need, known_at),
+        Command::Local(Local::LoadTns { file }) => load_tns(&file),
         command => tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -196,9 +203,24 @@ fn main() -> ExitCode {
     }
 }
 
-fn local_match(need: &[(&'static str, DateTime<Utc>)]) -> Result<ExitCode, String> {
-    let copies = bulk::read(&bulk::base()?)?;
-    bulk::run(&copies, need, Utc::now(), std::io::stdin().lock(), std::io::stdout().lock())?;
+fn local_match(need: &[(&'static str, DateTime<Utc>)], known_at: Option<bulk::KnownAt>) -> Result<ExitCode, String> {
+    let (input, output) = (std::io::stdin().lock(), std::io::stdout().lock());
+    if let Some(known_at) = known_at {
+        let (copies, past) = bulk::read_with_past(&bulk::base()?)?;
+        bulk::run_known_at(&copies, Some((&past, known_at)), need, Utc::now(), input, output)?;
+    } else {
+        bulk::run(&bulk::read(&bulk::base()?)?, need, Utc::now(), input, output)?;
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn load_tns(file: &std::path::Path) -> Result<ExitCode, String> {
+    let mut db = store::open()?;
+    let (until, rows, gone) = past::load(&mut db, file, local::MIN_TNS).map_err(|e| e.to_string())?;
+    out!("tns history: added the file that ends on {until}: {rows} objects");
+    if gone > 0 {
+        out!("{gone} objects that TNS had before are not in it: noted as withdrawn by then");
+    }
     Ok(ExitCode::SUCCESS)
 }
 
@@ -215,6 +237,9 @@ async fn local_update(engine: &Engine, all: &[Source]) -> ExitCode {
             (Some(text), _) => out!("{:<11} {text}", f.id),
             (None, Err(e)) => out!("{:<11} no copy: {e}", f.id),
             (None, Ok(())) => out!("{:<11} no copy", f.id),
+        }
+        if f.id == "tns" {
+            out!("{:<11} {}", "tns history", engine.with_db(past::describe));
         }
     }
     ExitCode::from(code)

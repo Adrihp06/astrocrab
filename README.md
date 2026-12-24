@@ -114,6 +114,9 @@ It writes a header with the state of each copy, and then one JSON line for each 
 `incomplete`, `stale` or `error`. Only those two catalogues have a copy: **`absent` says nothing about Gaia, SIMBAD, variable stars or any
 other**. The whole contract: [local match](docs/local-match.md).
 
+With `--known-at 2026-12-21T00:00:00Z` it says instead what TNS had **received** by then, and keeps apart what was not known yet:
+[known at](docs/known-at.md).
+
 ### Verdicts
 
 | Verdict | Meaning |

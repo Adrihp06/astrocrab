@@ -8,6 +8,7 @@ pub mod host;
 pub mod local;
 pub mod model;
 pub mod net;
+pub mod past;
 pub mod region;
 pub mod registry;
 pub mod resolve;

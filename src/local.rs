@@ -1,12 +1,12 @@
 //! Copies kept on this computer: TNS (daily file plus hourly updates) and the NASA Exoplanet Archive.
 use crate::geo::Position;
 use crate::model::{Error, Kind, Row};
-use crate::store;
+use crate::{past, store};
 use chrono::{DateTime, NaiveDateTime, TimeDelta, Utc};
-use rusqlite::{Connection, Transaction, params};
+use rusqlite::{Connection, Transaction, TransactionBehavior, params};
 use std::io::{BufRead, BufReader, Cursor, Read};
 
-const MAX_CSV: u64 = 400_000_000;
+pub const MAX_CSV: u64 = 400_000_000;
 /// These lists never shrink: fewer rows mean an incomplete file.
 pub const MIN_TNS: usize = 200_000;
 pub const MIN_EXOPLANETS: usize = 5_000;
@@ -14,7 +14,7 @@ pub const MIN_EXOPLANETS: usize = 5_000;
 fn bad(e: impl std::fmt::Display) -> Error {
     Error::Contract(e.to_string())
 }
-fn time(s: &str) -> Result<DateTime<Utc>, Error> {
+pub fn time(s: &str) -> Result<DateTime<Utc>, Error> {
     NaiveDateTime::parse_from_str(s.trim_matches('"').trim(), "%Y-%m-%d %H:%M:%S")
         .map(|d| d.and_utc())
         .map_err(|_| bad(format!("unreadable date {s:?}")))
@@ -39,20 +39,30 @@ const TNS: Fields = Fields {
 const EXO: Fields =
     Fields { key: "pl_name", name: &["pl_name"], ra: "ra", dec: "dec", class: "discoverymethod", date: "disc_year" };
 
-fn insert(t: &Transaction, source: &str, f: &Fields, from: impl Read) -> Result<usize, Error> {
+/// `history` is the kind, the start and the end of a file whose versions are kept too.
+type History = Option<(&'static str, DateTime<Utc>, DateTime<Utc>)>;
+
+fn insert(t: &Transaction, source: &str, f: &Fields, from: impl Read, history: History) -> Result<usize, Error> {
     let mut csv = csv::Reader::from_reader(from);
     let head = csv.headers().map_err(bad)?.clone();
     let i = |n: &str| head.iter().position(|c| c == n).ok_or_else(|| bad(format!("missing column {n}")));
     let names = f.name.iter().map(|n| i(n)).collect::<Result<Vec<_>, _>>()?;
     let (key, ra, dec, class, date) = (i(f.key)?, i(f.ra)?, i(f.dec)?, i(f.class)?, i(f.date)?);
     let mut s = t.prepare("INSERT OR REPLACE INTO local VALUES(?1,?2,?3,?4,?5,?6,?7)").map_err(bad)?;
+    let mut history = history.map(|(kind, a, b)| past::Recorder::new(t, kind, a, b, &head)).transpose()?;
     let (mut n, mut r) = (0, csv::StringRecord::new());
     while csv.read_record(&mut r).map_err(bad)? {
         let num = |k: usize| r[k].parse::<f64>().map_err(bad);
         let p = Position::new(num(ra)?, num(dec)?).map_err(bad)?;
         let name = names.iter().map(|k| &r[*k]).collect::<Vec<_>>().join(" ");
         s.execute(params![source, &r[key], name.trim(), p.ra, p.dec, &r[class], &r[date]]).map_err(bad)?;
+        if let Some(h) = &mut history {
+            h.row(&r)?;
+        }
         n += 1;
+    }
+    if let Some(h) = history {
+        h.finish(usize::MAX)?;
     }
     Ok(n)
 }
@@ -74,12 +84,13 @@ pub fn import_tns(db: &mut Connection, zip: Vec<u8>, minimum: usize) -> Result<u
     let until = time(day.trim())?;
     let t = db.transaction().map_err(bad)?;
     t.execute("DELETE FROM local WHERE source='tns'", []).map_err(bad)?;
-    let n = insert(&t, "tns", &TNS, reader)?;
+    let n = insert(&t, "tns", &TNS, reader, Some(("daily", until, until)))?;
     if n < minimum {
         return Err(bad(format!("only {n} rows: incomplete file")));
     }
     store::set_meta(&t, "tns_until", &until.to_rfc3339()).map_err(bad)?;
     t.execute("DELETE FROM meta WHERE key='tns_hour'", []).map_err(bad)?;
+    past::in_step(&t)?;
     t.commit().map_err(bad)?;
     Ok(n)
 }
@@ -97,18 +108,22 @@ pub fn update_tns(db: &mut Connection, zip: Vec<u8>, expected: DateTime<Utc>) ->
     if start != expected {
         return Ok(false);
     }
-    let end = (start + TimeDelta::hours(1)).to_rfc3339();
+    let until = start + TimeDelta::hours(1);
+    let end = until.to_rfc3339();
     let mut rest = String::new();
     reader.read_to_string(&mut rest).map_err(bad)?;
-    let t = db.transaction().map_err(bad)?;
+    let t = db.transaction_with_behavior(TransactionBehavior::Immediate).map_err(bad)?;
     // An hour without reports carries its date and nothing else, not even column names.
-    if !rest.trim().is_empty() {
-        insert(&t, "tns", &TNS, rest.as_bytes())?;
+    if rest.trim().is_empty() {
+        past::quiet_hour(&t, start, until)?;
+    } else {
+        insert(&t, "tns", &TNS, rest.as_bytes(), Some(("hour", start, until)))?;
     }
     store::set_meta(&t, "tns_hour", &end).map_err(bad)?;
     if store::meta_time(&t, "tns_until") == Some(start) {
         store::set_meta(&t, "tns_until", &end).map_err(bad)?;
     }
+    past::in_step(&t)?;
     t.commit().map_err(bad)?;
     Ok(true)
 }
@@ -134,7 +149,7 @@ pub fn describe(db: &Connection, source: &str) -> Option<String> {
 pub fn import_exoplanets(db: &mut Connection, csv: &[u8], minimum: usize) -> Result<usize, Error> {
     let t = db.transaction().map_err(bad)?;
     t.execute("DELETE FROM local WHERE source='exoplanets'", []).map_err(bad)?;
-    let n = insert(&t, "exoplanets", &EXO, csv)?;
+    let n = insert(&t, "exoplanets", &EXO, csv, None)?;
     if n < minimum {
         return Err(bad(format!("only {n} rows: incomplete table")));
     }
