@@ -24,17 +24,20 @@ fi
 n=$(number "$crashed")
 [[ -z $n ]] || gh issue close "$n" --repo "$repo" --comment "It runs again."
 
-while IFS=$'\t' read -r id result_ quarantined detail; do
+while IFS=$'\t' read -r id result_ quarantined detail trail; do
     title="Source not readable: $id"
     n=$(number "$title")
     if [[ $quarantined == true ]]; then
         # The detail is text from a third-party server: it stays inside a code block, without mentions.
         detail=$(tr -d '`@' <<<"$detail" | cut -c1-500)
-        report "$title" "$(printf 'The daily check set `%s` aside: its silence no longer counts as "not found".\n\n```\n%s\n```\n\nIf the format changed, fix `sources/%s.toml`. This issue closes itself when the source is read well again.' "$id" "$detail" "$id")"
+        # Every request, one per line. printf turns the \n of @tsv back into line breaks.
+        trail=$(printf '%b' "$trail" | tr -d '`@' | cut -c1-300 | head -20)
+        report "$title" "$(printf 'The daily check set `%s` aside: its silence no longer counts as "not found".\n\n```\n%s\n\n%s\n```\n\nIf the format changed, fix `sources/%s.toml`. This issue closes itself when the source is read well again.' "$id" "$detail" "$trail" "$id")"
     elif [[ $result_ == ok && -n $n ]]; then
         gh issue close "$n" --repo "$repo" --comment "The source is read well again."
     fi
-done < <(jq -r '.sources[] | [.source, .result, .quarantined, (.detail // "")] | @tsv' <<<"$result")
+done < <(jq -r '.sources[] | [.source, .result, .quarantined, (.detail // ""),
+    ([.failure.explanation // empty] + [.attempts[]? | "- \(.server): \(.detail // "ok") (\(.ms) ms)"] | join("\n"))] | @tsv' <<<"$result")
 
 jq -r '"\(.sources | map(select(.result == "ok")) | length)/\(.sources | length) sources ok"' <<<"$result"
 [[ $code == 0 || $code == 3 || $code == 4 ]]

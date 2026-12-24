@@ -5,6 +5,7 @@ use crate::model::{Error, Row, clean};
 use crate::registry;
 use crate::sources::{Canary, CanaryKind, Source};
 use crate::store;
+use crate::trace::{self, Attempt, Failure};
 use chrono::Utc;
 use serde::Serialize;
 use std::sync::Arc;
@@ -16,6 +17,10 @@ pub struct Checked {
     pub result: &'static str,
     pub detail: Option<String>,
     pub quarantined: bool,
+    pub ms: u64,
+    pub failure: Option<Failure>,
+    /// Every request made
+    pub attempts: Vec<Attempt>,
 }
 
 /// Compares what came back with what is known. Apart from the network so it can be tested.
@@ -81,13 +86,23 @@ pub async fn sources(e: Arc<Engine>, list: Vec<Source>) -> Vec<Checked> {
         let e = e.clone();
         let other = sharing.iter().find(|o| f.shares() && o.id != f.id && o.urls == f.urls).cloned();
         t.spawn(async move {
-            let r = one(&e, &f, other.as_ref()).await;
+            let start = std::time::Instant::now();
+            let (r, attempts) = trace::follow(&f.id, one(&e, &f, other.as_ref())).await;
+            let failure = r.as_ref().err().map(|x| {
+                // The answer was well formed, but what it says is wrong: no request shows that.
+                let spotless = !attempts.iter().any(|a| a.problem.is_some());
+                let attempts = if spotless { &[] } else { attempts.as_slice() };
+                e.explain(&f, attempts, x)
+            });
+            let ms = start.elapsed().as_millis() as u64;
+            e.log("check", &[store::Entry::new(&f.id, ms, failure.as_ref().map(|x| x.problem), &attempts)]);
             if let Err(x) = e.with_db(|d| store::record(d, &f.id, &r)) {
                 eprintln!("could not save the check of {}: {x}", f.id);
             }
             let (result, _) = store::outcome(&r);
             let detail = r.err().map(|e| clean(&e.to_string()));
-            (n, Checked { result, detail, quarantined: e.health(&f.id).quarantine.is_some(), source: f.id })
+            let quarantined = e.health(&f.id).quarantine.is_some();
+            (n, Checked { result, detail, quarantined, source: f.id, ms, failure, attempts })
         });
     }
     let mut v = t.join_all().await;

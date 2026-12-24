@@ -5,6 +5,7 @@ use crate::model::{Error, Kind, Match, Row, SIGMA_MARGINAL, clean, cross};
 use crate::net::{check_status, per_host};
 use crate::registry::{self, Service};
 use crate::sources::Source;
+use crate::trace;
 use crate::votable::{self, Column, Table};
 use reqwest::Url;
 use serde::Serialize;
@@ -29,6 +30,7 @@ const FLOOR: f64 = 1.0;
 pub struct Failure {
     pub service: String,
     pub reason: String,
+    pub problem: Option<trace::Problem>,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -109,8 +111,12 @@ impl Engine {
     pub async fn ask_cone(&self, url: &str, p: Position, radius: f64) -> Result<(Vec<Row>, bool), Error> {
         let r = self.net.get(cone_address(url, p, radius)?, MAX_BYTES, 30, false).await?;
         check_status(&r)?;
-        let (t, cut) = votable::read_even_cut(&String::from_utf8_lossy(&r.body), false)?;
-        Ok((read_cone(&t)?, cut))
+        let read = votable::read_even_cut(&String::from_utf8_lossy(&r.body), false)
+            .and_then(|(t, cut)| Ok((read_cone(&t)?, cut)));
+        if let Err(e) = &read {
+            trace::spoiled(r.page, e);
+        }
+        read
     }
 
     pub async fn ask_vizier(&self, table: &str, p: Position, radius: f64) -> Result<(Vec<Row>, bool), Error> {
@@ -207,17 +213,25 @@ impl Engine {
                     m.entry(host.clone()).or_insert_with(|| Arc::new(Semaphore::new(per_host(&host)))).clone()
                 };
                 let turn = queue.acquire().await;
+                let mut problem = trace::Problem::LeftAlone;
                 let r = if count(&|n| n) >= GIVE_UP {
                     Err(Error::Outage(format!("{host}: too many failures in a row, left alone")))
                 } else {
-                    match &t {
-                        Target::Vizier(n) => me.ask_vizier(n, q.pos, radius).await,
-                        Target::Cone(c) => me.ask_cone(&c.url, q.pos, radius).await,
+                    let ask = async {
+                        match &t {
+                            Target::Vizier(n) => me.ask_vizier(n, q.pos, radius).await,
+                            Target::Cone(c) => me.ask_cone(&c.url, q.pos, radius).await,
+                        }
+                    };
+                    let (r, attempts) = trace::follow(&label, ask).await;
+                    if let Err(e) = &r {
+                        problem = trace::main_problem(&attempts, Some(e));
                     }
+                    r
                 };
                 drop(turn);
                 count(&|n| if matches!(r, Err(Error::Outage(_))) { n + 1 } else { 0 });
-                (label, r)
+                (label, r, problem)
             });
         }
         let mut told = Instant::now();
@@ -228,14 +242,18 @@ impl Engine {
                 let _ = write!(std::io::stderr(), "\rsweep: {done}/{} ({} s) ", s.asked, start.elapsed().as_secs());
                 told = Instant::now();
             }
-            let Ok((label, r)) = x else {
+            let Ok((label, r, problem)) = x else {
                 s.failed += 1;
                 continue;
             };
             match r {
                 Err(e) => {
                     s.failed += 1;
-                    s.failures.push(Failure { service: clean(&label), reason: clean(&e.to_string()) });
+                    s.failures.push(Failure {
+                        service: clean(&label),
+                        reason: clean(&e.to_string()),
+                        problem: Some(problem),
+                    });
                 }
                 Ok((rows, cut)) => {
                     let near = rows
@@ -252,7 +270,11 @@ impl Engine {
                         None if cut => {
                             s.failed += 1;
                             let reason = "answer cut by the source before reaching the object".into();
-                            s.failures.push(Failure { service: clean(&label), reason });
+                            s.failures.push(Failure {
+                                service: clean(&label),
+                                reason,
+                                problem: Some(trace::Problem::TooMuch),
+                            });
                         }
                         None => s.empty += 1,
                     }

@@ -38,10 +38,11 @@ means many archives, each with its own format, and one trap: **a server that fai
 server that found nothing.**
 
 - **A failure is never "not found".** Broken, cut or unexpected answers are reported as failures.
-- **29 main sources, most in under 10 seconds**: stars, variables, galaxies, active nuclei, supernovae, transients,
+- **30 main sources, most in under 10 seconds**: stars, variables, galaxies, active nuclei, supernovae, transients,
   exoplanets and asteroids, from radio to X-rays.
 - **About 3,000 catalogues with `--all`**: every VizieR table that covers the point and every position service in
   the Virtual Observatory registry.
+- **It explains its failures.** What failed, why, whether it will pass, what it costs you, and since when.
 - **It watches itself.** Each main source is tested against a known object and a known gap in the sky.
 - **Light.** One binary, no database to install, no accounts, no API keys.
 
@@ -62,11 +63,12 @@ astrocrab look 19:25:27.91 +42:47:03.7 --error 0.5     # sexagesimal, error in a
 astrocrab look 210.91067 54.31165 --type supernova     # show only one kind
 astrocrab look 187.27792 2.05239 --all                 # every catalogue there is
 astrocrab find "SN 2023ixf"                            # by name
-astrocrab region 210.8 54.35 --radius 15m --type supernova
+astrocrab region 210.8 54.35 --radius 15m --type supernova   # everything of a kind in a circle
 astrocrab batch positions.csv > answers.jsonl          # many at once: RA,DEC,NAME,ERROR,DATE,OBSERVATORY
 astrocrab image photo.fits                             # where a FITS image looks at, and when
 astrocrab batch pixels.csv --image photo.fits          # detections of that image: X,Y,NAME,ERROR
 astrocrab sources                                      # the sources and their health
+astrocrab log                                          # what has been failing lately, and why
 ```
 
 Add `--json` to any of them to use it from another program, and `--date` with the date of the
@@ -76,6 +78,12 @@ ones the place counts too: `--observatory 950`, with your [IAU code](https://www
 **Types:** `supernova`, `transient` (supernovae included), `star` (variables included), `variable`,
 `galaxy` (active nuclei included), `active-nucleus`, `exoplanet`, `solar-system`.
 `--type` only hides results: every source is still asked and the verdict does not change.
+
+### A region
+
+`region` lists the objects of the types you choose in a circle: a centre and a radius (`30s`, `15m` or `1.5d`: arcseconds, arcminutes or
+degrees). It asks only the sources that can recognise those types, and says so if any of them failed, because then the list is incomplete.
+The same object in several sources is one entry.
 
 ### No waiting for the slow ones
 
@@ -103,6 +111,30 @@ the size of the image does not matter (a `.fits.gz` has to be unpacked whole). T
 | `inconclusive` | no clear match, and some essential source failed or has not answered yet |
 
 A galaxy does not explain a supernova away: it is named as its host.
+
+### When something fails
+
+The answer always says which sources failed and what that means for you:
+
+```console
+What failed: 1 of 30 sources
+
+  skybot (SkyBoT (asteroids and comets), France)
+    What happened  the service answers that it is failing
+                   - ssp.imcce.fr: SkyBoT could not compute: [...] Connection closed (32.3 s)
+    What to do     It usually comes back by itself: try again later
+    Since when     this is the first failure; it last answered on 2026-12-24 11:32 UTC
+    What it means  it is essential (skybot): without it, "not found" can never be the answer
+```
+
+- **`--verbose`** tells every request as it ends: server, result, size and time.
+- **`astrocrab log`** sums up the last 30 days: how often each source answers, how long it takes, its usual problem and
+  since when it has been failing. `astrocrab log simbad` lists its failures one by one, with every address that was tried.
+- **`--json`** has the same in `failure` and `attempts`. `failure.problem` is a fixed code (`timeout`, `page_gone`,
+  `server_error`, `unreadable`...) and `failure.temporary` tells whether it is worth trying again.
+- If nothing at all answers, it says that the problem is your connection, and does not blame the sources.
+
+The log stays on your computer for 90 days and does not keep the positions.
 
 ### Could it be a coincidence?
 

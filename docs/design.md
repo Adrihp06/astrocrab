@@ -55,6 +55,18 @@ catalogue and what is left of the supernova of 1054.
 - CDS took its SIMBAD and VizieR servers offline after a security incident; its [notice](https://cds.unistra.fr/) names the mirrors in Harvard and
   South Africa. A 404 of the main server hid behind the timeout of a mirror for a day: now every address that fails is named.
 
+## Failures and the log
+
+- Every request notes itself in the diary of whoever makes it (`trace.rs`, a task-local value): server, result, HTTP code, size,
+  time and queue. So no failure can be dropped on the way, not even those of shared requests, mirrors or coverage maps.
+- Only the server is noted, never the address: the rest of it carries the position.
+- A failure has a code, an explanation, some advice and a cost. If several addresses fail for different reasons, a lasting one
+  (unreadable, refused, bad certificate) is told before a passing one (timeout). A server left alone keeps its original cause.
+- The `log` table has one row for each source and lookup (or field), for 90 days. `failing_since` comes from it. It does not
+  decide the quarantine: only checks with known objects do.
+- When at least three servers were tried and none could be reached, the fault is ours: nothing is logged and no server is marked as failing.
+- In JSON, `attempts` appears only if something went wrong, so that clean answers stay small.
+
 ## Fields and partial results
 
 Positions of a batch within 8' and with the same date and observatory form a field. Each source gets one circle that holds them all,

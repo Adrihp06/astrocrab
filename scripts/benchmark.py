@@ -11,6 +11,7 @@ detection. It only uses the standard library.
 import json
 import math
 import random
+import re
 import statistics
 import sys
 import urllib.parse
@@ -117,10 +118,11 @@ GOOD = {"supernova": {"supernova", "transient"}, "variable": {"variable"}, "cata
 
 
 def plain(name):
-    """UGC 6495, UGC06495 and ugc6495 are one name."""
-    letters = "".join(c for c in name.upper() if c.isalpha())
-    digits = "".join(c for c in name if c.isdigit())
-    return letters, digits.lstrip("0")
+    """UGC 6495 and UGC06495 are one name, and so are E009-G10 and ESO9-10, or M+03-41-04 and MCG3-41-004."""
+    name = re.sub(r"^(ESO|E)\s*(\d+)-\s*G?", r"ESO\2-", name.upper())
+    name = re.sub(r"^(MCG|M)\s*([+-]?)(?=\d+-\d+-\d+)", lambda m: "MCG-" if m[2] == "-" else "MCG+", name)
+    letters = re.match(r"[A-Z]*[+-]?", name.replace(" ", ""))[0]
+    return letters, tuple(int(d) for d in re.findall(r"\d+", name))
 
 
 def separation(a, b):

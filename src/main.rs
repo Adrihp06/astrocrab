@@ -4,7 +4,8 @@ use astrocrab::geo::{Observatory, Position, decimal_year, parse_angle};
 use astrocrab::model::{Kind, Match, Outcome, Status, Verdict, decide};
 use astrocrab::region::Region;
 use astrocrab::sources::{self, Source};
-use astrocrab::{check, registry};
+use astrocrab::trace::{self, Attempt, Failure};
+use astrocrab::{check, registry, store};
 use chrono::{DateTime, Utc};
 use clap::{Args, Parser, Subcommand};
 use std::process::ExitCode;
@@ -22,6 +23,9 @@ macro_rules! out {
 #[derive(Parser)]
 #[command(version, about = "Is this object already catalogued? Asks the public astronomical databases")]
 struct Cli {
+    /// Tell every request on the standard error as it ends: server, result, size and time
+    #[arg(short, long, global = true)]
+    verbose: bool,
     #[command(subcommand)]
     command: Command,
 }
@@ -129,6 +133,19 @@ enum Command {
         /// Also check this many registry services, the oldest checks first
         #[arg(long, default_value_t = 0)]
         rotate: usize,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Say how each source has been doing, what failed and why. With a source, its latest failures one by one.
+    /// It is kept on this computer only, for 90 days, and without the positions
+    Log {
+        source: Option<String>,
+        /// How far back to look
+        #[arg(long, default_value_t = 30, value_parser = clap::value_parser!(u16).range(1..=90))]
+        days: u16,
+        /// Failures to show
+        #[arg(long, default_value_t = 20)]
+        limit: usize,
         #[arg(long)]
         json: bool,
     },
@@ -284,6 +301,9 @@ fn check_error(e: f64) -> Result<(), String> {
 
 async fn run() -> Result<ExitCode, String> {
     let cli = Cli::parse();
+    if cli.verbose {
+        trace::tell_live();
+    }
     let all = sources::load()?;
     let engine = Arc::new(Engine::new(matches!(cli.command, Command::Check { .. }))?);
     match cli.command {
@@ -365,6 +385,9 @@ async fn run() -> Result<ExitCode, String> {
                 for x in &p {
                     let q = if x.quarantined { " [quarantined]" } else { "" };
                     out!("{:<9} {:<12} {}{q}", x.result, x.source, x.detail.as_deref().unwrap_or(""));
+                    if let Some(f) = &x.failure {
+                        print_failure(f, &x.attempts);
+                    }
                 }
                 if let Some(r) = &rotation {
                     out!(
@@ -388,6 +411,15 @@ async fn run() -> Result<ExitCode, String> {
                 0
             };
             Ok(ExitCode::from(code))
+        }
+        Command::Log { source, days, limit, json: j } => {
+            if let Some(s) = &source
+                && !all.iter().any(|f| f.id == *s)
+            {
+                return Err("unknown source; see `astrocrab sources`".into());
+            }
+            print_log(&engine, source.as_deref(), days, limit, j)?;
+            Ok(ExitCode::SUCCESS)
         }
         Command::Sources { update, json: j } => {
             if update {
@@ -439,6 +471,106 @@ fn print_sources(engine: &Engine, all: &[Source], j: bool) -> Result<(), String>
         parts.join(", ")
     );
     Ok(())
+}
+
+/// `2026-12-24 07:45`, in UTC.
+fn minute(utc: &str) -> String {
+    utc.get(..16).unwrap_or(utc).replace('T', " ")
+}
+
+fn print_log(engine: &Engine, source: Option<&str>, days: u16, limit: usize, j: bool) -> Result<(), String> {
+    let since = Utc::now() - chrono::TimeDelta::days(days.into());
+    let (mut records, events) = engine
+        .with_db(|d| -> rusqlite::Result<_> {
+            Ok((store::records(d, since)?, store::events(d, source, since, limit)?))
+        })
+        .map_err(|e| e.to_string())?;
+    records.retain(|r| source.is_none_or(|s| s == r.source));
+    if j {
+        return json(&serde_json::json!({"days": days, "sources": records, "events": events}));
+    }
+    if records.is_empty() {
+        out!("Nothing in the log for the last {days} days");
+        return Ok(());
+    }
+    records.sort_by(|a, b| {
+        let failing = |r: &store::Record| r.failing_since.is_some();
+        failing(b)
+            .cmp(&failing(a))
+            .then((b.failed * a.asked).cmp(&(a.failed * b.asked)))
+            .then(b.rescued.cmp(&a.rescued))
+    });
+    out!("Last {days} days. Rescued: something failed, and another try or address answered\n");
+    out!("{:<13} {:>6} {:>9} {:>8} {:>7} {:>8}  state", "source", "asked", "answered", "rescued", "failed", "typical");
+    for r in &records {
+        let usual = r.usual_problem.map(|p| format!("usual problem: {}", p.explain())).unwrap_or_default();
+        let state = match (&r.failing_since, &r.last_answer) {
+            (Some(s), Some(l)) => format!("FAILING since {} (last answer {}); {usual}", minute(s), minute(l)),
+            (Some(s), None) => format!("FAILING since {}; {usual}", minute(s)),
+            _ => usual,
+        };
+        out!(
+            "{:<13} {:>6} {:>8.0}% {:>8} {:>7} {:>6.1} s  {state}",
+            r.source,
+            r.asked,
+            100.0 * (r.asked - r.failed) as f64 / r.asked as f64,
+            r.rescued,
+            r.failed,
+            r.median_ms as f64 / 1000.0
+        );
+    }
+    if source.is_none() {
+        out!("\n`astrocrab log SOURCE` tells its failures one by one");
+        return Ok(());
+    }
+    for e in &events {
+        out!("\n{}  {}  {}", minute(&e.utc), e.result, e.explanation.unwrap_or(""));
+        for a in &e.attempts {
+            out!("    {a}");
+        }
+    }
+    if events.is_empty() {
+        out!("\nNo failures");
+    }
+    Ok(())
+}
+
+fn print_failure(f: &Failure, attempts: &[Attempt]) {
+    out!("    What happened  {}", f.explanation);
+    for a in attempts.iter().filter(|a| a.problem.is_some()) {
+        out!("                   - {}", a.line());
+    }
+    out!("    What to do     {}", f.advice);
+    let since = f.failing_since.as_deref().map(|s| format!("{} UTC", minute(s)));
+    let last = f.last_answer.as_deref().map(|l| format!("; it last answered on {} UTC", minute(l)));
+    out!(
+        "    Since when     {}{}",
+        since.as_deref().unwrap_or("this is the first failure"),
+        last.as_deref().unwrap_or_default()
+    );
+}
+
+/// What failed and why. What failed and was solved takes one line: it changes nothing.
+fn print_failures(r: &Outcome) {
+    let failed: Vec<_> = r.sources.iter().filter_map(|s| Some((s, s.failure.as_ref()?))).collect();
+    let asked = r.sources.iter().filter(|s| s.status != Status::Pending).count();
+    if !failed.is_empty() {
+        out!("\nWhat failed: {} of {asked} sources", failed.len());
+    }
+    if r.warning.is_some() {
+        out!("All for the same reason, so they are not told one by one. The log does not count this against them");
+        return;
+    }
+    for (s, f) in failed {
+        out!("\n  {} ({}, {})", s.source, s.title, s.country);
+        print_failure(f, &s.attempts);
+        out!("    What it means  {}", f.consequence);
+    }
+    let rescued: Vec<_> = r.sources.iter().filter(|s| s.rescued()).map(|s| s.source.as_str()).collect();
+    if !rescued.is_empty() {
+        out!("\nAnswered in the end, after a failure (nothing is missing): {}", rescued.join(", "));
+        out!("`--verbose` tells every request, and `astrocrab log SOURCE` what went wrong before");
+    }
 }
 
 fn by_chance(p: f64) -> String {
@@ -495,6 +627,9 @@ fn print(r: &Outcome) {
     if !r.essential_unanswered.is_empty() {
         out!("Warning: no answer from {}", r.essential_unanswered.join(", "));
     }
+    if let Some(w) = &r.warning {
+        out!("Warning: {w}");
+    }
     if !r.filter.is_empty() && r.matches.is_empty() && r.possible_hosts.is_empty() {
         out!("Nothing of the requested type here");
     }
@@ -511,8 +646,10 @@ fn print(r: &Outcome) {
             Status::Quarantined => "QUARANTINED",
             Status::Pending => "still asking",
         };
-        out!("  {:<12} {:<17} {:>5.1} s  {}", f.source, e, f.ms as f64 / 1000.0, f.detail.as_deref().unwrap_or(""));
+        let said = f.failure.as_ref().map(|x| x.explanation.as_str()).or(f.detail.as_deref());
+        out!("  {:<12} {:<17} {:>5.1} s  {}", f.source, e, f.ms as f64 / 1000.0, said.unwrap_or(""));
     }
+    print_failures(r);
     if let Some(s) = &r.sweep {
         out!(
             "\nFull sweep: {} asked, {} with records, {} empty, {} failed, {} s",
@@ -524,6 +661,15 @@ fn print(r: &Outcome) {
         );
         for m in &s.missing_parts {
             out!("  MISSING: {m}");
+        }
+        let mut why = std::collections::BTreeMap::new();
+        for p in s.failures.iter().filter_map(|f| f.problem) {
+            *why.entry(p).or_insert(0) += 1;
+        }
+        let mut why: Vec<_> = why.into_iter().collect();
+        why.sort_by_key(|x| std::cmp::Reverse(x.1));
+        for (p, n) in why {
+            out!("  {n:>5} failed: {}", p.explain());
         }
         for m in s.records.iter().take(40) {
             let class = m.class.as_deref().unwrap_or("-");
@@ -539,6 +685,12 @@ fn print_region(r: &Region, limit: usize) {
     out!("{} objects within {:.1}' (asked: {})", r.objects.len(), r.radius_arcsec / 60.0, r.asked.join(", "));
     for (s, e) in &r.failed {
         out!("INCOMPLETE: {s}: {e}");
+        if let Some(f) = r.failures.get(s) {
+            print_failure(f, &[]);
+        }
+    }
+    for (main, backup) in &r.replaced {
+        out!("{main} failed, and its backup {backup} answered instead; `astrocrab log {main}` tells why");
     }
     for f in r.objects.iter().take(limit) {
         out!(

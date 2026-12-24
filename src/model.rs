@@ -2,6 +2,7 @@
 use crate::geo::Position;
 use crate::host::{self, Best, Galaxy, Host, Shape};
 use crate::sweep::Sweep;
+use crate::trace::{self, Attempt, Failure};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -57,6 +58,14 @@ pub enum Error {
     Outage(String),
     Contract(String),
     Truncated(String),
+}
+
+impl Error {
+    /// Without saying of which kind it is.
+    pub fn message(&self) -> &str {
+        let (Self::Outage(m) | Self::Contract(m) | Self::Truncated(m)) = self;
+        m
+    }
 }
 
 impl std::fmt::Display for Error {
@@ -138,10 +147,27 @@ pub struct Report {
     pub coverage_known: bool,
     pub last_good_check: Option<String>,
     pub ms: u64,
+    /// Present only if it failed
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub failure: Option<Failure>,
+    /// Every request made for it, present only if some went wrong, even if another one worked in the end
+    #[serde(skip_serializing_if = "quiet")]
+    pub attempts: Vec<Attempt>,
     #[serde(skip)]
     pub matches: Vec<Match>,
     #[serde(skip)]
     pub galaxies: Vec<Galaxy>,
+}
+
+fn quiet(v: &[Attempt]) -> bool {
+    !v.iter().any(Attempt::failed)
+}
+
+impl Report {
+    /// It answered, but not at the first try.
+    pub fn rescued(&self) -> bool {
+        !matches!(self.status, Status::Failed | Status::Pending) && !quiet(&self.attempts)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -166,6 +192,8 @@ pub struct Outcome {
     pub explanations: BTreeSet<Kind>,
     pub counts: BTreeMap<Status, usize>,
     pub essential_unanswered: Vec<String>,
+    /// Something that is wrong with the whole lookup, not with one source
+    pub warning: Option<String>,
     /// False while some sources are still being asked: the verdict may change.
     pub complete: bool,
     pub pending: Vec<String>,
@@ -226,7 +254,7 @@ pub fn chance(m: &Match, crowd: usize, radius: f64) -> f64 {
     -(-(crowd.max(1) as f64) * reach * reach).exp_m1()
 }
 
-pub fn decide(pos: Position, error: f64, date: String, sources: Vec<Report>, sweep: Option<Sweep>) -> Outcome {
+pub fn decide(pos: Position, error: f64, date: String, mut sources: Vec<Report>, sweep: Option<Sweep>) -> Outcome {
     let mut matches: Vec<_> = sources.iter().flat_map(|f| f.matches.clone()).collect();
     let (mut best, hosts) = host::rank(pos, sources.iter().flat_map(|f| f.galaxies.clone()).collect());
     matches.sort_by(|a, b| {
@@ -245,6 +273,12 @@ pub fn decide(pos: Position, error: f64, date: String, sources: Vec<Report>, swe
             f.essential.as_ref() == Some(g) && matches!(f.status, Status::Match | Status::Empty | Status::NotCovered)
         })
     };
+    let stand_in = |r: &Report| {
+        let same = |f: &&Report| f.essential.is_some() && f.essential == r.essential && f.source != r.source;
+        let good = |f: &&Report| matches!(f.status, Status::Match | Status::Empty | Status::NotCovered);
+        sources.iter().filter(same).find(good).map(|f| f.source.clone())
+    };
+    let covered: Vec<Option<String>> = sources.iter().map(stand_in).collect();
     let (waiting, missing): (Vec<String>, Vec<String>) = groups
         .into_iter()
         .filter(|g| !answered(g))
@@ -300,6 +334,13 @@ pub fn decide(pos: Position, error: f64, date: String, sources: Vec<Report>, swe
             matches!(k, Kind::Supernova | Kind::Transient | Kind::Variable | Kind::ActiveNucleus | Kind::SolarSystem)
         })
         .collect();
+    for (r, other) in sources.iter_mut().zip(covered) {
+        if let (Some(f), Some(other)) = (&mut r.failure, other) {
+            f.consequence = format!("nothing is missing: {other} has the same data, and it answered");
+        }
+    }
+    let warning = trace::nothing_works(sources.iter().map(|f| (f.status, f.attempts.as_slice())))
+        .then(|| "not a single server could be reached: check the internet connection of this computer".to_string());
     if let (false, Some(b)) = (pending.is_empty(), &mut best) {
         // A better one may still arrive.
         b.sure = false;
@@ -314,6 +355,7 @@ pub fn decide(pos: Position, error: f64, date: String, sources: Vec<Report>, swe
         explanations,
         counts,
         essential_unanswered: missing,
+        warning,
         complete: pending.is_empty(),
         pending,
         filter: vec![],
@@ -369,12 +411,27 @@ mod tests {
             coverage_known: true,
             last_good_check: None,
             ms: 0,
+            failure: None,
+            attempts: vec![],
             matches: rows.iter().map(|f| cross(id, f, P, 1.0, 0.0, 2026.0)).filter(|c| c.1).map(|c| c.0).collect(),
             galaxies: vec![],
         }
     }
     fn see(f: Vec<Report>) -> Outcome {
         decide(P, 1.0, String::new(), f, None)
+    }
+
+    #[test]
+    fn a_failure_says_what_it_costs() {
+        let fail = |id: &str| Report {
+            failure: Some(trace::failure(trace::Problem::ServerError, Some("gaia"))),
+            ..report(id, Some("gaia"), Status::Failed, &[])
+        };
+        let cost = |v: Vec<Report>| see(v).sources[0].failure.clone().unwrap().consequence;
+        assert!(cost(vec![fail("gaia")]).contains("essential"));
+        assert!(cost(vec![fail("gaia"), fail("gaia_vizier")]).contains("essential"));
+        let both = vec![fail("gaia"), report("gaia_vizier", Some("gaia"), Status::Empty, &[])];
+        assert!(cost(both).contains("gaia_vizier has the same data"));
     }
 
     #[test]

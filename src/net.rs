@@ -1,5 +1,6 @@
 //! HTTP with limits. The registry holds third-party addresses, so private networks are never reached.
 use crate::model::Error;
+use crate::trace::{self, Attempt, Page, Problem};
 use chrono::{DateTime, TimeDelta, Utc};
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use reqwest::{Client, StatusCode, Url, redirect};
@@ -47,10 +48,13 @@ pub fn host_of(url: &str) -> String {
     Url::parse(url).ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_default()
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Failing {
     pub times: u32,
     pub last: DateTime<Utc>,
+    /// The last thing that went wrong
+    pub why: String,
+    pub problem: Problem,
 }
 
 impl Failing {
@@ -62,11 +66,28 @@ impl Failing {
     pub fn hopeless(&self, now: DateTime<Utc>) -> bool {
         self.times >= 3 && now - self.last < TimeDelta::minutes(5)
     }
+    /// Never just "it is failing": also how, or the cause stays hidden.
+    pub fn describe(&self, now: DateTime<Utc>) -> String {
+        let ago = (now - self.last).num_seconds().max(0);
+        let ago = if ago < 90 { format!("{ago} s") } else { format!("{} min", ago / 60) };
+        let why = if self.why.is_empty() { String::new() } else { format!(": {}", self.why) };
+        format!("{} failures in a row, the last one {ago} ago{why}", self.times)
+    }
+}
+
+/// What is known of a request, even if it is cut short.
+#[derive(Clone, Copy, Default)]
+struct Seen {
+    problem: Option<Problem>,
+    code: Option<u16>,
+    bytes: u64,
 }
 
 pub struct Answer {
     pub status: StatusCode,
     pub body: Vec<u8>,
+    pub host: String,
+    pub page: Page,
 }
 
 impl Answer {
@@ -204,6 +225,7 @@ impl Net {
             return Err(Error::Contract("address not allowed".into()));
         }
         let host = url.host_str().unwrap_or("").to_string();
+        let arrived = std::time::Instant::now();
         let turn =
             lock(&self.hosts).entry(host.clone()).or_insert_with(|| Arc::new(Semaphore::new(per_host(&host)))).clone();
         let outage = |m: String| Error::Outage(format!("{host}: {m}"));
@@ -212,29 +234,62 @@ impl Net {
         let _pending = Leaving(self, host.clone());
         let _one = turn.acquire().await.map_err(|e| outage(e.to_string()))?;
         let _two = self.total.acquire().await.map_err(|e| outage(e.to_string()))?;
-        if give_up && self.is_hopeless(&host) {
-            return Err(outage("left alone, it keeps failing".into()));
+        if let (true, Some(e)) = (give_up, self.left_alone(&host)) {
+            return Err(e);
         }
+        let queued = arrived.elapsed();
         let start = std::time::Instant::now();
+        // What went wrong, by its name: the error that comes out only carries the words.
+        let seen = Mutex::new(Seen::default());
+        let broken = |e: reqwest::Error| {
+            let text = cause(&e);
+            lock(&seen).problem = Some(classify(&e, &text));
+            outage(text)
+        };
         let work = async {
-            let mut r = self.client.get(url).send().await.map_err(|e| outage(cause(&e)))?;
+            let mut r = self.client.get(url).send().await.map_err(&broken)?;
             let status = r.status();
+            lock(&seen).code = Some(status.as_u16());
             let mut body = vec![];
-            while let Some(t) = r.chunk().await.map_err(|e| outage(cause(&e)))? {
+            while let Some(t) = r.chunk().await.map_err(&broken)? {
                 if body.len() + t.len() > max {
+                    lock(&seen).problem = Some(Problem::TooMuch);
                     return Err(Error::Truncated(format!("{host}: more than {max} bytes")));
                 }
                 body.extend_from_slice(&t);
+                lock(&seen).bytes = body.len() as u64;
             }
-            Ok(Answer { status, body })
+            Ok(Answer { status, body, host: host.clone(), page: None })
         };
-        let r = tokio::time::timeout(Duration::from_secs(seconds), work)
-            .await
-            .unwrap_or_else(|_| Err(outage(format!("no answer in {seconds} s"))));
-        let failed = match &r {
-            Ok(x) => matches!(check_status(x), Err(Error::Outage(_))),
-            Err(e) => matches!(e, Error::Outage(_)),
+        let mut r = tokio::time::timeout(Duration::from_secs(seconds), work).await.unwrap_or_else(|_| {
+            let mut seen = lock(&seen);
+            seen.problem = Some(Problem::Timeout);
+            let how = if seen.code.is_some() { "the answer did not end" } else { "no answer" };
+            Err(outage(format!("{how} in {seconds} s")))
+        });
+        let bad = match &r {
+            Ok(x) => check_status(x).err(),
+            Err(e) => Some(e.clone()),
         };
+        let why = bad.as_ref().map(|e| e.message().trim_start_matches(&format!("{host}: ")).to_string());
+        let failed = matches!(bad, Some(Error::Outage(_)));
+        let Seen { problem, code, bytes } = *lock(&seen);
+        let problem = problem.or_else(|| Problem::of_status(code?));
+        let page = trace::note(Attempt {
+            server: host.clone(),
+            asked: true,
+            problem,
+            detail: why.clone(),
+            http_status: code,
+            bytes,
+            started_ms: 0,
+            queued_ms: queued.as_millis() as u64,
+            ms: start.elapsed().as_millis() as u64,
+            shared: false,
+        });
+        if let Ok(x) = &mut r {
+            x.page = page;
+        }
         if !failed {
             let now = start.elapsed().as_secs_f64();
             let mut load = lock(&self.load);
@@ -243,8 +298,16 @@ impl Net {
         }
         let mut down = lock(&self.down);
         if failed {
-            let f = down.entry(host).or_insert(Failing { times: 0, last: Utc::now() });
-            *f = Failing { times: f.times + 1, last: Utc::now() };
+            let times = down.get(&host).map_or(0, |f| f.times) + 1;
+            down.insert(
+                host,
+                Failing {
+                    times,
+                    last: Utc::now(),
+                    why: why.unwrap_or_default(),
+                    problem: problem.unwrap_or(Problem::Internal),
+                },
+            );
         } else {
             down.remove(&host);
         }
@@ -269,14 +332,19 @@ impl Net {
     pub fn is_down(&self, host: &str) -> bool {
         lock(&self.down).get(host).is_some_and(|f| f.recent(Utc::now()))
     }
-    pub fn is_hopeless(&self, host: &str) -> bool {
-        lock(&self.down).get(host).is_some_and(|f| f.hopeless(Utc::now()))
+    /// Notes and says why a server is not asked now, if that is the case.
+    pub fn left_alone(&self, host: &str) -> Option<Error> {
+        let now = Utc::now();
+        let f = lock(&self.down).get(host).filter(|f| f.hopeless(now)).cloned()?;
+        let why = f.describe(now);
+        trace::note(Attempt::left_alone(host, f.problem, why.clone()));
+        Some(Error::Outage(format!("{host}: left alone for a few minutes after {why}")))
     }
     pub fn recall(&self, v: Vec<(String, Failing)>) {
         lock(&self.down).extend(v);
     }
     pub fn failing(&self) -> Vec<(String, Failing)> {
-        lock(&self.down).iter().map(|(h, f)| (h.clone(), *f)).collect()
+        lock(&self.down).iter().map(|(h, f)| (h.clone(), f.clone())).collect()
     }
 }
 
@@ -300,9 +368,21 @@ fn cause(e: &reqwest::Error) -> String {
     text
 }
 
+fn classify(e: &reqwest::Error, text: &str) -> Problem {
+    let says = |v: &[&str]| v.iter().any(|x| text.to_lowercase().contains(x));
+    match e {
+        _ if e.is_timeout() => Problem::Timeout,
+        _ if e.is_redirect() => Problem::Redirected,
+        _ if says(&["server name", "public address"]) => Problem::NameNotFound,
+        _ if says(&["certificate", "handshake", "tls"]) => Problem::Insecure,
+        _ if e.is_connect() => Problem::Unreachable,
+        _ => Problem::ConnectionLost,
+    }
+}
+
 /// 400 and the like: they no longer accept our query. 404, 429 and 5xx tend to pass.
 pub fn check_status(r: &Answer) -> Result<(), Error> {
-    let m = format!("HTTP {}", r.status.as_u16());
+    let m = format!("{}: HTTP {}", r.host, r.status.as_u16());
     match r.status.as_u16() {
         200 | 204 => Ok(()),
         404 | 408 | 425 | 429 | 500..=599 => Err(Error::Outage(m)),
@@ -317,10 +397,16 @@ mod tests {
     #[test]
     fn a_failing_host_is_left_alone_for_a_while() {
         let now = Utc::now();
-        let f = |times, minutes| Failing { times, last: now - TimeDelta::minutes(minutes) };
+        let f = |times, minutes| Failing {
+            times,
+            last: now - TimeDelta::minutes(minutes),
+            why: "HTTP 503".into(),
+            problem: Problem::Busy,
+        };
         assert!(f(1, 1).recent(now) && !f(1, 1).hopeless(now) && f(3, 1).hopeless(now));
         assert!(!f(9, 6).hopeless(now), "after five minutes it gets another chance");
         assert!(!f(9, 20).recent(now));
+        assert_eq!(f(3, 2).describe(now), "3 failures in a row, the last one 2 min ago: HTTP 503");
     }
 
     #[test]
@@ -330,7 +416,7 @@ mod tests {
         assert_eq!(net.order(&urls), urls);
         lock(&net.load).insert("a.org".into(), Load { pending: 8, seconds: Some(3.0) });
         assert_eq!(net.order(&urls)[0], urls[1], "five rounds of 3 s against one of 6 s");
-        let f = Failing { times: 1, last: Utc::now() };
+        let f = Failing { times: 1, last: Utc::now(), why: String::new(), problem: Problem::Busy };
         net.recall(vec![("b.org".into(), f)]);
         assert_eq!(net.order(&urls), [urls[2], urls[0], urls[1]]);
     }

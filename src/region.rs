@@ -3,8 +3,12 @@ use crate::engine::{Ask, Engine, Question};
 use crate::geo::Position;
 use crate::model::{Kind, clean};
 use crate::sources::Source;
+use crate::store::Entry;
+use crate::trace::{self, Failure};
 use serde::Serialize;
+use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::time::Instant;
 use tokio::task::JoinSet;
 
 #[derive(Debug, Serialize)]
@@ -27,6 +31,10 @@ pub struct Region {
     pub asked: Vec<String>,
     /// The list is incomplete if this is not empty.
     pub failed: Vec<(String, String)>,
+    /// Why, for each of those
+    pub failures: BTreeMap<String, Failure>,
+    /// Sources that failed but have a backup that answered instead
+    pub replaced: BTreeMap<String, String>,
     pub objects: Vec<Found>,
 }
 
@@ -62,24 +70,39 @@ impl Engine {
                 f.max_rows = 5_000;
                 f.fast_star_radius = None;
                 let ask = Ask { pos: q.pos, radius, date: q.date, observatory: q.observatory, kinds: &kinds };
-                let r = me.ask(&f, ask).await;
+                let asked = async |f: &Source| {
+                    let start = Instant::now();
+                    let (r, attempts) = trace::follow(&f.id, me.ask(f, ask)).await;
+                    let r = r.map_err(|e| (me.explain(f, &attempts, &e), e));
+                    let problem = r.as_ref().err().map(|x| x.0.problem);
+                    me.log("region", &[Entry::new(&f.id, start.elapsed().as_millis() as u64, problem, &attempts)]);
+                    r
+                };
+                let r = asked(&f).await;
                 match (r, backup) {
-                    (Err(e), Some(b)) => match me.ask(&b, ask).await {
-                        Ok(rows) => (b.id, kinds, Ok(rows)),
-                        Err(_) => (f.id, kinds, Err(e)),
+                    (Err(e), Some(b)) => match asked(&b).await {
+                        Ok(rows) => (b.id, Some(f.id), kinds, Ok(rows)),
+                        Err(_) => (f.id, None, kinds, Err(e)),
                     },
-                    (r, _) => (f.id, kinds, r),
+                    (r, _) => (f.id, None, kinds, r),
                 }
             });
         }
         let (mut failed, mut all) = (vec![], vec![]);
+        let (mut failures, mut replaced) = (BTreeMap::new(), BTreeMap::new());
         while let Some(x) = tasks.join_next().await {
-            let Ok((id, kinds, r)) = x else {
+            let Ok((id, instead_of, kinds, r)) = x else {
                 failed.push(("?".to_string(), "internal error".to_string()));
                 continue;
             };
+            if let Some(f) = instead_of {
+                replaced.insert(f, id.clone());
+            }
             match r {
-                Err(e) => failed.push((id, clean(&e.to_string()))),
+                Err((why, e)) => {
+                    failed.push((id.clone(), clean(&e.to_string())));
+                    failures.insert(id, why);
+                }
                 Ok(rows) => all.extend(rows.into_iter().filter(|r| kinds.iter().any(|k| k.accepts(r.kind))).map(|r| {
                     let separation_arcsec = (q.pos.separation(&r.pos) * 100.0).round() / 100.0;
                     let f = Found {
@@ -103,6 +126,8 @@ impl Engine {
             filter: kinds,
             asked,
             failed,
+            failures,
+            replaced,
             objects: merge(all),
         }
     }

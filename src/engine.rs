@@ -2,14 +2,16 @@
 use crate::geo::{Observatory, Position, decimal_year, julian_date};
 use crate::host::{Galaxy, Shape};
 use crate::model::*;
-use crate::net::{Failing, Net, check_status, host_of};
+use crate::net::{Answer, Failing, Net, check_status, host_of};
 use crate::sources::{Protocol, Source};
 use crate::store::{self, Health};
+use crate::trace::{self, Attempt, Problem};
 use crate::{local, skybot, votable};
 use chrono::{DateTime, TimeDelta, Timelike, Utc};
 use reqwest::{StatusCode, Url};
 use rusqlite::Connection;
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use std::time::Instant;
@@ -23,6 +25,8 @@ pub struct Engine {
     pub db: Mutex<Connection>,
     /// Checks ask failing servers every time; lookups leave them alone for a while.
     pub insist: bool,
+    /// Nothing at all could be reached: the fault is ours, so it is not held against any source.
+    pub offline: AtomicBool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -382,6 +386,12 @@ const PATIENCE: Duration = Duration::from_secs(20);
 /// Between one partial result and the next.
 const PAUSE: Duration = Duration::from_secs(5);
 
+/// Which catalogues cover each position, and what went wrong if that could not be known for all.
+struct Coverage {
+    maps: Vec<HashMap<String, bool>>,
+    problem: Option<String>,
+}
+
 /// What a source says about each question of a field. `None`: ask that one on its own.
 type Answers = Vec<Option<Result<Vec<Row>, Error>>>;
 
@@ -452,7 +462,7 @@ fn groups(sources: &[Source]) -> Vec<Vec<(usize, Source)>> {
 
 impl Engine {
     pub fn new(insist: bool) -> Result<Self, String> {
-        Ok(Self { net: Net::new()?, db: Mutex::new(store::open()?), insist })
+        Ok(Self { net: Net::new()?, db: Mutex::new(store::open()?), insist, offline: AtomicBool::new(false) })
     }
 
     pub fn with_db<T>(&self, f: impl FnOnce(&Connection) -> T) -> T {
@@ -467,18 +477,27 @@ impl Engine {
                 .collect()
         });
         let read = |v: &str| {
-            let (times, last) = v.split_once('|')?;
-            Some(Failing { times: times.parse().ok()?, last: last.parse().ok()? })
+            let mut v = v.splitn(4, '|');
+            let (times, last) = (v.next()?.parse().ok()?, v.next()?.parse().ok()?);
+            let problem = Problem::from_code(v.next()?)?;
+            Some(Failing { times, last, problem, why: v.next().unwrap_or_default().into() })
         };
         self.net.recall(v.unwrap_or_default().into_iter().filter_map(|(h, v)| Some((h, read(&v)?))).collect());
     }
 
     pub fn save_down(&self) {
+        if self.offline.load(Ordering::Relaxed) {
+            return;
+        }
         // Only a speed hint: if it cannot be saved, nothing is lost.
         let _ = self.with_db(|d| -> rusqlite::Result<()> {
             d.execute("DELETE FROM meta WHERE key LIKE 'down:%'", [])?;
             for (h, f) in self.net.failing().iter().filter(|(_, f)| f.recent(Utc::now())) {
-                store::set_meta(d, &format!("down:{h}"), &format!("{}|{}", f.times, f.last.to_rfc3339()))?;
+                store::set_meta(
+                    d,
+                    &format!("down:{h}"),
+                    &format!("{}|{}|{}|{}", f.times, f.last.to_rfc3339(), f.problem.code(), f.why),
+                )?;
             }
             Ok(())
         });
@@ -490,7 +509,15 @@ impl Engine {
 
     async fn once(&self, f: &Source, base: &str, a: Ask<'_>) -> Result<Vec<Row>, Error> {
         let r = self.net.get(address(f, base, a)?, MAX_BYTES, f.seconds, !self.insist).await?;
-        if let Err(e) = check_status(&r) {
+        let rows = Self::understand(f, a, &r);
+        if let Err(e) = &rows {
+            trace::spoiled(r.page, e);
+        }
+        rows
+    }
+
+    fn understand(f: &Source, a: Ask<'_>, r: &Answer) -> Result<Vec<Row>, Error> {
+        if let Err(e) = check_status(r) {
             // A 400 with a VOTable inside tells which column is missing: use it.
             return match (r.text().map(|t| votable::read(t, true)), e) {
                 (Ok(Err(Error::Contract(m))), Error::Contract(h)) => Err(bad(format!("{h}: {}", clean(&m)))),
@@ -523,9 +550,8 @@ impl Engine {
         let n = f.urls.len();
         let urls = self.net.order(&f.urls);
         for base in urls {
-            let host = host_of(base);
-            if !self.insist && self.net.is_hopeless(&host) {
-                reason = Some(both(reason, Error::Outage(format!("{host}: left alone, it keeps failing"))));
+            if let (false, Some(e)) = (self.insist, self.net.left_alone(&host_of(base))) {
+                reason = Some(both(reason, e));
                 continue;
             }
             let start = Instant::now();
@@ -590,7 +616,7 @@ impl Engine {
                 return Ok(());
             }
             let hour = url.replace(".csv.zip", &format!("_{:02}.csv.zip", next.hour() + 1));
-            let Ok(zip) = self.download(&hour, 5_000_000).await else { return Ok(()) };
+            let (Ok(zip), _) = trace::follow("tns", self.download(&hour, 5_000_000)).await else { return Ok(()) };
             if !self.write(move |db| local::update_tns(db, zip, next)).await? {
                 return Ok(());
             }
@@ -607,7 +633,13 @@ impl Engine {
     }
 
     /// Whether each catalogue with a map covers each position. Nothing about those that could not be known.
-    async fn coverage(&self, sources: &[Source], qs: &[Question]) -> Vec<HashMap<String, bool>> {
+    async fn coverage(&self, sources: &[Source], qs: &[Question]) -> Coverage {
+        let (maps, attempts) = trace::follow("(coverage)", self.coverage_maps(sources, qs)).await;
+        let problem = attempts.iter().rev().find(|a| a.failed()).map(Attempt::line);
+        Coverage { maps, problem }
+    }
+
+    async fn coverage_maps(&self, sources: &[Source], qs: &[Question]) -> Vec<HashMap<String, bool>> {
         let ids: Vec<&String> = sources.iter().filter_map(|f| f.moc.as_ref()).collect();
         let list = |v: &[&String]| v.iter().map(|m| format!("ID={m}")).collect::<Vec<_>>().join("||");
         let mut known = HashMap::new();
@@ -668,7 +700,9 @@ impl Engine {
         check_status(&r)?;
         let v: HashSet<String> = r.text()?.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
         if v.iter().any(|l| l.contains(['<', ' ']) || !l.contains('/')) {
-            return Err(bad("the coverage service did not return identifiers"));
+            let e = bad("the coverage service did not return identifiers");
+            trace::spoiled(r.page, &e);
+            return Err(e);
         }
         Ok(v)
     }
@@ -679,7 +713,7 @@ impl Engine {
         let asked = radii.iter().copied().fold(0.0, f64::max);
         let Some(first) = all.first() else { return vec![] };
         for base in self.net.order(&first.urls) {
-            if !self.insist && self.net.is_hopeless(&host_of(base)) {
+            if !self.insist && self.net.left_alone(&host_of(base)).is_some() {
                 continue;
             }
             let Ok(u) = shared_address(all, base, pos, asked) else { return nothing() };
@@ -689,8 +723,12 @@ impl Engine {
             }
             match r.text().and_then(votable::read_all) {
                 Ok(t) => return all.iter().zip(radii).map(|(f, radius)| share(f, &t, pos, asked, *radius)).collect(),
-                Err(Error::Outage(_)) => continue,
-                Err(_) => return nothing(),
+                Err(e) => {
+                    trace::spoiled(r.page, &e);
+                    if !matches!(e, Error::Outage(_)) {
+                        return nothing();
+                    }
+                }
             }
         }
         nothing()
@@ -738,43 +776,62 @@ impl Engine {
     async fn reports(&self, group: Vec<(usize, Source)>, qs: Vec<Question>) -> Vec<(usize, Vec<Report>)> {
         let start = Instant::now();
         let mut shared: Vec<Option<Vec<Row>>> = group.iter().map(|_| None).collect();
+        let mut together_attempts = vec![];
         let (centre, extent) = around(&qs);
         if group.len() > 1 {
             let wide: Vec<Source> =
                 group.iter().map(|x| if qs.len() > 1 { x.1.widened(extent) } else { x.1.clone() }).collect();
             let own = |f: &Source| qs.iter().map(|q| f.radius.max(minimum_radius(f, *q))).fold(0.0, f64::max);
             let radii: Vec<f64> = wide.iter().map(|f| extent + own(f)).collect();
-            shared = self.ask_together(&wide.iter().collect::<Vec<_>>(), centre, &radii).await;
+            let who = group.iter().map(|x| x.1.id.as_str()).collect::<Vec<_>>().join("+");
+            let wide: Vec<&Source> = wide.iter().collect();
+            (shared, together_attempts) = trace::follow(&who, self.ask_together(&wide, centre, &radii)).await;
+            together_attempts.iter_mut().for_each(|a| a.shared = true);
         }
         let one = async |n: usize, f: Source, rows: Option<Vec<Row>>| {
-            let answers = match rows {
-                Some(rows) => qs.iter().map(|q| Some(Ok(portion(&f, &rows, *q)))).collect(),
-                None => self.ask_field(&f, &qs).await,
+            let (answers, own) = match rows {
+                Some(rows) => (qs.iter().map(|q| Some(Ok(portion(&f, &rows, *q)))).collect(), vec![]),
+                None => trace::follow(&f.id, self.ask_field(&f, &qs)).await,
             };
-            (n, together(qs.iter().zip(answers).map(|(q, a)| self.report(&f, *q, start, a))).await)
+            let before = [together_attempts.as_slice(), &own].concat();
+            (n, together(qs.iter().zip(answers).map(|(q, a)| self.report(&f, *q, start, a, &before))).await)
         };
         together(group.into_iter().zip(shared).map(|((n, f), rows)| one(n, f, rows))).await
     }
 
-    async fn report(&self, f: &Source, q: Question, start: Instant, shared: Option<Result<Vec<Row>, Error>>) -> Report {
+    async fn report(
+        &self,
+        f: &Source,
+        q: Question,
+        start: Instant,
+        shared: Option<Result<Vec<Row>, Error>>,
+        before: &[Attempt],
+    ) -> Report {
         let minimum = minimum_radius(f, q);
         let mut radius = f.radius.max(minimum);
         let ask = |radius| Ask { pos: q.pos, radius, date: q.date, observatory: q.observatory, kinds: &[] };
-        let mut r = match shared {
-            Some(r) => r,
-            None => self.ask(f, ask(radius)).await,
-        };
         let mut detail = None;
-        if matches!(r, Err(Error::Truncated(_))) && radius > minimum {
-            r = self.ask(f, ask(minimum)).await;
-            radius = minimum;
-            detail = Some(format!("crowded field: radius cut to {minimum:.0}\""));
-        }
+        let asking = async {
+            let mut r = match shared {
+                Some(r) => r,
+                None => self.ask(f, ask(radius)).await,
+            };
+            if matches!(r, Err(Error::Truncated(_))) && radius > minimum {
+                r = self.ask(f, ask(minimum)).await;
+                radius = minimum;
+                detail = Some(format!("crowded field: radius cut to {minimum:.0}\""));
+            }
+            r
+        };
+        let (r, own) = trace::follow(&f.id, asking).await;
+        let attempts = [before, &own].concat();
+        let mut failure = None;
         let health = self.health(&f.id);
         let (mut matches, mut galaxies) = (vec![], vec![]);
         let status = match r {
             Err(e) => {
                 detail = Some(clean(&e.to_string()));
+                failure = Some(self.explain(f, &attempts, &e));
                 Status::Failed
             }
             Ok(rows) => {
@@ -821,8 +878,31 @@ impl Engine {
             coverage_known: f.all_sky,
             last_good_check: health.last_good,
             ms: start.elapsed().as_millis() as u64,
+            failure,
+            attempts,
             matches: without_repeats(matches),
             galaxies,
+        }
+    }
+
+    /// Why a source gave no answer, with what the log knows about it.
+    pub fn explain(&self, f: &Source, attempts: &[Attempt], e: &Error) -> trace::Failure {
+        let problem = match e {
+            // Nothing on the network failed, or it did and the copy was too old to do without it.
+            Error::Outage(_) if f.protocol.is_local() && !attempts.iter().any(Attempt::failed) => Problem::StaleCopy,
+            e => trace::main_problem(attempts, Some(e)),
+        };
+        let mut x = trace::failure(problem, f.essential.as_deref());
+        let (since, last) = self.with_db(|d| store::streak(d, &f.id)).unwrap_or_default();
+        (x.failing_since, x.last_answer) = (since, last);
+        x
+    }
+
+    /// Writes down how each source did, so that `astrocrab log` can tell. It never keeps where one looked.
+    pub fn log(&self, command: &str, entries: &[store::Entry]) {
+        // A lookup is worth more than its log.
+        if let Err(e) = self.with_db(|d| store::log(d, command, entries)) {
+            eprintln!("warning: the log could not be written: {e}");
         }
     }
 
@@ -845,7 +925,7 @@ impl Engine {
             tasks.spawn(async move { me.reports(group, qs).await });
         }
         let mut coverage = std::pin::pin!(self.coverage(&sources, &qs));
-        let mut covered: Option<Vec<HashMap<String, bool>>> = None;
+        let mut covered: Option<Coverage> = None;
         let mut got: Vec<Option<Vec<Report>>> = vec![None; sources.len()];
         let mut backups: Vec<(usize, Option<tokio::task::AbortHandle>)> =
             (0..sources.len()).filter(|n| sources[*n].backup_of.is_some()).map(|n| (n, None)).collect();
@@ -892,13 +972,20 @@ impl Engine {
                                 waiting(n).then(|| vec![self.pending(&sources[n], start.elapsed()); qs.len()])
                             }).map(|r| (n, r)))
                             .collect();
-                        tell(arrange(&sources, so_far, covered.as_deref(), qs.len()));
+                        tell(arrange(&sources, so_far, covered.as_ref(), qs.len()));
                     }
                 }
             }
         }
+        let entries: Vec<store::Entry> = got.iter().flatten().filter_map(|v| store::Entry::of(v)).collect();
+        let all = got.iter().flatten().flatten().map(|r| (r.status, r.attempts.as_slice()));
+        let offline = trace::nothing_works(all);
+        self.offline.store(offline, Ordering::Relaxed);
+        if !offline {
+            self.log("look", &entries);
+        }
         let all = got.into_iter().enumerate().filter_map(|(n, r)| Some((n, r?))).collect();
-        arrange(&sources, all, covered.as_deref(), qs.len())
+        arrange(&sources, all, covered.as_ref(), qs.len())
     }
 
     fn pending(&self, f: &Source, so_far: Duration) -> Report {
@@ -912,6 +999,8 @@ impl Engine {
             coverage_known: f.all_sky,
             last_good_check: self.health(&f.id).last_good,
             ms: so_far.as_millis() as u64,
+            failure: None,
+            attempts: vec![],
             matches: vec![],
             galaxies: vec![],
         }
@@ -941,19 +1030,23 @@ async fn together<T>(all: impl Iterator<Item = impl Future<Output = T>>) -> Vec<
 fn arrange(
     sources: &[Source],
     all: Vec<(usize, Vec<Report>)>,
-    covered: Option<&[HashMap<String, bool>]>,
+    covered: Option<&Coverage>,
     positions: usize,
 ) -> Vec<Vec<Report>> {
     let mut out: Vec<Vec<Report>> = vec![vec![]; positions];
     for (n, reports) in all {
         for (i, mut r) in reports.into_iter().enumerate() {
-            let map = sources[n].moc.as_ref().and_then(|m| covered?.get(i)?.get(m));
+            let map = sources[n].moc.as_ref().and_then(|m| covered?.maps.get(i)?.get(m));
             if let Some(inside) = map {
                 r.coverage_known = true;
                 // Coverage only qualifies an empty answer; it never skips a question or hides a failure.
                 if r.status == Status::Empty && !inside {
                     r.status = Status::NotCovered;
                 }
+            } else if let (Status::Empty, Some(_), None, Some(why)) =
+                (r.status, &sources[n].moc, &r.detail, covered.and_then(|c| c.problem.as_ref()))
+            {
+                r.detail = Some(format!("no way to know whether it covers this point: {why}"));
             }
             out[i].push(r);
         }

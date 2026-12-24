@@ -14,4 +14,5 @@ pub mod skybot;
 pub mod sources;
 pub mod store;
 pub mod sweep;
+pub mod trace;
 pub mod votable;
