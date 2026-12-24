@@ -235,7 +235,11 @@ pub fn decide(pos: Position, error: f64, date: String, sources: Vec<Report>, swe
     } else if !firm.is_empty() {
         (Verdict::Listed, "it is in catalogues, but none says what it is".into())
     } else if !matches.is_empty() {
-        (Verdict::Uncertain, "only marginal matches".into())
+        if missing.is_empty() {
+            (Verdict::Uncertain, "only marginal matches".into())
+        } else {
+            (Verdict::Inconclusive, format!("only marginal matches, and no answer from: {}", missing.join(", ")))
+        }
     } else if swept > 0 {
         (Verdict::Uncertain, format!("only {swept} minor catalogue records match; check them by hand"))
     } else if !missing.is_empty() {
@@ -332,6 +336,9 @@ mod tests {
         assert_eq!(r.verdict, Verdict::NotFound);
         let r = see(vec![report("a", Some("g"), Status::Failed, &[]), report("b", Some("g"), Status::Empty, &[])]);
         assert_eq!(r.verdict, Verdict::NotFound, "the second route covers the group");
+        let near = [row(4.0, Kind::Variable, true)];
+        let r = see(vec![report("a", None, Status::Match, &near), report("b", Some("b"), Status::Failed, &[])]);
+        assert_eq!(r.verdict, Verdict::Inconclusive, "a marginal match does not make up for a missing source");
     }
 
     #[test]

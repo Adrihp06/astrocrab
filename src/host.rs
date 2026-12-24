@@ -97,6 +97,17 @@ fn measured(g: &Galaxy, pos: Position) -> Host {
     }
 }
 
+/// Classic catalogue names say more than those with coordinates, and those more than bare numbers.
+fn fame(name: &str) -> u8 {
+    let classic = ["NGC", "IC", "MESSIER", "UGC", "ESO", "MCG"];
+    match name {
+        n if classic.iter().any(|c| n.starts_with(c)) => 3,
+        n if n.starts_with("PGC") => 2,
+        n if n.starts_with(|c: char| c.is_ascii_alphabetic()) => 1,
+        _ => 0,
+    }
+}
+
 /// The same galaxy in several sources becomes one, with the largest ellipse and the first redshift.
 fn merge(all: Vec<Galaxy>) -> Vec<Galaxy> {
     let radius = |g: &Galaxy| g.shape.map_or(0.0, |s| s.radius_arcsec);
@@ -105,13 +116,13 @@ fn merge(all: Vec<Galaxy>) -> Vec<Galaxy> {
     let mut out: Vec<(Galaxy, Vec<String>)> = vec![];
     for g in all {
         // Large galaxies have a blurred centre, and their catalogues are old.
-        match out.iter_mut().find(|(o, _)| o.pos.separation(&g.pos) <= (radius(o) * 0.15).clamp(3.0, 20.0)) {
+        match out.iter_mut().find(|(o, _)| o.pos.separation(&g.pos) <= (radius(o) * 0.2).clamp(3.0, 20.0)) {
             Some((o, sources)) => {
                 if !sources.contains(&g.source) {
                     sources.push(g.source);
                 }
                 o.redshift = o.redshift.or(g.redshift);
-                if o.name.starts_with('(') {
+                if fame(&g.name) > fame(&o.name) {
                     o.name = g.name;
                 }
             }
@@ -199,6 +210,7 @@ mod tests {
     fn pieces_of_a_galaxy_do_not_compete_and_twins_merge() {
         let mut twin = galaxy("ned", -59.0, 0.0, None);
         twin.redshift = Some(0.02);
+        twin.name = "NGC 1".into();
         let v = vec![
             galaxy("piece", 1.0, 0.0, Some((3.0, 1.0, 0.0))),
             galaxy("pgc", -60.0, 0.0, Some((90.0, 1.0, 0.0))),
@@ -206,7 +218,7 @@ mod tests {
         ];
         let (best, all) = rank(P, v);
         let h = best.unwrap().host;
-        assert!(all.len() == 1 && h.sources == ["pgc", "ned"] && h.name == "pgc");
+        assert!(all.len() == 1 && h.sources == ["pgc", "ned"] && h.name == "NGC 1");
         // 60" at z = 0.02 are some 24 kpc.
         assert!((h.separation_kpc.unwrap() - 24.3).abs() < 0.3, "{:?}", h.separation_kpc);
     }

@@ -4,7 +4,7 @@
 The objects come from catalogues it does not read, moved by a random error like that of a real
 detection. It only uses the standard library.
 
-    python3 scripts/benchmark.py sample truth.json positions.csv
+    python3 scripts/benchmark.py sample truth.json positions.csv [SEED]
     astrocrab batch positions.csv > answers.jsonl
     python3 scripts/benchmark.py score truth.json answers.jsonl
 """
@@ -71,7 +71,7 @@ def asteroids(n, rng):
 
 
 def sample():
-    rng = random.Random(1054)
+    rng = random.Random(int(sys.argv[4]) if len(sys.argv) > 4 else 1054)
     all_ = []
 
     def add(kind, rows, position, error, **extra):
@@ -92,7 +92,7 @@ def sample():
     add("variable", vizier("II/366/catv2021", 600_000, 30, rng, [*P, "ASASSN-V", "Type"], Type="!=VAR"), degrees, 0.7, id=lambda r: r["ASASSN-V"])
     add("cataclysmic", vizier("B/cb/cbdata", 1400, 20, rng, [*P, "Name", "epos"], epos="1"), degrees, 1.0, id=lambda r: r["Name"])
     add("quasar", vizier("VII/258/vv10", 168_000, 30, rng, [*P, "Name", "n_RAJ2000"], n_RAJ2000="O"), degrees, 1.0, id=lambda r: r["Name"])
-    add("galaxy", vizier("VII/155/rc3", 23_000, 30, rng, [*P, "name", "PGC"]), degrees, 4.0, id=lambda r: r["PGC"])
+    add("galaxy", vizier("J/ApJS/199/26/table3", 44_599, 30, rng, [*P, "CAT"]), degrees, 1.5, id=lambda r: r["CAT"])
     now = 2026.98
     add("white dwarf", vizier("J/MNRAS/508/3877/maincat", 1_280_000, 20, rng, ["GaiaEDR3", "RA_ICRS", "DE_ICRS", "pmRA", "pmDE", "Pwd"], Pwd=">0.9"),
         lambda r: moved(float(r["RA_ICRS"]), float(r["DE_ICRS"]), float(r["pmRA"]) / 1000 * (now - 2016), float(r["pmDE"]) / 1000 * (now - 2016)),

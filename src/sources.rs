@@ -36,6 +36,10 @@ pub struct Columns {
     pub pmdec: Option<String>,
     pub epoch: Option<String>,
     pub redshift: Option<String>,
+    /// Parallax and its error. With `pm_error`, they tell a star of our Galaxy.
+    pub parallax: Option<[String; 2]>,
+    /// Errors of `pmra` and `pmdec`
+    pub pm_error: Option<[String; 2]>,
     #[serde(default)]
     pub shape: ShapeColumns,
 }
@@ -168,9 +172,16 @@ impl Source {
         (k, self.reliable && !matches!(k, Kind::Other | Kind::Unknown))
     }
 
+    /// Whether it measures distances well enough to tell a star.
+    fn tells_stars(&self) -> bool {
+        self.columns.as_ref().is_some_and(|c| c.parallax.is_some() && c.pm_error.is_some())
+    }
+
     /// Whether this source can say that something is of one of these kinds.
     pub fn knows(&self, kinds: &[Kind]) -> bool {
-        self.reliable && self.classes.keys().chain(&self.default_kind).any(|k| kinds.iter().any(|f| f.accepts(*k)))
+        let star = self.tells_stars().then_some(&Kind::Star);
+        let mut known = self.classes.keys().chain(&self.default_kind).chain(star);
+        self.reliable && known.any(|k| kinds.iter().any(|f| f.accepts(*k)))
     }
 
     fn validate(&self) -> Result<(), String> {
@@ -189,6 +200,7 @@ impl Source {
             let mut names = vec![&c.name, &c.ra, &c.dec, &self.table, &self.frame];
             names.extend(&c.error);
             names.extend([&c.class, &c.pmra, &c.pmdec, &c.epoch, &c.redshift].into_iter().flatten());
+            names.extend(c.parallax.iter().chain(&c.pm_error).flatten());
             names.extend(c.shape.names());
             if names.iter().any(|n| !n.chars().all(|c| c.is_ascii_alphanumeric() || "_.".contains(c))) {
                 return e("table or column name not allowed");

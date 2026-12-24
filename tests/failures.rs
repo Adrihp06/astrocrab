@@ -48,6 +48,10 @@ fn reads_the_real_answers() {
     let g = read("gaia", &sample("gaia.xml"), Position { ra: 269.4481, dec: 4.7404 }, 300.0).unwrap();
     let b = g.iter().find(|f| f.name == "4472832822427129472").unwrap();
     assert!(b.pm.unwrap().1 > 10_000.0 && b.epoch == Some(2017.5) && b.error.unwrap() < 1e-4);
+    assert_eq!((b.kind, b.reliable), (Kind::Star, true), "Barnard's star is nearby and moves");
+    let far = g.iter().filter(|f| f.kind == Kind::Unknown).count();
+    assert!(far > 0, "weak parallaxes prove nothing");
+    assert!(source("gaia").knows(&[Kind::Star]) && !source("gaia").knows(&[Kind::Galaxy]));
 
     let v = read("gcvs", &sample("gcvs.xml"), Position { ra: 291.3663, dec: 42.7844 }, 5.0).unwrap();
     assert_eq!((v[0].name.as_str(), v[0].kind), ("RR Lyr", Kind::Variable));

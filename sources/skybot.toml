@@ -1,8 +1,9 @@
+# It takes 2 to 50 s depending on the moment.
 id = "skybot"
 title = "SkyBoT (asteroids and comets)"
 country = "France"
 protocol = "skybot"
-seconds = 45
+seconds = 90
 urls = ["https://ssp.imcce.fr/webservices/skybot/api/conesearch.php"]
 essential = "skybot"
 radius = 60.0

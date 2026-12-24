@@ -138,7 +138,7 @@ fn wanted_columns(f: &Source) -> Vec<String> {
             c.epoch.as_ref(),
             c.redshift.as_ref(),
         ]);
-        let all = all.chain(c.shape.names().map(Some));
+        let all = all.chain(c.shape.names().chain(c.parallax.iter().chain(&c.pm_error).flatten()).map(Some));
         for n in all.flatten() {
             if !v.contains(n) {
                 v.push(n.clone());
@@ -191,6 +191,15 @@ pub fn interpret(f: &Source, t: &votable::Table) -> Result<Vec<Row>, Error> {
     let motion = ["mas/yr", "mas.yr**-1", "mas.yr-1"];
     let (class, pmra, pmdec) = (optional(&c.class, &[])?, optional(&c.pmra, &motion)?, optional(&c.pmdec, &motion)?);
     let (epoch, redshift) = (optional(&c.epoch, &["yr"])?, optional(&c.redshift, &[""])?);
+    let pair = |v: &Option<[String; 2]>, units: &[&str]| -> Result<Option<(usize, usize)>, Error> {
+        let Some([a, b]) = v else { return Ok(None) };
+        let (a, b) = (t.column(a)?, t.column(b)?);
+        match [a, b].into_iter().find(|i| !units.contains(&unit(*i))) {
+            Some(i) => Err(wrong(i)),
+            None => Ok(Some((a, b))),
+        }
+    };
+    let (parallax, pm_error) = (pair(&c.parallax, &["mas"])?, pair(&c.pm_error, &motion)?);
     let s = &c.shape;
     let diameter = optional(&s.diameter, &["arcmin"])?;
     let log_diameter = optional(&s.log_diameter, &["log(0.1arcmin)"])?;
@@ -221,7 +230,22 @@ pub fn interpret(f: &Source, t: &votable::Table) -> Result<Vec<Row>, Error> {
                 error = Some(error.unwrap_or(0.0).max(e * factor));
             }
         }
-        let (kind, reliable) = f.classify(k.as_deref());
+        let (mut kind, mut reliable) = f.classify(k.as_deref());
+        let both = |p: Option<(usize, usize)>| -> Result<Option<(f64, f64)>, Error> {
+            Ok(match p {
+                Some((a, b)) => value(a)?.zip(value(b)?),
+                None => None,
+            })
+        };
+        let pm = maybe(pmra)?.zip(maybe(pmdec)?);
+        let mut class = k.as_deref().map(clean);
+        if let (Some((plx, e)), Some((x, y)), Some((ex, ey))) = (both(parallax)?, pm, both(pm_error)?)
+            && kind == Kind::Unknown
+            && plx > STAR_SIGMA * e
+            && (x / ex).hypot(y / ey) > STAR_SIGMA
+        {
+            (kind, reliable, class) = (Kind::Star, f.reliable, Some("star, by its parallax and motion".into()));
+        }
         let radius = maybe(diameter)?
             .map(|d| d * 30.0)
             .or(maybe(log_diameter)?.map(|l| 10f64.powf(l) * 3.0))
@@ -236,17 +260,20 @@ pub fn interpret(f: &Source, t: &votable::Table) -> Result<Vec<Row>, Error> {
             axes = (1.0 - e) / (1.0 + e);
             towards = Some(y.atan2(x).to_degrees() / 2.0);
         }
+        if matches!(kind, Kind::Unknown | Kind::Other | Kind::Star | Kind::Variable) && is_supernova_name(&r[name]) {
+            (kind, reliable) = (Kind::Supernova, f.reliable);
+        }
         // PGC lists every alias in one cell, separated by runs of spaces.
         let label = if log_diameter.is_some() { r[name].split("  ").next().unwrap_or("") } else { &r[name] };
         let row = Row {
             error,
             kind,
             reliable,
-            pm: maybe(pmra)?.zip(maybe(pmdec)?),
+            pm,
             epoch: maybe(epoch)?.or(f.epoch),
             shape: radius.map(|radius_arcsec| Shape { radius_arcsec, axis_ratio: axes, angle: towards }),
             redshift: maybe(redshift)?.filter(|z| *z > 0.0),
-            class: k.as_deref().map(clean),
+            class,
             ..Row::new(
                 if label.is_empty() { "(unnamed)".into() } else { clean(label) },
                 Position::new(a, d).map_err(bad)?,
@@ -258,6 +285,15 @@ pub fn interpret(f: &Source, t: &votable::Table) -> Result<Vec<Row>, Error> {
         }
     }
     Ok(out)
+}
+
+/// Parallax and motion this many times their errors: near enough to be a star of our Galaxy.
+const STAR_SIGMA: f64 = 5.0;
+
+/// Supernovae have names that nothing else has, whatever type the catalogue gives them.
+fn is_supernova_name(name: &str) -> bool {
+    let year = name.strip_prefix("SN").map(str::trim_start).unwrap_or("").as_bytes();
+    year.len() > 4 && year[..4].iter().all(u8::is_ascii_digit) && year[4].is_ascii_alphabetic()
 }
 
 /// Every row must lie where we asked. Catches RA in hours or swapped columns.
@@ -360,7 +396,7 @@ impl Engine {
             let start = Instant::now();
             let mut r = self.once(f, base, a).await;
             // Without a mirror, a quick failure deserves another try. A slow one does not.
-            if n == 1 && matches!(r, Err(Error::Outage(_))) && start.elapsed().as_secs() < 15 {
+            if n == 1 && matches!(r, Err(Error::Outage(_))) && start.elapsed().as_secs() < 20 {
                 tokio::time::sleep(std::time::Duration::from_secs(2)).await;
                 r = self.once(f, base, a).await;
             }

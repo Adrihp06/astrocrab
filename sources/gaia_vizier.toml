@@ -18,6 +18,8 @@ dec = "DE_ICRS"
 error = ["e_RA_ICRS"]
 pmra = "pmRA"
 pmdec = "pmDE"
+parallax = ["Plx", "e_Plx"]
+pm_error = ["e_pmRA", "e_pmDE"]
 
 [[canaries]]
 kind = "known"

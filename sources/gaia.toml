@@ -22,6 +22,8 @@ error = ["ra_error", "dec_error"]
 pmra = "pmra"
 pmdec = "pmdec"
 epoch = "ref_epoch"
+parallax = ["parallax", "parallax_error"]
+pm_error = ["pmra_error", "pmdec_error"]
 
 [[canaries]]
 kind = "known"
