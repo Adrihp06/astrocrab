@@ -1,7 +1,9 @@
 //! Astrocrab: is this object already catalogued? The design is in docs/design.md.
+pub mod archive;
 pub mod bulk;
 pub mod check;
 pub mod engine;
+pub mod ephemeris;
 pub mod fits;
 pub mod geo;
 pub mod host;
@@ -17,4 +19,5 @@ pub mod sources;
 pub mod store;
 pub mod sweep;
 pub mod trace;
+pub mod transits;
 pub mod votable;

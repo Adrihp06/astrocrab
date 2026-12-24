@@ -95,6 +95,16 @@ The contract is in [known-at.md](known-at.md). Why it is so:
 - `lastmodified` could prove that some present values are old, but nobody promises that it moves with every change. It is only given, and never
   used to call something known.
 
+## Local transits
+
+The contract is in [local-transits.md](local-transits.md). Why it is so:
+
+- Its rows are in tables of their own. Older versions write whole rows in `local`, so that table can never change.
+- Epochs are kept as text, and the whole days are taken apart before reading the fraction. Against exact decimals
+  ([script](../scripts/transits_exact.py)) the differences are right to 1e-12 days.
+- The archive says that `TIC` is a name (`TIC 158561566`) in `ps` and a number in `toi`, and writes the time system in 14 ways, or not at all.
+- The minimum number of rows for `ps` counts planets, because one planet can have over 30 rows.
+
 ## Fields and partial results
 
 Positions of a batch within 8' and with the same date and observatory form a field. Each source gets one circle that holds them all,

@@ -234,7 +234,7 @@ pub fn read_with_past(base: &Path) -> Result<(Snapshot, past::Past), String> {
 }
 
 /// What `f` reads, once nothing changed while it was reading.
-fn steady<T>(base: &Path, f: impl Fn(&Connection) -> Result<T, String>) -> Result<T, String> {
+pub(crate) fn steady<T>(base: &Path, f: impl Fn(&Connection) -> Result<T, String>) -> Result<T, String> {
     let fail = |e: String| format!("{} cannot be read: {e}", base.display());
     let look = || {
         stamp(base).map_err(|e| match e.kind() {
@@ -322,7 +322,7 @@ fn read_rows(t: &Connection) -> Result<Snapshot, String> {
     Ok(all)
 }
 
-pub fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 

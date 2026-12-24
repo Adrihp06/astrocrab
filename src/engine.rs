@@ -582,14 +582,14 @@ impl Engine {
         self.with_db(|d| local::is_current(d, &f.id, Utc::now(), limit)).map_err(|e| r.err().unwrap_or(e))
     }
 
-    async fn download(&self, url: &str, max: usize) -> Result<Vec<u8>, Error> {
+    pub(crate) async fn download(&self, url: &str, max: usize) -> Result<Vec<u8>, Error> {
         let u = Url::parse(url).map_err(|e| bad(e.to_string()))?;
         let r = self.net.get(u, max, 180, false).await?;
         check_status(&r)?;
         Ok(r.body)
     }
 
-    async fn write<T: Send + 'static>(
+    pub(crate) async fn write<T: Send + 'static>(
         &self,
         job: impl FnOnce(&mut Connection) -> Result<T, Error> + Send + 'static,
     ) -> Result<T, Error> {

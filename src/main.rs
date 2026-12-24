@@ -1,11 +1,12 @@
 use astrocrab::engine::{Engine, Question, fields};
+use astrocrab::ephemeris::Thresholds;
 use astrocrab::fits;
 use astrocrab::geo::{Observatory, Position, decimal_year, parse_angle};
-use astrocrab::model::{Kind, Match, Outcome, Status, Verdict, decide};
+use astrocrab::model::{Error, Kind, Match, Outcome, Status, Verdict, decide};
 use astrocrab::region::Region;
 use astrocrab::sources::{self, Source};
 use astrocrab::trace::{self, Attempt, Failure};
-use astrocrab::{bulk, check, local, past, registry, store};
+use astrocrab::{archive, bulk, check, local, past, registry, store, transits};
 use chrono::{DateTime, Utc};
 use clap::{Args, Parser, Subcommand};
 use std::process::ExitCode;
@@ -178,15 +179,54 @@ enum Local {
     },
     /// Add an old daily file of TNS (.csv.zip or .csv) to the history that --known-at uses, without any network
     LoadTns { file: std::path::PathBuf },
+    /// Say what the copies list for many TESS stars (TIC), and compare a period and an epoch with it, without any
+    /// network and without writing anything. Reads one JSON object per line, `{"id": "a", "tic": 307210830,
+    /// "period_days": 3.69, "epoch": 1356.2, "epoch_system": "BTJD"}`. It is evidence, not a verdict. See
+    /// docs/local-transits.md
+    Transits {
+        /// The least that a copy must reach to say `absent`: toi=2026-12-24T11:00:00Z. Can be repeated
+        #[arg(long, value_name = "SOURCE=UTC", value_parser = transits::parse_need)]
+        need: Vec<(&'static str, DateTime<Utc>)>,
+        #[command(flatten)]
+        limits: Limits,
+    },
     /// Download what is new. Sends no position. Exits with 3 if a copy could not be updated
     Update,
+}
+
+/// Where `local transits` draws its lines. The header repeats them.
+#[derive(Args)]
+struct Limits {
+    /// Largest relative difference between periods that agree
+    #[arg(long, value_parser = positive, default_value_t = Thresholds::default().period_tolerance)]
+    period_tolerance: f64,
+    /// Largest difference between epochs that agree, in days
+    #[arg(long, value_parser = positive, default_value_t = Thresholds::default().epoch_tolerance_days)]
+    epoch_tolerance_days: f64,
+    /// The same in parts of the period. The smaller of both counts
+    #[arg(long, value_parser = positive, default_value_t = Thresholds::default().epoch_tolerance_phase)]
+    epoch_tolerance_phase: f64,
+    /// A difference within these sigmas is not called one
+    #[arg(long, value_parser = positive, default_value_t = Thresholds::default().sigmas)]
+    sigmas: f64,
+    /// Error of the periods that have none, relative
+    #[arg(long, value_parser = positive, default_value_t = Thresholds::default().assumed_period_error)]
+    assumed_period_error: f64,
+    /// Error of the epochs that have none, in days
+    #[arg(long, value_parser = positive, default_value_t = Thresholds::default().assumed_epoch_error_days)]
+    assumed_epoch_error_days: f64,
+}
+
+fn positive(s: &str) -> Result<f64, String> {
+    s.parse().ok().filter(|x: &f64| x.is_finite() && *x > 0.0).ok_or("expected a number over 0".into())
 }
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let r = match cli.command {
-        // Before the engine and the async runtime: this one must not even be able to use the network.
+        // Before the engine and the async runtime: these must not even be able to use the network.
         Command::Local(Local::Match { need, known_at }) => local_match(&need, known_at),
+        Command::Local(Local::Transits { need, limits }) => local_transits(&need, limits),
         Command::Local(Local::LoadTns { file }) => load_tns(&file),
         command => tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -224,23 +264,42 @@ fn load_tns(file: &std::path::Path) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
+fn local_transits(need: &[(&'static str, DateTime<Utc>)], l: Limits) -> Result<ExitCode, String> {
+    let thresholds = Thresholds {
+        period_tolerance: l.period_tolerance,
+        epoch_tolerance_days: l.epoch_tolerance_days,
+        epoch_tolerance_phase: l.epoch_tolerance_phase,
+        sigmas: l.sigmas,
+        assumed_period_error: l.assumed_period_error,
+        assumed_epoch_error_days: l.assumed_epoch_error_days,
+    };
+    let copies = transits::read(&bulk::base()?)?;
+    transits::run(&copies, need, &thresholds, Utc::now(), std::io::stdin().lock(), std::io::stdout().lock())?;
+    Ok(ExitCode::SUCCESS)
+}
+
 async fn local_update(engine: &Engine, all: &[Source]) -> ExitCode {
     let mut code = 0;
-    for f in all.iter().filter(|f| f.protocol.is_local()) {
-        let r = engine.refresh(f).await;
+    let mut tell = |id: &str, r: Result<(), Error>| {
         // `refresh` forgives a failure while the copy is recent.
-        let failed = engine.with_db(|d| store::meta(d, &format!("{}_failure", f.id))).is_some_and(|x| !x.is_empty());
+        let failed = engine.with_db(|d| store::meta(d, &format!("{id}_failure"))).is_some_and(|x| !x.is_empty());
         if r.is_err() || failed {
             code = 3;
         }
-        match (engine.with_db(|d| local::describe(d, &f.id)), r) {
-            (Some(text), _) => out!("{:<11} {text}", f.id),
-            (None, Err(e)) => out!("{:<11} no copy: {e}", f.id),
-            (None, Ok(())) => out!("{:<11} no copy", f.id),
+        match (engine.with_db(|d| local::describe(d, id)), r) {
+            (Some(text), _) => out!("{:<11} {text}", id),
+            (None, Err(e)) => out!("{:<11} no copy: {e}", id),
+            (None, Ok(())) => out!("{:<11} no copy", id),
         }
+    };
+    for f in all.iter().filter(|f| f.protocol.is_local()) {
+        tell(&f.id, engine.refresh(f).await);
         if f.id == "tns" {
             out!("{:<11} {}", "tns history", engine.with_db(past::describe));
         }
+    }
+    for table in [&archive::PLANETS, &archive::TOI] {
+        tell(table.id, archive::refresh(engine, table).await);
     }
     ExitCode::from(code)
 }
@@ -495,7 +554,7 @@ async fn run(command: Command, verbose: bool) -> Result<ExitCode, String> {
             print_log(&engine, source.as_deref(), days, limit, j)?;
             Ok(ExitCode::SUCCESS)
         }
-        // `match` never gets here: `main` runs it without an engine.
+        // The others never get here: `main` runs them without an engine.
         Command::Local(_) => Ok(local_update(&engine, &all).await),
         Command::Sources { update, json: j } => {
             if update {
