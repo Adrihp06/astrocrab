@@ -214,7 +214,8 @@ fn stamp(base: &Path) -> std::io::Result<(u64, SystemTime, bool)> {
     Ok((m.len(), m.modified()?, quiet))
 }
 
-/// Everything that the copies hold at one moment, without creating or changing any file.
+/// Everything that the copies hold at one moment, without creating or changing any file. Not for a process that also
+/// writes the base at the same time: see `steady`.
 ///
 /// SQLite wants to create `-wal` and `-shm` next to a base like this one, even just to read it. So:
 /// - with nothing in the log, the base is a plain file: it is read as immutable, and read again if it changed meanwhile;
@@ -234,6 +235,10 @@ pub fn read_with_past(base: &Path) -> Result<(Snapshot, past::Past), String> {
 }
 
 /// What `f` reads, once nothing changed while it was reading.
+///
+/// Only for a process that does not write the base meanwhile, as `local match` and `local transits`. SQLite shares the
+/// `-shm` inside a process: opened here first, to read, a writer would get "attempt to write a readonly database".
+/// Other processes are not affected.
 pub(crate) fn steady<T>(base: &Path, f: impl Fn(&Connection) -> Result<T, String>) -> Result<T, String> {
     let fail = |e: String| format!("{} cannot be read: {e}", base.display());
     let look = || {
@@ -576,7 +581,8 @@ mod tests {
             times.set(times.get() + 1);
             let v = store::meta(c, "x");
             if times.get() == 1 {
-                // A whole update: it opens the base, writes, empties the log into the base and closes.
+                // A whole update: it opens the base, writes, empties the log into the base and closes. In this
+                // same process it can, because a base read as immutable has no `-shm` open.
                 write("new");
             }
             Ok(v)

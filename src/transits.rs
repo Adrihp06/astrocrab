@@ -298,6 +298,7 @@ pub fn parse_need(s: &str) -> Result<(&'static str, DateTime<Utc>), String> {
 }
 
 /// Everything that the copies hold at one moment. A base without these tables is no failure: they are empty.
+/// Not for a process that also writes the base at the same time: see `bulk::read`.
 pub fn read(base: &Path) -> Result<Snapshot, String> {
     bulk::steady(base, |c| {
         // One transaction, so that rows and dates belong together.

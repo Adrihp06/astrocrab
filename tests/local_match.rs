@@ -8,6 +8,8 @@ use std::io::{Cursor, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+mod common;
+
 struct Folder(PathBuf);
 impl Folder {
     fn new(name: &str) -> Self {
@@ -459,7 +461,6 @@ fn no_base_and_a_broken_one() {
 fn an_update_at_the_same_time() {
     let (f, c) = good("writer");
     drop(c);
-    let stop = std::sync::atomic::AtomicBool::new(false);
     let start = Utc::now().date_naive().and_time(NaiveTime::MIN).and_utc() - TimeDelta::days(1);
     let write = |n: i64| {
         // As the real import: everything goes and comes back, with its cutoff, in one transaction. Then it closes.
@@ -474,35 +475,16 @@ fn an_update_at_the_same_time() {
         t.commit().unwrap();
     };
     write(0);
-    std::thread::scope(|s| {
-        s.spawn(|| {
-            for n in 1.. {
-                if stop.load(std::sync::atomic::Ordering::Relaxed) {
-                    return;
-                }
-                write(n);
-            }
-        });
-        let mut seen = std::collections::BTreeSet::new();
-        let problem = (0..40).find_map(|_| {
-            let mut out = vec![];
-            let r = bulk::read(&f.base())
-                .and_then(|x| bulk::run(&x, &[], Utc::now(), at(HIT.0, HIT.1).as_bytes(), &mut out));
-            if let Err(e) = r {
-                return Some(e);
-            }
-            let text = String::from_utf8(out).unwrap();
-            let v: Vec<Value> = text.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
-            let until: DateTime<Utc> = v[0]["sources"]["tns"]["until"].as_str().unwrap().parse().unwrap();
-            let n = (until - start).num_seconds().to_string();
-            let m = v[1]["sources"]["tns"]["matches"].as_array().unwrap();
-            let whole = m.len() == 3000 && m.iter().all(|m| m["name"] == *n);
-            seen.insert(n.clone());
-            (!whole).then(|| format!("{} rows that are not those of {n}", m.len()))
-        });
-        stop.store(true, std::sync::atomic::Ordering::Relaxed);
-        assert_eq!(problem, None);
-        assert!(seen.len() > 1, "it was written meanwhile");
+    common::meanwhile(write, || {
+        let (code, v, e) = feed(command(&f.0, &[]), at(HIT.0, HIT.1).as_bytes());
+        if code != Some(0) {
+            return Err(e);
+        }
+        let until: DateTime<Utc> = v[0]["sources"]["tns"]["until"].as_str().unwrap().parse().unwrap();
+        let n = (until - start).num_seconds().to_string();
+        let m = v[1]["sources"]["tns"]["matches"].as_array().unwrap();
+        let whole = m.len() == 3000 && m.iter().all(|m| m["name"] == *n);
+        if whole { Ok(n) } else { Err(format!("{} rows that are not those of {n}", m.len())) }
     });
 }
 

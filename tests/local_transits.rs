@@ -10,6 +10,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+mod common;
+
 struct Folder(PathBuf);
 impl Folder {
     fn new(name: &str) -> Self {
@@ -851,29 +853,19 @@ fn an_update_at_the_same_time() {
         PLANETS.import(&mut f.open(), &csv(&PLANETS, &rows), start + TimeDelta::seconds(n), 0).unwrap();
     };
     write(0);
-    let stop = std::sync::atomic::AtomicBool::new(false);
-    std::thread::scope(|s| {
-        s.spawn(|| (1..).take_while(|_| !stop.load(std::sync::atomic::Ordering::Relaxed)).for_each(write));
-        let mut seen = std::collections::BTreeSet::new();
-        let problem = (0..40).find_map(|_| {
-            let mut out = vec![];
-            let q = b"{\"id\":\"\",\"tic\":1}\n";
-            let r = transits::read(&f.base())
-                .and_then(|x| transits::run(&x, &[], &Thresholds::default(), Utc::now(), &q[..], &mut out));
-            if let Err(e) = r {
-                return Some(e);
-            }
-            let v: Vec<Value> =
-                String::from_utf8(out).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
-            let until: DateTime<Utc> = v[0]["sources"]["planets"]["until"].as_str().unwrap().parse().unwrap();
-            let n = format!("{} ", (until - start).num_seconds());
-            let all = lists(&v[1]["sources"]["planets"])[0].iter().map(|k| k.to_string()).collect::<Vec<_>>();
-            seen.insert(n.clone());
-            (all.len() != 300 || !all.iter().all(|k| k.starts_with(&n))).then(|| format!("{} not of {n}", all.len()))
-        });
-        stop.store(true, std::sync::atomic::Ordering::Relaxed);
-        assert_eq!(problem, None);
-        assert!(seen.len() > 1, "it was written meanwhile");
+    common::meanwhile(write, || {
+        let (code, v, e) = feed(command(&f.0, &[]), b"{\"id\":\"\",\"tic\":1}\n");
+        if code != Some(0) {
+            return Err(e);
+        }
+        let until: DateTime<Utc> = v[0]["sources"]["planets"]["until"].as_str().unwrap().parse().unwrap();
+        let n = format!("{} ", (until - start).num_seconds());
+        let all = lists(&v[1]["sources"]["planets"])[0].iter().map(|k| k.to_string()).collect::<Vec<_>>();
+        if all.len() == 300 && all.iter().all(|k| k.starts_with(&n)) {
+            Ok(n)
+        } else {
+            Err(format!("{} not of {n}", all.len()))
+        }
     });
     assert!(bulk::read(&f.base()).is_ok(), "and `local match` still reads the same base");
 }

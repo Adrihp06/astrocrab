@@ -9,6 +9,8 @@ use std::io::{Cursor, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+mod common;
+
 struct Folder(PathBuf);
 impl Folder {
     fn new(name: &str) -> Self {
@@ -590,35 +592,18 @@ fn an_update_at_the_same_time() {
         daily(&mut f.open(), &text(day), &list);
     };
     write(0);
-    let stop = std::sync::atomic::AtomicBool::new(false);
-    std::thread::scope(|s| {
-        s.spawn(|| {
-            for n in (1..).take_while(|_| !stop.load(std::sync::atomic::Ordering::Relaxed)) {
-                write(n);
-                // Longer than a read: a base that never rests is refused, not answered.
-                std::thread::sleep(std::time::Duration::from_millis(250));
-            }
-        });
-        let mut seen = std::collections::BTreeSet::new();
-        // Any failure ends the loop before it is reported, so that the writer always stops.
-        let problem = (0..15).find_map(|_| {
-            // As another program: inside this one, closing the file would drop the locks of the writer.
-            let q = json!({"id": "", "ra": 10, "dec": 20, "known_at": "2099-01-01T00:00:00Z"}).to_string();
-            let (code, v, e) = command(&f, &["--known-at", "each"], &q);
-            if code != Some(0) {
-                return Some(e);
-            }
-            let until: DateTime<Utc> = v[0]["known_at"]["until"].as_str().unwrap().parse().unwrap();
-            let n = (until - start).num_days().to_string();
-            seen.insert(n.clone());
-            let m = v[1]["known_at"]["matches"].as_array().unwrap();
-            let whole = m.len() == 100 && m.iter().all(|m| m["known"]["internal_names"] == json!([n]));
-            let step = v[1]["known_at"]["problems"] == json!(["known_at_after_cutoff"]);
-            (!whole || !step).then(|| format!("not one moment: {}", v[1]))
-        });
-        stop.store(true, std::sync::atomic::Ordering::Relaxed);
-        assert_eq!(problem, None);
-        assert!(seen.len() > 1, "it was written meanwhile");
+    common::meanwhile(write, || {
+        let q = json!({"id": "", "ra": 10, "dec": 20, "known_at": "2099-01-01T00:00:00Z"}).to_string();
+        let (code, v, e) = command(&f, &["--known-at", "each"], &q);
+        if code != Some(0) {
+            return Err(e);
+        }
+        let until: DateTime<Utc> = v[0]["known_at"]["until"].as_str().unwrap().parse().unwrap();
+        let n = (until - start).num_days().to_string();
+        let m = v[1]["known_at"]["matches"].as_array().unwrap();
+        let whole = m.len() == 100 && m.iter().all(|m| m["known"]["internal_names"] == json!([n]));
+        let step = v[1]["known_at"]["problems"] == json!(["known_at_after_cutoff"]);
+        if whole && step { Ok(n) } else { Err(format!("not one moment: {}", v[1])) }
     });
 }
 
