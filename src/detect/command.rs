@@ -127,17 +127,17 @@ pub fn run(o: &Options, verbose: bool) -> Result<(), String> {
     let start = Instant::now();
     let threads = o.threads.map_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()), usize::from);
     let place = |e: String| format!("{}: {e}", o.file);
-    let image = read(o, threads).map_err(place)?;
+    let mut image = read(o, threads).map_err(place)?;
     let reading = start.elapsed();
-    let frame = Frame {
+    let mut frame = Frame {
         width: image.width,
         height: image.height,
-        pixels: &image.pixels,
+        pixels: &mut image.pixels,
         gain: image.units.gain,
         saturation: image.units.saturation,
     };
     let settings = Settings { threshold: o.threshold, pixels: o.min_size as usize, threads };
-    let found = detect(&frame, &settings).map_err(place)?;
+    let found = detect(&mut frame, &settings).map_err(place)?;
     let before = Instant::now();
     write(&image, &found, o.json, threads).map_err(|e| format!("could not write the table: {e}"))?;
     tell(&image, &found);
@@ -179,6 +179,9 @@ fn tell(i: &Image, f: &Found) {
     if i.units.arcsine.is_some() {
         eprintln!("note: pixels kept as hyperbolic arcsines (BSOFTEN) were turned into counts");
     }
+    if let Some(v) = f.padding {
+        eprintln!("note: some areas are filled with {v}: those pixels were taken as without data");
+    }
     if let Err(e) = &i.sky {
         eprintln!("note: no positions in the sky, only pixels: {e}");
     }
@@ -191,6 +194,9 @@ const COLUMNS: &str = "ra,dec,name,error_arcsec,x,y,error_pixels,flux,flux_error
 fn digits(v: f64, n: i32) -> String {
     if v == 0.0 || !v.is_finite() {
         return "0".into();
+    }
+    if !(1e-6..1e15).contains(&v.abs()) {
+        return format!("{v:.*e}", n as usize - 1);
     }
     let decimals = (n - 1 - v.abs().log10().floor() as i32).clamp(0, 20) as usize;
     format!("{v:.decimals$}")

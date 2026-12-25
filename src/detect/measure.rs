@@ -33,6 +33,70 @@ pub struct Stamp {
     y: i64,
     side: usize,
     v: Vec<f32>,
+    /// Whether some pixel has no data
+    holes: bool,
+}
+
+const TEETH: usize = 64;
+
+/// A Gaussian along one axis: first pixel and values.
+struct Comb {
+    from: usize,
+    len: usize,
+    w: [f32; TEETH],
+}
+
+impl Comb {
+    /// `None` if it does not fit here.
+    fn new(centre: f64, sigma: f64, side: usize) -> Option<Self> {
+        let from = (centre - 4.0 * sigma).ceil().max(0.0);
+        let to = (centre + 4.0 * sigma).floor().min(side as f64 - 1.0);
+        let len = if to >= from { (to - from) as usize + 1 } else { 0 };
+        if len == 0 || len > TEETH {
+            return None;
+        }
+        let mut w = [0.0; TEETH];
+        let (a, d) = (1.0 / (sigma * sigma), from - centre);
+        let (mut v, mut k, step) = ((-0.5 * a * d * d).exp(), (-a * (d + 0.5)).exp(), (-a).exp());
+        for o in &mut w[..len] {
+            *o = v as f32;
+            v *= k;
+            k *= step;
+        }
+        Some(Self { from: from as usize, len, w })
+    }
+    fn weights(&self) -> &[f32] {
+        &self.w[..self.len]
+    }
+}
+
+/// The two of a round Gaussian.
+fn combs(s: &Stamp, o: &Shape) -> Option<(Comb, Comb)> {
+    if o.m[1] != 0.0 || o.m[0] != o.m[2] {
+        return None;
+    }
+    let sigma = o.m[0].sqrt();
+    Some((Comb::new(o.x - s.x as f64, sigma, s.side)?, Comb::new(o.y - s.y as f64, sigma, s.side)?))
+}
+
+/// The sum of the products, and the same times the place, four at a time.
+pub fn dot(w: &[f32], v: &[f32], start: f32) -> (f32, f32) {
+    let (mut a, mut b) = ([0.0f32; 4], [0.0f32; 4]);
+    let mut at = [start, start + 1.0, start + 2.0, start + 3.0];
+    let ((w4, wr), (v4, vr)) = (w.as_chunks::<4>(), v.as_chunks::<4>());
+    for (w, v) in w4.iter().zip(v4) {
+        for i in 0..4 {
+            let p = w[i] * v[i];
+            a[i] += p;
+            b[i] += p * at[i];
+            at[i] += 4.0;
+        }
+    }
+    for (i, (w, v)) in wr.iter().zip(vr).enumerate() {
+        a[i] += w * v;
+        b[i] += w * v * at[i];
+    }
+    (a[0] + a[1] + a[2] + a[3], b[0] + b[1] + b[2] + b[3])
 }
 
 /// Sums of the pixels times a Gaussian and powers of the distance to its centre.
@@ -98,17 +162,29 @@ impl Stamp {
         self.v.clear();
         self.v.resize(self.side * self.side, f32::NAN);
         let (a, b) = (self.x.max(0), (self.x + self.side as i64).min(f.width as i64));
+        self.holes = a > self.x || b < self.x + self.side as i64;
+        // In a small stamp the sky is a plane.
+        let end = self.side as f64 - 1.0;
+        let corner = |y: f64| (mesh.at(a as f64, y).0, mesh.at(b as f64, y).0);
+        let (first, last) = (corner(self.y as f64), corner(self.y as f64 + end));
         for (j, out) in self.v.chunks_mut(self.side).enumerate() {
             let y = self.y + j as i64;
             if y < 0 || y >= f.height as i64 || a >= b {
+                self.holes = true;
                 continue;
             }
-            let (s0, s1) = (mesh.at(a as f64, y as f64).0, mesh.at(b as f64, y as f64).0);
+            let t = (j as f64 / end) as f32;
+            let (s0, s1) = if self.side < 40 {
+                (first.0 + (last.0 - first.0) * t, first.1 + (last.1 - first.1) * t)
+            } else {
+                corner(y as f64)
+            };
             let slope = (s1 - s0) / (b - a) as f32;
             let row = &f.row(y as usize)[a as usize..b as usize];
             for (i, (o, p)) in out[(a - self.x) as usize..].iter_mut().zip(row).enumerate() {
                 let v = p - (s0 + slope * i as f32);
                 *o = if v.is_finite() { v } else { f32::NAN };
+                self.holes |= !v.is_finite();
             }
         }
     }
@@ -116,6 +192,13 @@ impl Stamp {
     /// Takes a Gaussian source out.
     pub fn remove(&mut self, o: &Shape) {
         let top = (o.flux / (2.0 * PI * determinant(&o.m).sqrt())) as f32;
+        if let Some((across, down)) = combs(self, o) {
+            for (j, k) in down.weights().iter().enumerate() {
+                let row = &mut self.v[(down.from + j) * self.side + across.from..][..across.len];
+                row.iter_mut().zip(across.weights()).for_each(|(v, w)| *v -= top * k * w);
+            }
+            return;
+        }
         let mut v = std::mem::take(&mut self.v);
         gaussian(self, o.x, o.y, &invert(&o.m), |i, _, _, w| v[i] -= top * w as f32);
         self.v = v;
@@ -140,6 +223,21 @@ impl Stamp {
             s.xy += v * dx * dy;
             s.yy += v * dy * dy;
         });
+        s
+    }
+
+    /// Light through a round window, and its centre from that of the window.
+    fn look(&self, o: &Shape) -> Sums {
+        let Some((across, down)) = combs(self, o).filter(|_| !self.holes) else { return self.sums(o) };
+        let mut s = Sums::default();
+        let (dx, dy) = (across.from as f64 + self.x as f64 - o.x, down.from as f64 + self.y as f64 - o.y);
+        for (j, k) in down.weights().iter().enumerate() {
+            let row = &self.v[(down.from + j) * self.side + across.from..][..across.len];
+            let (n, x) = dot(across.weights(), row, dx as f32);
+            s.n += (k * n) as f64;
+            s.x += (k * x) as f64;
+            s.y += (k * n) as f64 * (dy + j as f64);
+        }
         s
     }
 
@@ -206,17 +304,18 @@ impl Shape {
         Self { x, y, flux: 0.0, m: [sigma * sigma, 0.0, sigma * sigma] }
     }
 
-    /// Moves it to the centre of the light, without changing its shape. It gives the weight without data.
-    pub fn settle(&mut self, s: &Stamp) -> Option<f64> {
+    /// Moves it to the centre of a light of width `stars`, without changing its shape. It gives the weight without data.
+    pub fn settle(&mut self, s: &Stamp, stars: f64) -> Option<f64> {
         let start = (self.x, self.y);
         let reach = 1.0 + 2.0 * (self.m[0] + self.m[2]).sqrt();
+        let step = 1.0 + stars * stars / self.m[0];
         for _ in 0..25 {
-            let sums = s.sums(self);
+            let sums = s.look(self);
             if !(sums.n > 0.0) || sums.missing > 0.8 {
                 return None;
             }
-            // The Gaussian halves the movement.
-            let (dx, dy) = (2.0 * sums.x / sums.n, 2.0 * sums.y / sums.n);
+            // The window hides part of the movement: half, if it is as wide as the light.
+            let (dx, dy) = (step * sums.x / sums.n, step * sums.y / sums.n);
             self.flux = 2.0 * sums.n;
             let limit = self.m[0].max(self.m[2]).sqrt();
             let k = (limit / dx.hypot(dy).max(1e-9)).min(1.0);
@@ -313,6 +412,32 @@ pub struct Bench<'a> {
 pub struct Tools {
     stamp: Stamp,
     models: Vec<Shape>,
+    /// The sources close to each one, one list after another, and where each list starts
+    near: Vec<u32>,
+    starts: Vec<u32>,
+    moved: Vec<bool>,
+}
+
+impl Tools {
+    fn near(&self, i: usize) -> &[u32] {
+        &self.near[self.starts[i] as usize..self.starts[i + 1] as usize]
+    }
+
+    fn neighbours(&mut self, reach: f64) {
+        self.near.clear();
+        self.starts.clear();
+        self.starts.push(0);
+        // They come more or less in order of y.
+        let slack = 4.0 * reach;
+        for (i, me) in self.models.iter().enumerate() {
+            let far = |o: &Shape| (o.y - me.y).abs() > reach + slack;
+            let near = |o: &Shape| (o.y - me.y).abs() < reach && (o.x - me.x).abs() < reach;
+            let before = (0..i).rev().take_while(|k| !far(&self.models[*k]));
+            let after = (i + 1..self.models.len()).take_while(|k| !far(&self.models[*k]));
+            self.near.extend(before.chain(after).filter(|k| near(&self.models[*k])).map(|k| k as u32));
+            self.starts.push(self.near.len() as u32);
+        }
+    }
 }
 
 impl Bench<'_> {
@@ -327,29 +452,40 @@ impl Bench<'_> {
             let star = Shape::round(x, y, self.sigma);
             out.push(Raw { peak: *p, star, own: None, kron: None, total: None, top: 0.0, flat: 0, noise, flags });
         }
-        // Each source is measured without the others: first as they come, and then better and better.
-        let rounds = if peaks.len() > 1 { 4 } else { 1 };
+        // Each source is measured without the others: first as they come, and then better and better. Only those near one that
+        // changed are measured again.
+        let rounds = if peaks.len() > 1 { 6 } else { 1 };
         t.models.clear();
         t.models.extend(out[first..].iter().map(|r| r.star));
+        t.neighbours(near as f64 + 4.0 * self.sigma + 1.0);
+        t.moved.clear();
+        t.moved.resize(peaks.len(), true);
         for round in 0..rounds {
             for (i, r) in out[first..].iter_mut().enumerate() {
+                if round > 0 && !t.near(i).iter().any(|o| t.moved[*o as usize]) {
+                    t.moved[i] = false;
+                    continue;
+                }
                 self.cut(t, i, near);
                 let mut s = Shape::round(r.peak.x as f64, r.peak.y as f64, self.sigma);
-                let missing = s.settle(&t.stamp);
-                if missing.is_none() {
+                if round > 0 {
+                    // It starts where it was, close to the end.
+                    (s.x, s.y) = (r.star.x, r.star.y);
+                }
+                if s.settle(&t.stamp, self.stars).is_none() {
                     s = Shape::round(r.peak.x as f64, r.peak.y as f64, self.sigma);
-                    s.flux = 2.0 * t.stamp.sums(&s).n;
+                    s.flux = 2.0 * t.stamp.look(&s).n;
                 }
+                let change = (s.flux - r.star.flux).abs();
+                t.moved[i] = change > 0.2 * r.noise as f64 * self.sigma
+                    || (s.x - r.star.x).hypot(s.y - r.star.y) > 0.003;
                 r.star = s;
-                if round + 1 == rounds {
-                    r.top = t.stamp.peak(s.x, s.y);
-                    r.flat = t.stamp.v.iter().filter(|v| **v > 0.9 * r.top).count() as u32;
-                    if t.stamp.missing_near(&s, self.frame) {
-                        r.flags.bad = true;
-                    }
-                }
+                r.top = t.stamp.peak(s.x, s.y);
+                r.flat = t.stamp.v.iter().filter(|v| **v > 0.9 * r.top).count() as u32;
+                self.mark(r, &s, peaks.len() == 1, &t.stamp);
                 // Stars next to others are taken as stars: a shape of their own would eat the neighbour.
-                t.models[i] = Shape { flux: s.flux.max(0.0), ..s };
+                let light = s.flux.max(0.0) * (0.5 + 0.5 * (self.stars / self.sigma).powi(2));
+                t.models[i] = Shape { flux: light, ..Shape::round(s.x, s.y, self.stars) };
             }
         }
         // Two that end in the same place are one.
@@ -362,6 +498,9 @@ impl Bench<'_> {
                 t.models.remove(weak - first);
             }
         }
+        if t.models.len() < peaks.len() {
+            t.neighbours(near as f64 + 4.0 * self.sigma + 1.0);
+        }
         for i in 0..out.len() - first {
             self.shape(&mut out[first + i], i, peaks.len() > 1, t);
         }
@@ -371,15 +510,18 @@ impl Bench<'_> {
     fn cut(&self, t: &mut Tools, i: usize, half: usize) {
         let me = t.models[i];
         t.stamp.cut(self.frame, self.mesh, me.x, me.y, half);
-        // They come in order of y, more or less.
-        let reach = half as f64 + 4.0 * self.sigma;
-        let far = |o: &Shape| (o.y - me.y).abs() > reach + 8.0 * self.sigma;
-        let near = |o: &Shape| o.flux > 0.0 && (o.y - me.y).abs() < reach && (o.x - me.x).abs() < reach;
-        for o in t.models[..i].iter().rev().take_while(|o| !far(o)).filter(|o| near(o)) {
-            t.stamp.remove(o);
+        if half <= (4.0 * self.sigma).ceil() as usize + 1 {
+            for o in &t.near[t.starts[i] as usize..t.starts[i + 1] as usize] {
+                t.stamp.remove(&t.models[*o as usize]);
+            }
+            return;
         }
-        for o in t.models[i + 1..].iter().take_while(|o| !far(o)).filter(|o| near(o)) {
-            t.stamp.remove(o);
+        let reach = half as f64 + 4.0 * self.sigma;
+        let near = |o: &Shape| (o.y - me.y).abs() < reach && (o.x - me.x).abs() < reach;
+        for (k, o) in t.models.iter().enumerate() {
+            if k != i && near(o) {
+                t.stamp.remove(o);
+            }
         }
     }
 
@@ -395,7 +537,7 @@ impl Bench<'_> {
                 r.own = Some(s);
                 break;
             }
-            if half as f64 > 3.0 * footprint || half * 2 > widest {
+            if half as f64 > 2.0 * footprint || half * 2 > widest {
                 break;
             }
             half *= 2;
@@ -433,17 +575,22 @@ impl Bench<'_> {
         s.ellipse(own.x, own.y, &own.m, radius, |v| if v.is_nan() { 0.0 } else { v })
     }
 
+    /// What is wrong with the pixels of a source.
+    fn mark(&self, r: &mut Raw, s: &Shape, alone: bool, stamp: &Stamp) {
+        let (w, h) = (self.frame.width as f64 - 1.0, self.frame.height as f64 - 1.0);
+        let border = s.x.min(s.y).min(w - s.x).min(h - s.y);
+        // As far as its light goes: the size of its blob, if it has one of its own.
+        let own = if alone { (r.peak.pixels as f64 / PI).sqrt() } else { 0.0 };
+        r.flags.edge = border < own.max(2.0 * self.stars);
+        r.flags.bad = stamp.holes && stamp.missing_near(s, self.frame);
+        let limit = self.frame.saturation.map_or(f32::INFINITY, |m| m - self.mesh.at(s.x, s.y).0);
+        r.flags.saturated = r.top >= limit;
+    }
+
     /// What can be said of a whole blob.
     fn blob_flags(&self, blob: &Blob, sources: usize) -> super::Flags {
-        let (w, h) = (self.frame.width as u32, self.frame.height as u32);
         let mut flags = super::Flags { blended: sources > 1, ..Default::default() };
         let (mut n, mut s) = (0.0, [0.0; 5]);
-        for r in &blob.runs {
-            flags.edge |= r.from == 0 || r.y == 0 || r.to == w || r.y + 1 == h;
-            let row = &self.frame.row(r.y as usize)[r.from as usize..r.to as usize];
-            flags.bad |= row.iter().any(|v| !v.is_finite());
-            flags.saturated |= self.frame.saturation.is_some_and(|m| row.iter().any(|v| *v >= m));
-        }
         for (x, y) in blob.pixels() {
             let (x, y) = (x as f64 - blob.runs[0].from as f64, (y - blob.runs[0].y) as f64);
             n += 1.0;

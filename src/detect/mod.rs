@@ -27,7 +27,7 @@ const NARROWEST: f64 = 1.1;
 pub struct Frame<'a> {
     pub width: usize,
     pub height: usize,
-    pub pixels: &'a [f32],
+    pub pixels: &'a mut [f32],
     /// Electrons for each count
     pub gain: Option<f64>,
     /// Pixels from this value on are not to be trusted
@@ -106,6 +106,8 @@ pub struct Found {
     /// Width of the stars at half height, in pixels, and how many said it. With none, it is a guess
     pub fwhm: f64,
     pub stars: usize,
+    /// Value of the pixels that only fill the place of others that are missing
+    pub padding: Option<f32>,
     pub steps: Vec<(&'static str, Duration)>,
 }
 
@@ -139,16 +141,31 @@ fn each<J: Send, R: Send, S: Default>(
 }
 
 /// Finds and measures. It fails if the image has nothing to measure the noise with.
-pub fn detect(f: &Frame, s: &Settings) -> Result<Found, String> {
+pub fn detect(f: &mut Frame, s: &Settings) -> Result<Found, String> {
     let mut steps = vec![];
     let mut clock = Instant::now();
     let mut step = |name| {
         steps.push((name, clock.elapsed()));
         clock = Instant::now();
     };
-    let mesh = Mesh::new(f, s.threads).ok_or_else(|| {
+    let (mut mesh, padding) = Mesh::new(f, s.threads);
+    if let Some((value, flat)) = padding.filter(|_| mesh.is_some()) {
+        // Whole zones of one value are not sky: those pixels have no data.
+        let rows: Vec<&mut [f32]> = f.pixels.chunks_mut(STRIP * f.width).collect();
+        let taken = each(s.threads, rows, || (), |(), row| {
+            row.iter_mut().filter(|v| **v == value).map(|v| *v = f32::NAN).count()
+        });
+        let (taken, all) = (taken.iter().sum::<usize>() as f64, f.pixels.len() as f64);
+        // But if that value is everywhere, it is the sky of an image with very few photons.
+        if taken - flat * all > 0.5 * (1.0 - flat) * all {
+            return Err(format!("most pixels are {value}: with so few counts this method does not work"));
+        }
+        mesh = Mesh::new(f, s.threads).0;
+    }
+    let f = &*f;
+    let mesh = mesh.ok_or_else(|| {
         if f.pixels.iter().any(|p| p.is_finite()) {
-            "all the pixels are equal, or almost none has data: without noise there is nothing to compare a source with"
+            "almost all the pixels are equal or have no data: without noise there is nothing to compare a source with"
         } else {
             "no pixel of the image has data"
         }
@@ -164,8 +181,8 @@ pub fn detect(f: &Frame, s: &Settings) -> Result<Found, String> {
     step("detection and measures");
     let sources = finish(f, raw, sigma, stars_width, &noise);
     step("calibration");
-    let (sky, rms) = mesh.middle();
-    Ok(Found { sources, sky, noise: rms, fwhm: stars_width * FWHM, stars, steps })
+    let (sky, rms) = mesh.middle;
+    Ok(Found { sources, padding: padding.map(|p| p.0), sky, noise: rms, fwhm: stars_width * FWHM, stars, steps })
 }
 
 const FWHM: f64 = 2.354_820_045;
@@ -179,8 +196,13 @@ fn middle(v: &mut [f64]) -> f64 {
 fn width_of_stars(f: &Frame, mesh: &Mesh, threads: usize) -> (f64, usize) {
     let mut best = (0, USUAL_WIDTH);
     // A few zones are enough if they have many stars.
-    for zones in [150, 1000, usize::MAX] {
-        let zones = noise::some_zones(mesh, zones);
+    let zones = noise::some_zones(mesh, usize::MAX);
+    let parts = [16, 4, 1].map(|n| (zones.len() / 150).clamp(1, n));
+    let mut all: Vec<f64> = vec![];
+    for (k, part) in parts.into_iter().enumerate() {
+        // Each time, only the zones that were not looked at before.
+        let seen = |i: usize| parts[..k].iter().any(|p| i.is_multiple_of(*p));
+        let zones = (0..zones.len()).step_by(part).filter(|i| !seen(*i)).map(|i| zones[i]).collect();
         let widths = each(threads, zones, Default::default, |(flat, stamp): &mut (Vec<f32>, Stamp), zone| {
             let (xs, ys) = mesh.zone(zone);
             let (w, _) = noise::flat_zone(f, mesh, zone, flat);
@@ -206,7 +228,7 @@ fn width_of_stars(f: &Frame, mesh: &Mesh, threads: usize) -> (f64, usize) {
             }
             out
         });
-        let mut all: Vec<f64> = widths.into_iter().flatten().collect();
+        all.extend(widths.into_iter().flatten());
         all.sort_unstable_by(f64::total_cmp);
         best = most_repeated(&all);
         if best.0 >= 40 {
@@ -245,12 +267,18 @@ fn find(f: &Frame, mesh: &Mesh, (stars, sigma): (f64, f64), noise: f64, s: &Sett
     let limits = Limits { peak: s.threshold, pixels: s.pixels, floor: FLOOR.min(s.threshold) };
     let bench = Bench { frame: f, mesh, sigma, stars };
     // Between two peaks there must be a dip that is neither noise nor the roughness of a bright source.
-    let stands = |peak: f32, saddle: f32| peak - saddle > knob(0) as f32 + knob(1) as f32 * saddle;
+    let stands = |peak: f32, saddle: f32| peak - saddle > 3.0 + 0.05 * saddle;
     // The filter that finds faint sources also melts close ones, so they are separated in an image less smoothed.
-    let fine = (knob(2) * stars).max(knob(3));
+    let fine = (0.35 * stars).max(0.4);
     let unit = 2.0 * std::f64::consts::PI.sqrt() * fine / noise;
     let blob = |b: &Blob, split: &mut segment::Desk, peaks: &mut Vec<Peak>, tools: &mut Tools, out: &mut Vec<Raw>| {
-        sharpen(f, mesh, b, fine, unit, &mut split.heights);
+        // A blob no larger than a star of that brightness is one star.
+        let peak = b.values.iter().copied().fold(0.0, f32::max);
+        let area = 4.0 * std::f64::consts::PI * stars * stars * ((peak / limits.floor) as f64).ln();
+        split.heights.clear();
+        if b.values.len() as f64 > 1.1 * area {
+            sharpen(f, mesh, b, fine, unit, &mut split.heights);
+        }
         segment::split(b, &limits, split, stands, peaks);
         if !peaks.is_empty() {
             bench.measure(b, peaks, tools, out);
@@ -366,7 +394,7 @@ fn source(f: &Frame, r: &Raw, noise: &Noise, sigma: f64, stars: &Stars) -> Sourc
     let (large, small, angle) = axes(&shape.m);
     let width = (large * small).powf(0.25);
     let light = r.star.flux.max(sky);
-    let extended = r.own.filter(|_| width > stars.width * (1.1 + 3.0 / snr)).zip(r.kron);
+    let extended = r.own.filter(|_| width > stars.width * (1.1 + 2.0 / snr)).zip(r.kron);
     flags.cosmic = snr > 8.0
         && (r.top as f64 - 3.0 * sky > 1.4 * stars.sharpest * light || (r.own.is_some() && width < 0.75 * stars.width));
     flags.trail |= r.own.is_some() && large > 16.0 * small && large.sqrt() > 3.0 * stars.width;
@@ -403,8 +431,4 @@ fn source(f: &Frame, r: &Raw, noise: &Noise, sigma: f64, stars: &Stars) -> Sourc
         angle: if angle.to_degrees() >= 90.0 { -90.0 } else { angle.to_degrees() },
         flags,
     }
-}
-
-fn knob(i: usize) -> f64 {
-    std::env::var("KNOB").ok().and_then(|k| k.split(',').nth(i)?.parse().ok()).unwrap_or([3.0, 0.05, 0.35, 0.4, 1.0][i])
 }

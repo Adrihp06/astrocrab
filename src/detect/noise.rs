@@ -1,5 +1,6 @@
 //! How the noise adds up. In a resampled or stacked image each pixel is like its neighbours, and a sum of many is much noisier
 //! than the pixels say. So it is measured: the same sums that the program does on sources, done all over the image.
+use super::measure::dot;
 use super::mesh::Mesh;
 use super::{Frame, each};
 
@@ -37,13 +38,13 @@ pub fn some_zones(mesh: &Mesh, most: usize) -> Vec<usize> {
 /// One zone without its sky, in units of its noise; no data is 0. It says the columns and how many pixels had data.
 pub fn flat_zone(f: &Frame, mesh: &Mesh, zone: usize, out: &mut Vec<f32>) -> (usize, usize) {
     let (xs, ys) = mesh.zone(zone);
-    let (mut sky, mut inverse) = (vec![0.0; f.width], vec![0.0; f.width]);
+    let (mut sky, mut inverse) = (vec![0.0; xs.len()], vec![0.0; xs.len()]);
     let mut valid = 0;
     out.clear();
     for y in ys {
-        mesh.row(y, &mut sky, &mut inverse);
-        for x in xs.clone() {
-            let v = (f.row(y)[x] - sky[x]) * inverse[x];
+        mesh.row(y, xs.clone(), &mut sky, &mut inverse);
+        for ((v, s), i) in f.row(y)[xs.clone()].iter().zip(&sky).zip(&inverse) {
+            let v = (v - s) * i;
             valid += v.is_finite() as usize;
             out.push(if v.is_finite() { v } else { 0.0 });
         }
@@ -67,20 +68,21 @@ pub fn measure(f: &Frame, mesh: &Mesh, sigma: f64, threads: usize) -> Noise {
         }
         let h = zone.len() / w;
         if w > 2 * reach && h > 2 * reach {
-            let mut lines: [Vec<f32>; 2] = Default::default();
+            let n = (w - 2 * reach).div_ceil(step);
+            let mut lines = [vec![], vec![]];
             for row in zone.chunks(w) {
-                for x in (0..w - 2 * reach).step_by(step) {
-                    let part = &row[x..=x + 2 * reach];
-                    let sum = |k: &[f32]| part.iter().zip(k).map(|(a, b)| a * b).sum::<f32>();
-                    lines[0].push(sum(&gauss));
-                    lines[1].push(sum(&slope));
+                for part in row.windows(2 * reach + 1).step_by(step) {
+                    let (sum, moment) = dot(&gauss, part, -(reach as f32));
+                    lines[0].push(sum);
+                    lines[1].push(moment);
                 }
             }
-            let n = (w - 2 * reach).div_ceil(step);
             for (line, out) in lines.iter().zip(&mut out[..2]) {
                 for y in (0..h - 2 * reach).step_by(step) {
-                    for x in 0..n {
-                        out.push(gauss.iter().enumerate().map(|(d, k)| k * line[(y + d) * n + x]).sum());
+                    let start = out.len();
+                    out.resize(start + n, 0.0);
+                    for (k, row) in gauss.iter().zip(line[y * n..].chunks(n)) {
+                        out[start..].iter_mut().zip(row).for_each(|(o, v)| *o += k * v);
                     }
                 }
             }

@@ -50,7 +50,7 @@ impl Filter {
         for y in ys.start.saturating_sub(reach)..ys.end + reach {
             let kept = &mut r.kept[y % rows * w..][..w];
             if y < f.height {
-                mesh.row(y, &mut r.sky, &mut r.inverse);
+                mesh.row(y, 0..w, &mut r.sky, &mut r.inverse);
                 let cells = r.line[reach..].iter_mut().zip(f.row(y)).zip(&r.sky).zip(&r.inverse);
                 for (((o, p), s), i) in cells {
                     let v = (p - s) * i;
