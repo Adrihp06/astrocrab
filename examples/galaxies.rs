@@ -5,7 +5,7 @@
 //!
 //! `record` asks only the sources that know galaxies, four positions at a time, and adds one line for each position as
 //! soon as it is known. Run it again and it asks only what is missing or failed. `rank` uses no network. More words after
-//! it are sources to leave out, as if they had failed.
+//! it are sources to leave out, as if they had failed; `leaks` leaves out the entries that a supernova brought.
 use astrocrab::engine::{Ask, Engine};
 use astrocrab::geo::{Observatory, Position};
 use astrocrab::host::{Galaxy, rank};
@@ -48,14 +48,30 @@ async fn ask(engine: Arc<Engine>, sources: Vec<Source>, pos: Position, error: f6
             None => left.push(f),
         }
     }
-    for f in left {
-        let mut r = engine.ask(f, question(f.radius.max(least(f)))).await;
-        if matches!(r, Err(Error::Truncated(_))) {
-            r = engine.ask(f, question(least(f))).await;
-        }
-        out.insert(f.id.clone(), written(r));
+    // All at once, as the program does: the limit of requests for each server sets the pace.
+    let mut running = tokio::task::JoinSet::new();
+    for f in left.into_iter().cloned() {
+        let engine = engine.clone();
+        let (wide, narrow) = (question(f.radius.max(least(&f))), question(least(&f)));
+        running.spawn(async move {
+            let mut r = engine.ask(&f, wide).await;
+            if matches!(r, Err(Error::Truncated(_))) {
+                r = engine.ask(&f, narrow).await;
+            }
+            (f.id, written(r))
+        });
+    }
+    while let Some(done) = running.join_next().await {
+        out.extend(done.ok());
     }
     out
+}
+
+/// Galaxies that are in the archives because something exploded in them. Nobody lists those of a new light.
+fn leaked(name: &str) -> bool {
+    let name = name.to_uppercase();
+    let marks = ["ANON J", "HOST", "SN ", "SNF", "SNLS", "PTF", "ASASSN", "GAIA1", "MASTER OT"];
+    marks.iter().any(|m| name.contains(m))
 }
 
 fn galaxies(source: &str, answer: &Value) -> Vec<Galaxy> {
@@ -102,7 +118,8 @@ fn main() -> Result<(), Fault> {
         for (name, pos, _) in list {
             let Some(answers) = known.get(&name) else { continue };
             let given = sources.iter().filter(|f| !without.contains(&f.id));
-            let all = given.filter_map(|f| Some(galaxies(&f.id, answers.get(&f.id)?))).flatten().collect();
+            let all = given.filter_map(|f| Some(galaxies(&f.id, answers.get(&f.id)?))).flatten();
+            let all = all.filter(|g: &Galaxy| !(without.iter().any(|w| w == "leaks") && leaked(&g.name))).collect();
             let (host, possible_hosts) = rank(pos, all);
             println!("{}", json!({"name": name, "host": host, "possible_hosts": possible_hosts}));
         }

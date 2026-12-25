@@ -12,7 +12,9 @@ Only host galaxies, with many more supernovae. ROWS are drawn from Asiago, and a
 other samples can be avoided. Then examples/galaxies.rs asks the archives, once, and applies the rule.
 
     python3 scripts/benchmark.py hosts truth.json positions.csv SEED ROWS [AVOID.json ...]
+    python3 scripts/benchmark.py compare truth.json old.jsonl new.jsonl
 """
+import csv
 import json
 import math
 import random
@@ -25,6 +27,7 @@ from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 
 NOISE = 0.5  # arcseconds in each axis
+SIMBAD = "https://simbad.idia.ac.za/simbad/sim-tap/sync"
 VIZIER = "https://vizier.cds.unistra.fr/viz-bin/asu-tsv", "https://vizier.cfa.harvard.edu/viz-bin/asu-tsv", "https://vizier.idia.ac.za/viz-bin/asu-tsv"
 
 
@@ -87,6 +90,28 @@ def supernovae(rows, rng, more=()):
     return [r for r in sn if "." in r["RAJ2000"] and r["Galaxy"] and r["EpMax"][:4] > "1995" and math.hypot(*offset(r)) >= 3]
 
 
+def simbad_name(name):
+    """Asiago shortens M-01-25-09, E440-G04 and PGC 123."""
+    if m := re.match(r"M([+-]\d+)-(\d+)-(\d+)(.*)", name):
+        return f"MCG{m[1]}-{m[2]}-{int(m[3]):03d}{m[4]}"
+    if m := re.match(r"E(\d+)-(?:I?G)?\s*(\d+)", name):
+        return f"ESO {int(m[1])}-{int(m[2])}"
+    if m := re.match(r"(NGC|UGC|IC|PGC|CGCG|Mrk|ARP|VV)\s*(\d.*)", name):
+        return f"{'LEDA' if m[1] == 'PGC' else m[1]} {m[2].lstrip('0')}"
+
+
+def named(names):
+    """Where SIMBAD puts the galaxies that have a name: the offsets were rounded, or measured from photographs."""
+    asked = {simbad_name(n): n for n in names if simbad_name(n)}
+    query = "SELECT id, ra, dec FROM ident JOIN basic ON oidref = oid WHERE id IN (%s)" % ",".join(f"'{n}'" for n in asked)
+    data = urllib.parse.urlencode(dict(REQUEST="doQuery", LANG="ADQL", FORMAT="csv", QUERY=query)).encode()
+    with urllib.request.urlopen(SIMBAD, data, timeout=90) as r:
+        rows = list(csv.reader(r.read().decode().splitlines()))[1:]
+    tidy = lambda n: " ".join(n.split())
+    found = {tidy(n): (float(ra), float(dec)) for n, ra, dec in rows if ra}
+    return {name: found[tidy(n)] for n, name in asked.items() if tidy(n) in found}
+
+
 def hosts():
     truth, positions, seed, rows, *avoid = sys.argv[2:]
     rng = random.Random(int(seed))
@@ -101,11 +126,14 @@ def hosts():
         value = lambda k: float(r[k]) if r[k] else None
         out.append(dict(name="SN" + r["SN"], ra=ra, dec=dec, error=1.5, host=host_of(r), z=value("z"), mag=value("Bmag"),
                         diameter=r["logD25"] and round(6 * 10 ** float(r["logD25"]), 1) or None))
+    places = named([r["host"][0] for r in out])
+    for r in out:
+        r["named"] = places.get(r["host"][0])
     json.dump(out, open(truth, "w"), indent=0)
     with open(positions, "w") as f:
         for r in out:
             f.write(f"{r['ra']:.7f},{r['dec']:.7f},{r['name']},{r['error']}\n")
-    print(len(out), "supernovae")
+    print(len(out), "supernovae,", len(places), "in galaxies that SIMBAD knows by name")
 
 
 def asteroids(n, rng):
@@ -174,6 +202,74 @@ def separation(a, b):
     return math.degrees(2 * math.asin(math.sqrt(h))) * 3600
 
 
+def is_host(h, t):
+    """Whether this galaxy is the one that Asiago names, by name or by position."""
+    place = t["host"][1:]
+    # The offsets were rounded or measured from photographs: the name settles the doubtful ones.
+    reach = max(6, 0.12 * separation((t["ra"], t["dec"]), place))
+    here = h["position"]["ra"], h["position"]["dec"]
+    return plain(h["name"]) == plain(t["host"][0]) or any(separation(here, p) < reach for p in (place, t.get("named")) if p)
+
+
+def rate(right, n):
+    """With the 95% interval of Wilson."""
+    if not n:
+        return "none"
+    p, z = right / n, 1.96
+    middle, half = p + z * z / 2 / n, z * math.sqrt(p * (1 - p) / n + (z / 2 / n) ** 2)
+    low, high = ((middle + k * half) / (1 + z * z / n) for k in (-1, 1))
+    return f"{right} of {n}: {100 * p:.1f}% ({100 * low:.1f} to {100 * high:.1f})"
+
+
+def compare():
+    """Two rules on the same recorded galaxies."""
+    truth = {r["name"]: r for r in json.load(open(sys.argv[2]))}
+    rules = [{a["name"]: a for a in map(json.loads, open(f))} for f in sys.argv[3:5]]
+    truth = {n: t for n, t in truth.items() if all(n in r for r in rules)}
+    # Name and offset point to different places: nobody can tell who is right.
+    doubtful = {n for n, t in truth.items() if t.get("named") and separation(t["named"], t["host"][1:]) > 10}
+    sure = lambda a: bool(a["host"] and a["host"]["sure"])
+    right = lambda a, t: bool(a["host"] and is_host(a["host"], t))
+    size = lambda t: t["diameter"] or 0
+    groups = {
+        "all": lambda n, t: True,
+        "without doubtful ones": lambda n, t: n not in doubtful,
+        "host without a name": lambda n, t: not t["named"],
+        "no diameter in Asiago": lambda n, t: not size(t),
+        "diameter under 60\"": lambda n, t: 0 < size(t) < 60,
+        "60\" to 120\"": lambda n, t: 60 <= size(t) < 120,
+        "over 120\"": lambda n, t: size(t) >= 120,
+        "z under 0.02": lambda n, t: t["z"] and t["z"] < 0.02,
+        "z 0.02 to 0.05": lambda n, t: t["z"] and 0.02 <= t["z"] < 0.05,
+        "z over 0.05": lambda n, t: t["z"] and t["z"] >= 0.05,
+        "z unknown": lambda n, t: not t["z"],
+    }
+    for title, chosen in groups.items():
+        some = {n: t for n, t in truth.items() if chosen(n, t)}
+        print(f"\n{title}")
+        for label, r in zip(("old", "new"), rules):
+            safe = [n for n in some if sure(r[n])]
+            print(f"  {label}  most likely {rate(sum(right(r[n], t) for n, t in some.items()), len(some)):<36}"
+                  f"  when sure {rate(sum(right(r[n], some[n]) for n in safe), len(safe)):<36}"
+                  f"  sure in {100 * len(safe) / max(1, len(some)):.0f}%")
+    print()
+    old, new = rules
+    changes = defaultdict(list)
+    for n, t in truth.items():
+        a, b = (right(r[n], t) for r in rules)
+        if a != b:
+            changes["most likely host, " + ("fixed" if b else "broken")].append(n)
+        if sure(old[n]) != sure(new[n]):
+            changes[f"{'not sure any more' if sure(old[n]) else 'now sure'}, {'right' if (a if sure(old[n]) else b) else 'wrong'}"].append(n)
+        elif sure(new[n]) and a != b:
+            changes["sure in both, " + ("fixed" if b else "broken")].append(n)
+        if sure(new[n]) and not b:
+            changes["still sure and wrong"].append(n)
+    for k, v in sorted(changes.items()):
+        print(f"{k}: {len(v)}  {' '.join(v)}")
+    print("doubtful reference:", *sorted(doubtful))
+
+
 def score():
     truth = {r["name"]: r for r in json.load(open(sys.argv[2]))}
     answers = {}
@@ -199,10 +295,8 @@ def score():
         if not right:
             misses.append((t["kind"], t["id"], f"{t['ra']:.5f} {t['dec']:.5f}", a["verdict"], sorted({f"{m['source']}:{m['class']}" for m in firm})[:7]))
         if "host" in t:
-            place = t["host"][1:]
-            off = separation((t["ra"], t["dec"]), place)
-            # The offsets were rounded or measured from photographs: the name settles the doubtful ones.
-            near = lambda h: plain(h["name"]) == plain(t["host"][0]) or separation((h["position"]["ra"], h["position"]["dec"]), place) < max(6, 0.12 * off)
+            off = separation((t["ra"], t["dec"]), t["host"][1:])
+            near = lambda h: is_host(h, t)
             listed = a.get("possible_hosts", [])
             best = a.get("host")
             hosts["n"] += 1
@@ -234,4 +328,4 @@ def score():
 
 
 if __name__ == "__main__":
-    {"sample": sample, "score": score, "hosts": hosts}[sys.argv[1]]()
+    {"sample": sample, "score": score, "hosts": hosts, "compare": compare}[sys.argv[1]]()
