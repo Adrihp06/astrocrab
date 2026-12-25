@@ -8,6 +8,7 @@ urls = ["https://ssp.imcce.fr/webservices/skybot/api/conesearch.php"]
 essential = "skybot"
 radius = 60.0
 error_floor = 1.0
+sparse = true
 all_sky = true
 default_kind = "solar-system"
 

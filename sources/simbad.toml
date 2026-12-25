@@ -13,6 +13,7 @@ format = "votable/td"
 radius = 30.0
 fast_star_radius = 300.0
 error_floor = 0.3
+sparse = true
 epoch = 2000.0
 all_sky = true
 

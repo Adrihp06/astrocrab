@@ -7,6 +7,7 @@ table = "J/A+A/682/A34/erass1-m"
 radius = 30.0
 max_rows = 500
 error_floor = 3.0
+sparse = true
 moc = "CDS/J/A+A/682/A34/erass1-m"
 
 [columns]

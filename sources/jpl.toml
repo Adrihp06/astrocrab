@@ -9,6 +9,7 @@ urls = ["https://ssd-api.jpl.nasa.gov/sb_ident.api"]
 essential = "skybot"
 radius = 60.0
 error_floor = 1.0
+sparse = true
 all_sky = true
 default_kind = "solar-system"
 

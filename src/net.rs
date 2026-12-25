@@ -6,6 +6,7 @@ use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use reqwest::{Client, StatusCode, Url, redirect};
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use tokio::sync::Semaphore;
@@ -31,6 +32,8 @@ pub struct Net {
     load: Mutex<HashMap<String, Load>>,
     /// Hosts that are failing, with how many times in a row and when the last one was.
     down: Mutex<HashMap<String, Failing>>,
+    /// Requests sent so far
+    pub sent: AtomicUsize,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -216,6 +219,7 @@ impl Net {
             hosts: Mutex::default(),
             load: Mutex::default(),
             down: Mutex::default(),
+            sent: AtomicUsize::new(0),
         })
     }
 
@@ -237,6 +241,7 @@ impl Net {
         if let (true, Some(e)) = (give_up, self.left_alone(&host)) {
             return Err(e);
         }
+        self.sent.fetch_add(1, Relaxed);
         let queued = arrived.elapsed();
         let start = std::time::Instant::now();
         // What went wrong, by its name: the error that comes out only carries the words.

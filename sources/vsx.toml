@@ -7,6 +7,7 @@ table = "B/vsx/vsx"
 radius = 15.0
 max_rows = 500
 error_floor = 1.0
+sparse = true
 all_sky = true
 essential = "vsx"
 default_kind = "variable"

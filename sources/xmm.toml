@@ -11,6 +11,7 @@ max_rows = 2000
 format = "votable"
 radius = 10.0
 error_floor = 1.0
+sparse = true
 
 [columns]
 name = "iauname"

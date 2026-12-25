@@ -7,6 +7,7 @@ table = "IX/57/csc2master"
 radius = 10.0
 max_rows = 500
 error_floor = 0.5
+sparse = true
 moc = "CDS/IX/57/csc2master"
 
 [columns]

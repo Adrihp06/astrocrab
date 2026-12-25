@@ -7,6 +7,7 @@ table = "VII/237/pgc"
 radius = 5400.0
 max_rows = 5000
 error_floor = 2.0
+sparse = true
 all_sky = true
 default_kind = "galaxy"
 

@@ -7,6 +7,7 @@ table = "V/164/dr5"
 radius = 10.0
 max_rows = 500
 error_floor = 1.0
+sparse = true
 moc = "CDS/V/164/dr5"
 
 [columns]

@@ -116,6 +116,9 @@ pub struct Source {
     /// It sends so much about each object that a whole field takes longer than each position on its own.
     #[serde(default)]
     pub one_by_one: bool,
+    /// It has so few objects in each square degree that one request can cover a whole image.
+    #[serde(default)]
+    pub sparse: bool,
     /// Only asked when this other source fails or is late.
     pub backup_of: Option<String>,
     /// Essential group: one answering source of the group is enough.

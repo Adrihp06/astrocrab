@@ -8,6 +8,7 @@ table = "AS110.racs_mid_sources_v01"
 format = "votable"
 radius = 15.0
 error_floor = 2.0
+sparse = true
 
 [columns]
 name = "name"

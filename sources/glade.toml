@@ -7,6 +7,7 @@ table = "VII/291/gladep"
 radius = 600.0
 max_rows = 2000
 error_floor = 1.0
+sparse = true
 all_sky = true
 
 [columns]

@@ -27,6 +27,8 @@ pub struct Engine {
     pub insist: bool,
     /// Nothing at all could be reached: the fault is ours, so it is not held against any source.
     pub offline: AtomicBool,
+    /// Copies already brought up to date in this run, when, and how it went
+    renewed: tokio::sync::Mutex<HashMap<String, (Instant, Result<(), Error>)>>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -383,13 +385,32 @@ const SHARED_SECONDS: u64 = 30;
 
 /// A backup starts at once if the main source fails, or when it takes longer than this.
 const PATIENCE: Duration = Duration::from_secs(20);
+/// A long run looks for a newer copy now and then.
+const RENEW: Duration = Duration::from_secs(600);
 /// Between one partial result and the next.
 const PAUSE: Duration = Duration::from_secs(5);
 
 /// Which catalogues cover each position, and what went wrong if that could not be known for all.
-struct Coverage {
+#[derive(Default)]
+pub struct Coverage {
     maps: Vec<HashMap<String, bool>>,
     problem: Option<String>,
+}
+
+impl Coverage {
+    /// Adds to a report about question `i` what is known of the coverage. It only qualifies an empty answer; it never
+    /// skips a question or hides a failure.
+    pub fn qualify(&self, f: &Source, i: usize, r: &mut Report) {
+        let Some(moc) = &f.moc else { return };
+        if let Some(inside) = self.maps.get(i).and_then(|m| m.get(moc)) {
+            r.coverage_known = true;
+            if r.status == Status::Empty && !inside {
+                r.status = Status::NotCovered;
+            }
+        } else if let (Status::Empty, None, Some(why)) = (r.status, &r.detail, &self.problem) {
+            r.detail = Some(format!("no way to know whether it covers this point: {why}"));
+        }
+    }
 }
 
 /// What a source says about each question of a field. `None`: ask that one on its own.
@@ -407,7 +428,7 @@ fn portion(f: &Source, rows: &[Row], q: Question) -> Vec<Row> {
 }
 
 /// Circle around several positions, in arcseconds. Not the smallest one, but close.
-fn around(all: &[Question]) -> (Position, f64) {
+pub(crate) fn around(all: &[Question]) -> (Position, f64) {
     let first = all[0].pos;
     // On the plane that touches the first one, so neither the poles nor 0h matter.
     let flat: Vec<(f64, f64)> = all
@@ -445,7 +466,7 @@ pub fn fields<T>(all: Vec<(T, Question)>) -> Vec<Vec<(T, Question)>> {
 }
 
 /// Splits the sources into those that can share a request, in groups, and the rest, alone.
-fn groups(sources: &[Source]) -> Vec<Vec<(usize, Source)>> {
+pub(crate) fn groups(sources: &[Source]) -> Vec<Vec<(usize, Source)>> {
     let numbered = sources.iter().cloned().enumerate().filter(|(_, f)| f.backup_of.is_none());
     let (sharing, alone): (Vec<_>, Vec<_>) = numbered.partition(|(_, f)| f.shares());
     let mut out: Vec<Vec<(usize, Source)>> = alone.into_iter().map(|x| vec![x]).collect();
@@ -462,7 +483,13 @@ fn groups(sources: &[Source]) -> Vec<Vec<(usize, Source)>> {
 
 impl Engine {
     pub fn new(insist: bool) -> Result<Self, String> {
-        Ok(Self { net: Net::new()?, db: Mutex::new(store::open()?), insist, offline: AtomicBool::new(false) })
+        Self::with(store::open()?, insist)
+    }
+
+    /// With a base of its own.
+    pub fn with(db: Connection, insist: bool) -> Result<Self, String> {
+        let (offline, renewed) = (AtomicBool::new(false), Default::default());
+        Ok(Self { net: Net::new()?, db: Mutex::new(db), insist, offline, renewed })
     }
 
     pub fn with_db<T>(&self, f: impl FnOnce(&Connection) -> T) -> T {
@@ -543,7 +570,7 @@ impl Engine {
     /// Main address, then mirrors. `Ok` only with a valid answer.
     pub async fn ask(&self, f: &Source, a: Ask<'_>) -> Result<Vec<Row>, Error> {
         if f.protocol.is_local() {
-            self.refresh(f).await?;
+            self.refresh_once(f).await?;
             return self.with_db(|d| local::search(d, &f.id, a.pos, a.radius));
         }
         let mut reason: Option<Error> = None;
@@ -568,6 +595,17 @@ impl Engine {
             }
         }
         Err(reason.unwrap_or_else(|| Error::Outage("no addresses".into())))
+    }
+
+    /// For many positions: they all wait for the first one, instead of asking for the same file each.
+    async fn refresh_once(&self, f: &Source) -> Result<(), Error> {
+        let mut renewed = self.renewed.lock().await;
+        if let Some((_, r)) = renewed.get(&f.id).filter(|x| x.0.elapsed() < RENEW) {
+            return r.clone();
+        }
+        let r = self.refresh(f).await;
+        renewed.insert(f.id.clone(), (Instant::now(), r.clone()));
+        r
     }
 
     /// Brings the local copy up to date. If that fails, a recent copy still counts.
@@ -635,7 +673,10 @@ impl Engine {
     }
 
     /// Whether each catalogue with a map covers each position. Nothing about those that could not be known.
-    async fn coverage(&self, sources: &[Source], qs: &[Question]) -> Coverage {
+    pub async fn coverage(&self, sources: &[Source], qs: &[Question]) -> Coverage {
+        if qs.is_empty() || sources.iter().all(|f| f.moc.is_none()) {
+            return Coverage::default();
+        }
         let (maps, attempts) = trace::follow("(coverage)", self.coverage_maps(sources, qs)).await;
         let problem = attempts.iter().rev().find(|a| a.failed()).map(Attempt::line);
         Coverage { maps, problem }
@@ -801,7 +842,8 @@ impl Engine {
         together(group.into_iter().zip(shared).map(|((n, f), rows)| one(n, f, rows))).await
     }
 
-    async fn report(
+    /// What a source says about one question. `shared` is what a wider request already brought.
+    pub async fn report(
         &self,
         f: &Source,
         q: Question,
@@ -1038,17 +1080,8 @@ fn arrange(
     let mut out: Vec<Vec<Report>> = vec![vec![]; positions];
     for (n, reports) in all {
         for (i, mut r) in reports.into_iter().enumerate() {
-            let map = sources[n].moc.as_ref().and_then(|m| covered?.maps.get(i)?.get(m));
-            if let Some(inside) = map {
-                r.coverage_known = true;
-                // Coverage only qualifies an empty answer; it never skips a question or hides a failure.
-                if r.status == Status::Empty && !inside {
-                    r.status = Status::NotCovered;
-                }
-            } else if let (Status::Empty, Some(_), None, Some(why)) =
-                (r.status, &sources[n].moc, &r.detail, covered.and_then(|c| c.problem.as_ref()))
-            {
-                r.detail = Some(format!("no way to know whether it covers this point: {why}"));
+            if let Some(c) = covered {
+                c.qualify(&sources[n], i, &mut r);
             }
             out[i].push(r);
         }
