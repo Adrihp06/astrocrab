@@ -163,10 +163,25 @@ limit and not a zero. It costs no extra request.
 ## Host galaxy
 
 Every galaxy that any source returns competes. Its distance to the light is divided by the radius of its ellipse in that
-direction (directional light radius, Sullivan et al. 2006). The smallest wins, up to 3 radii. It is sure when it is under
-1.5 and the next one is at least twice as far. Entries within 20% of the radius of a larger one are the same galaxy; much
-smaller ones inside it are pieces of it, and so are those that a single survey lists, without a redshift, inside a
-galaxy that three or more sources know. How often this is right: [benchmark](benchmark.md).
+direction (directional light radius, Sullivan et al. 2006). The smallest wins, up to 3 radii. Entries within 20% of the
+radius of a larger one are the same galaxy.
+
+Surveys break large galaxies into pieces, and those are left out:
+
+- entries over three times smaller than a galaxy, inside its ellipse;
+- entries without a redshift that fewer than three sources list, up to 1.5 radii from the centre of a galaxy that three or more
+  know: the pieces at the edge do most harm.
+
+An entry with a redshift and a size, in three sources or more, is never a piece: it is a companion.
+
+The answer is sure when all of this holds. If not, `doubt` says what fails:
+
+- it is under 1.5 radii, and the next one is at least twice as far;
+- somebody measured its size. The others count as 4" wide, which is only a guess;
+- some source other than an image survey lists it. Legacy and SDSS tell galaxies from stars by their shape, and nobody looked at them one by one;
+- PGC and SGA answered. They hold the large galaxies: without them, a small one behind can win. Other sources may fail.
+
+How often this is right: [benchmark](benchmark.md).
 
 ## Known limits
 

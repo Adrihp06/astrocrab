@@ -190,7 +190,8 @@ Host galaxy
 
 The nearest galaxy is often the wrong one: a big galaxy far away beats a tiny one next to the light. So
 distances are measured in radii of each galaxy, along the direction of the light and following the tilt of its
-disc. If two galaxies compete, it says that none is clear.
+disc. Pieces that surveys take for galaxies are left out. If two galaxies compete, nobody measured the best one or a key source failed,
+it says that none is clear, and why (`doubt` in JSON).
 
 ## How often is it right?
 
@@ -203,8 +204,15 @@ With 340 random positions, each moved by a small random error (0.6.0, December 2
 | Asteroids | 30 of 30 |
 | Variable stars, cataclysmic ones included | 46 of 50 |
 | White dwarfs, as stars | 17 of 20 |
-| Host galaxy of a supernova | 68 of 80 |
-| The same, when it says it is sure | 66 of 73 |
+
+The host galaxy has a test of its own, with 300 supernovae that the rule had never seen:
+
+| | Right | 95% interval |
+|---|---|---|
+| Most likely host | 281 of 300 | 90 to 96% |
+| The same, when it says it is sure | 269 of 272 | 97 to 99.6% |
+
+Most of those galaxies are near and bright. With small and faint ones it fails more.
 
 Method, empty places and limits: [benchmark](docs/benchmark.md).
 

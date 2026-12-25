@@ -890,6 +890,7 @@ impl Engine {
                             pos: x.pos,
                             shape: x.shape,
                             redshift: x.redshift,
+                            reliable: x.reliable,
                         });
                     }
                     // A galaxy that is not right here can only be a host.
