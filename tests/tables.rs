@@ -102,12 +102,36 @@ fn csv_and_tsv_with_a_header() {
     let l = text("id\tra\tdec\tflags\nq\t12:00:00\t-00:30:00\tedge saturated\n", "").unwrap();
     assert_eq!((l.detections[0].pos.ra, l.detections[0].pos.dec), (180.0, -0.5));
     assert_eq!(l.detections[0].flags, ["edge", "saturated"]);
-    // What `detect` writes: the sky position wins, and the pixel is kept.
+    // The sky position wins, and the pixel is kept.
     let l = text("x,y,ra,dec,error,name,flags\n5,6,10,20,0.4,d1,\n", "").unwrap();
     let d = &l.detections[0];
     assert_eq!((d.x, d.y, d.error, d.name.as_str(), d.flags.len()), (Some(5.0), Some(6.0), 0.4, "d1", 0));
     assert!(text("ra,dec\n", "").unwrap().detections.is_empty());
     assert!(text("ra,dec\n10\n", "").is_err(), "a row cut short");
+}
+
+/// `detect.csv` is what `astrocrab detect` wrote.
+#[test]
+fn what_detect_writes() {
+    let bytes = std::fs::read(path("detect.csv")).unwrap();
+    let all = std::str::from_utf8(&bytes).unwrap();
+    let l = text(all, "").unwrap();
+    assert_eq!((l.detections.len(), l.unusable.len()), (6, 0));
+    let d = &l.detections[0];
+    assert_eq!((d.row, d.name.as_str(), d.x, d.y), (1, "d1", Some(566.619), Some(1.764)));
+    assert_eq!((d.pos.ra, d.pos.dec, d.flags.clone()), (187.968793, 2.712538, vec!["edge".to_string()]));
+    assert!((d.error - 0.0306f64.hypot(PLACING)).abs() < 1e-6, "{d:?}");
+    assert!(told(&l, "error_arcsec (in arcseconds), plus 0.3\"") && !told(&l, "error_pixels"));
+    assert!(l.detections.iter().any(|d| d.flags.len() > 1) && l.detections.iter().any(|d| d.flags.is_empty()));
+    // The same, whether the column is named by hand or the table comes with its image.
+    assert_eq!(text(all, "error=error_arcsec").unwrap().detections, l.detections);
+    assert_eq!(on_image(all, "").unwrap().detections, l.detections);
+    // Of an image that does not say where it looks at.
+    let nowhere = std::fs::read_to_string(path("detect_nowhere.csv")).unwrap();
+    assert!(text(&nowhere, "").unwrap_err().contains("it has no position"));
+    let l = text(&format!("{all}{}", nowhere.split_once('\n').unwrap().1), "").unwrap();
+    assert_eq!((l.detections.len(), l.unusable.len(), l.unusable[0].row), (6, 2, 7));
+    assert!(text("{\"ra\":10.0,\"dec\":20.0}\n", "").unwrap_err().contains("without --json"));
 }
 
 #[test]
@@ -138,6 +162,14 @@ fn an_error_is_never_read_in_the_wrong_unit() {
     assert!(error("ra,dec,error\n10,20,3e-6\n", "").unwrap_err().contains("must be in degrees"));
     assert!(error("ra,dec,ra_err,dec_err\n10,20,1,2\n", "").is_err());
     assert_eq!(error("ra,dec,ra_err_arcsec,dec_err_arcsec\n10,20,1,2\n", ""), Ok(2.0));
+    // The same error in pixels too: the angle counts. Two angles are two things, and so are two in pixels.
+    let e = error("ra,dec,pos_err_deg,error_pixels\n10,20,0.001,9\n", "").unwrap();
+    assert!((e - 3.6f64.hypot(PLACING)).abs() < 1e-6, "{e}");
+    for two in ["error_arcsec,pos_err_deg", "error_arcsec,pos_err_deg,error_pixels", "error_pixels,pos_err_pixels"] {
+        let t = format!("ra,dec,{two}\n10,20{}\n", ",1".repeat(two.split(',').count()));
+        assert!(error(&t, "").unwrap_err().contains("several columns could be the position error"), "{two}");
+    }
+    assert!(error("ra,dec,pos_err,error_pixels\n10,20,1,1\n", "").unwrap_err().contains("nobody says the unit"));
     let gnu = |unit: &str| {
         format!("# Column 1: RA [deg,f64,]\n# Column 2: DEC [deg,f64,]\n# Column 3: ERR [{unit},f32,]\n10 20 0.002\n")
     };
@@ -194,7 +226,7 @@ fn pixels_need_their_image() {
     let l = on_image(t, "").unwrap();
     let d = &l.detections[0];
     assert!((d.pos.ra - 188.099659658).abs() < 1e-6 && (d.pos.dec - 2.496495337).abs() < 1e-6, "{d:?}");
-    assert!((d.error - 0.5 * 1.013).abs() < 0.002 && d.x == Some(100.25), "{d:?}");
+    assert!((d.error - (0.5f64 * 1.013).hypot(PLACING)).abs() < 0.002 && d.x == Some(100.25), "{d:?}");
     assert!(l.unusable[0].reason.contains("outside the image"));
     assert!(on_image("x,y\n5000,1\n", "").unwrap_err().contains("outside the image"), "it is another image");
 }

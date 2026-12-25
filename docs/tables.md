@@ -20,7 +20,8 @@ objects.ldac: flags from FLAGS
 | CSV or TSV with a header | the first line starts with two words, not with two numbers |
 | `RA,DEC,NAME,ERROR,DATE,OBSERVATORY` without a header | everything else, as always. Only for `batch` |
 
-A SExtractor catalogue in plain `ASCII` does not say what its columns are, and `ASCII_VOTABLE` is not read: use `ASCII_HEAD` or FITS.
+A SExtractor catalogue in plain `ASCII` does not say what its columns are, and `ASCII_VOTABLE` is not read: use `ASCII_HEAD` or FITS. JSON is not
+read either: `astrocrab detect` writes a CSV with the same columns, `astrocrab detect photo.fits | astrocrab unknown - --image photo.fits --observatory I41`.
 
 ## Columns
 
@@ -31,7 +32,7 @@ FITS: programs in Python often count from 0, and then 1 has to be added before.
 |---|---|
 | Sky | `ALPHAWIN_J2000`, `ALPHA_J2000`, `ALPHAPSF_J2000`, `ALPHAPEAK_J2000`, the same with `_SKY`; `RA`, `RA_DEG`, `RAJ2000`, `RA_ICRS`, `ALPHA`, `RIGHT_ASCENSION`..., each with its declination |
 | Pixels | `XWIN_IMAGE`, `X_IMAGE`, `XPSF_IMAGE`, `XPEAK_IMAGE`; `X`, `X_PIXEL`, `X_PIX`, `XPIX` |
-| Error | that of the same SExtractor position (`ERRAWIN_WORLD`, `ERRX2_WORLD`, `ERRA_IMAGE`...); `ERROR`, `ERR`, `POS_ERR`, `RADEC_ERR`..., `RA_ERR` and `DEC_ERR`, `E_RAJ2000` and `E_DEJ2000`, `X_ERR` and `Y_ERR`... |
+| Error | that of the same SExtractor position (`ERRAWIN_WORLD`, `ERRX2_WORLD`, `ERRA_IMAGE`...); `ERROR_ARCSEC` (`detect`), `ERROR`, `ERR`, `POS_ERR`, `RADEC_ERR`..., `RA_ERR` and `DEC_ERR`, `E_RAJ2000` and `E_DEJ2000`, `X_ERR` and `Y_ERR`... |
 | Identifier | `NAME`, `ID`, `OBJ_ID`, `OBJECT_ID`, `SOURCE_ID`, `NUMBER`, `LABEL`...; for the clumps of Gnuastro, `object/clump` |
 | Flags | `FLAGS`: words, or the number of SExtractor, which is turned into words |
 | Date, observatory | `DATE`, `OBSERVATORY`, only in CSV and TSV |
@@ -51,10 +52,14 @@ An error in degrees read as arcseconds would make every detection match, or none
 
 - it comes from the table (`TUNIT`, or between brackets), from the end of the name (`_arcsec`, `_deg`, `_mas`, `_pix`) or from `--columns`. Without any of them, it stops;
 - `error` alone is the exception: that is how Astrocrab calls it, in arcseconds. If all of them are under 0.001", it stops, because they must be degrees;
-- errors in pixels need `--image`. Without it they are not used, and it says so.
+- if it is there as an angle and in pixels, the angle counts. With two angles, it stops;
+- errors only in pixels need `--image`. Without it they are not used, and it says so.
 
-With several columns, the larger error counts. SExtractor gives the error of the centroid, often thousandths of an arcsecond, and nothing about how well
-the image is placed in the sky: 0.3" are added to it (in squares). A table without errors gets 1", like everything else in Astrocrab. Gnuastro's MakeCatalog
+If each axis has its error, the larger one counts.
+
+Whoever measures on the pixels gives the error of the centroid, often thousandths of an arcsecond, and nothing about how well the image is placed in the sky.
+So 0.3" are added to it (in squares), the same in `batch` as in `unknown`, for SExtractor, for `astrocrab detect`, and for any table that gives its error in
+pixels, alone or next to the angle. In an image of ZTF, bright stars of `detect` were 0.07" to 0.14" from Gaia, with errors of 0.004" to 0.06". Any other error is used as it comes in `batch`, and raised to 0.3" in `unknown`. A table without errors gets 1", like everything else in Astrocrab. Gnuastro's MakeCatalog
 (0.23) writes none.
 
 ## Rows

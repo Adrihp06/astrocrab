@@ -1,0 +1,3 @@
+ra,dec,name,error_arcsec,x,y,error_pixels,flux,flux_error,mag,mag_error,snr,fwhm_pixels,ellipticity,angle,flags
+,,d1,,566.619,1.764,0.0302,1349.613,32.57,18.2467,0.0262,47.62,2.59,0.000,0.0,edge
+,,d2,,1331.000,1.000,0.118,308.1108,24.01,19.8505,0.0846,12.69,2.59,0.000,0.0,edge

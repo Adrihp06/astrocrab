@@ -42,7 +42,8 @@ pub struct List {
 }
 
 /// The formal error of a centroid says nothing about how well the image is placed in the sky, nor about how far apart
-/// two surveys put the same thing. This much is added to those of SExtractor (in squares), in arcseconds.
+/// two surveys put the same thing. This much is added to those measured on the pixels (in squares), in arcseconds: SExtractor,
+/// `detect`, and whatever is also given in pixels.
 pub const PLACING: f64 = 0.3;
 /// For tables without errors, in arcseconds. The same as in the rest of the program.
 const DEFAULT_ERROR: f64 = 1.0;
@@ -262,6 +263,9 @@ fn from_text(text: &str) -> Result<Option<Table<'static>>, String> {
         return Ok(Some(Table { format: "SExtractor table".into(), columns, cells: Cells::Text(rows) }));
     }
     let Some((at, first)) = data().next() else { return Ok(None) };
+    if first.trim_start().starts_with(['{', '[']) {
+        return Err("it is JSON, and only tables are read. `astrocrab detect` writes one without --json".into());
+    }
     let tab = first.contains('\t') && !first.contains(',');
     let start: Vec<&str> = first.split(if tab { '\t' } else { ',' }).map(str::trim).collect();
     // A list without a header starts with two coordinates. If any of them is one, a mistake is told as always.
@@ -536,6 +540,22 @@ impl Table<'_> {
         Ok(c.name.rsplit_once('_').and_then(|x| Unit::named(x.1)))
     }
 
+    /// Columns that hold the whole error, with or without its unit at the end of the name.
+    fn single_errors(&self) -> impl Iterator<Item = usize> {
+        self.columns.iter().enumerate().filter_map(|(i, c)| {
+            let name = c.name.to_ascii_uppercase();
+            let base = name.rsplit_once('_').filter(|x| Unit::named(x.1).is_some()).map_or(name.as_str(), |x| x.0);
+            ERRORS.contains(&base).then_some(i)
+        })
+    }
+
+    /// Whether the error is that of a centroid: only who measures on the pixels gives it in pixels.
+    fn of_a_centroid(&self, at: Place, used: &Spread) -> bool {
+        at.way.is_some()
+            || used.unit == Unit::Pixel
+            || self.single_errors().any(|i| matches!(self.unit(i), Ok(Some(Unit::Pixel))))
+    }
+
     fn errors(&self, given: &Given, at: Place) -> Result<Option<Spread>, String> {
         let unknown = |i: usize| {
             let n = clean(&self.columns[i].name);
@@ -578,12 +598,8 @@ impl Table<'_> {
             return Ok(None);
         }
         let mut found: Vec<(Vec<usize>, Option<Unit>)> = vec![];
-        for (i, c) in self.columns.iter().enumerate() {
-            let name = c.name.to_ascii_uppercase();
-            let base = name.rsplit_once('_').filter(|x| Unit::named(x.1).is_some()).map_or(name.as_str(), |x| x.0);
-            if ERRORS.contains(&base) {
-                found.push((vec![i], self.unit(i)?));
-            }
+        for i in self.single_errors() {
+            found.push((vec![i], self.unit(i)?));
         }
         for ends in ["", "_ARCSEC", "_DEG", "_MAS"] {
             for (a, b) in SKY_ERRORS {
@@ -600,6 +616,10 @@ impl Table<'_> {
         {
             // The error of a pixel is in pixels, unless somebody says otherwise.
             found.push((vec![a, b], Some(self.unit(a)?.unwrap_or(Unit::Pixel))));
+        }
+        // The same error, also in pixels, as `detect` writes it: the angle needs no image.
+        if found.iter().any(|x| x.1 != Some(Unit::Pixel)) {
+            found.retain(|x| x.1 != Some(Unit::Pixel));
         }
         if found.len() > 1 {
             let all = found.iter().flat_map(|x| &x.0).map(|i| clean(&self.columns[*i].name)).collect::<Vec<_>>();
@@ -662,6 +682,7 @@ impl Table<'_> {
             let s = spread.take().map(|s| names(&s.columns)).unwrap_or_default();
             told.push(format!("{s} not used: it is in pixels, and without --image their size is not known"));
         }
+        let centroid = spread.as_ref().is_some_and(|s| self.of_a_centroid(at, s));
         told.push(match &spread {
             Some(s) => format!(
                 "error from {} ({}{}{}){}",
@@ -675,7 +696,7 @@ impl Table<'_> {
                 } else {
                     ""
                 },
-                if theirs { format!(", plus {PLACING}\" for the placing of the image") } else { String::new() }
+                if centroid { format!(", plus {PLACING}\" for the placing of the image") } else { String::new() }
             ),
             None => format!("no position errors: {DEFAULT_ERROR}\" for all"),
         });
@@ -760,7 +781,7 @@ impl Table<'_> {
                         Unit::Mas => 1e-3,
                         Unit::Pixel => scale.unwrap_or(1.0),
                     };
-                    if theirs { (error * factor).hypot(PLACING) } else { (error * factor).max(LEAST_ERROR) }
+                    if centroid { (error * factor).hypot(PLACING) } else { (error * factor).max(LEAST_ERROR) }
                 }
                 Some(_) => {
                     without_error += 1;
