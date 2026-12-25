@@ -46,6 +46,8 @@ pub struct Settings {
     pub threshold: f32,
     /// Fewest connected pixels
     pub pixels: usize,
+    /// Width of the stars at half height, if it is not to be measured
+    pub fwhm: Option<f64>,
     pub threads: usize,
 }
 
@@ -174,7 +176,7 @@ pub fn detect(f: &mut Frame, s: &Settings) -> Result<Found, String> {
         }
     })?;
     step("background");
-    let (stars_width, stars) = width_of_stars(f, &mesh, s.threads);
+    let (stars_width, stars) = s.fwhm.map_or_else(|| width_of_stars(f, &mesh, s.threads), |w| (w / FWHM, 0));
     // With a narrower window, a position would depend on where in the pixel the star falls.
     let sigma = stars_width.max(NARROWEST);
     let noise = noise::measure(f, &mesh, sigma, s.threads);

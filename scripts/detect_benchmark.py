@@ -39,11 +39,11 @@ FWHM = 2.3548
 
 
 # --- The programs -----------------------------------------------------------------------------------------------------
-def run(cmd, cwd=None):
+def run(cmd, cwd=None, notes=False):
     r = subprocess.run([str(c) for c in cmd], cwd=cwd, capture_output=True, text=True)
     if r.returncode:
-        raise RuntimeError(f"{cmd[0]}: {(r.stderr or r.stdout).strip()[:400]}")
-    return r.stdout
+        raise RuntimeError(f"{Path(cmd[0]).name}: {(r.stderr or r.stdout).strip()[:400]}")
+    return (r.stdout, r.stderr) if notes else r.stdout
 
 
 def desk(where=None):
@@ -55,10 +55,17 @@ def desk(where=None):
     return d
 
 
-def ours(image, threshold, threads=4):
-    rows = list(csv.DictReader(io.StringIO(run([OURS, "detect", image, "--threshold", threshold, "--threads", threads]))))
+def ours(image, threshold):
+    command = [OURS, "detect", image, "--threshold", threshold, "--threads", 4]
+    if str(image).endswith(".negative.fits"):
+        # The negative has no stars: they are as wide as in the image itself.
+        notes = run([OURS, "detect", str(image).replace(".negative.", ".with.")], notes=True)[1]
+        if "stars are " in notes:
+            command += ["--fwhm", notes.split("stars are ")[1].split()[0]]
+    rows = list(csv.DictReader(io.StringIO(run(command))))
     get = lambda k: np.array([float(r[k] or "nan") for r in rows])
-    return {"x": get("x"), "y": get("y"), "flux": get("flux"), "error": get("flux_error"), "place": get("error_pixels")}
+    return {"x": get("x"), "y": get("y"), "flux": get("flux"), "error": get("flux_error"), "place": get("error_pixels"),
+            "marked": np.array([bool({"edge", "bad_pixels", "cosmic_ray", "trail"} & set(r["flags"].split())) for r in rows], bool)}
 
 
 SEX_COLUMNS = ["XWIN_IMAGE", "YWIN_IMAGE", "FLUX_AUTO", "FLUXERR_AUTO", "ERRX2WIN_IMAGE", "ERRY2WIN_IMAGE", "FLAGS",
@@ -128,8 +135,10 @@ def gnuastro(image, compact=None):
             # An object without clumps counts as one source.
             tables = [f[1].data[f[1].data["NUM_CLUMPS"] == 0]] + ([f[2].data] if len(f) > 2 else [])
             get = lambda *names: np.concatenate([np.array(t[next(n for n in names if n in t.names)], float) for t in tables])
-            x = get("X")
-            return {"x": x, "y": get("Y"), "flux": get("SUM"), "error": get("SUM_ERROR", "SUM-ERROR"), "place": x * np.nan}
+            c = {"x": get("X"), "y": get("Y"), "flux": get("SUM"), "error": get("SUM_ERROR", "SUM-ERROR")}
+            # Those without a place in the catalogue cannot be compared.
+            c = {k: v[np.isfinite(c["x"])] for k, v in c.items()}
+            return c | {"place": c["x"] * np.nan}
     finally:
         shutil.rmtree(d)
 
@@ -319,10 +328,13 @@ def score(t):
     lines = []
     for program, setting, go in programs:
         try:
-            c, false = go(WORK / f"{name}.with.fits"), len(go(WORK / f"{name}.negative.fits")["x"])
+            c, negative = go(WORK / f"{name}.with.fits"), go(WORK / f"{name}.negative.fits")
         except RuntimeError as e:
             print(f"| {program} | {setting} | {str(e).splitlines()[0][:90]} |")
             continue
+        false = str(len(negative["x"]))
+        if "marked" in negative:
+            false += f" ({(~negative['marked']).sum()} without marks)"
         i = match(c, x, y, 0.6 * fw + 0.3)
         ok = i >= 0
         single = (kind == 0) | (kind == 4)

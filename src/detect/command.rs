@@ -15,6 +15,9 @@ pub struct Options {
     /// Fewest connected pixels of a source, once filtered
     #[arg(long, default_value_t = 3, value_name = "PIXELS", value_parser = clap::value_parser!(u32).range(1..))]
     min_size: u32,
+    /// Width of the stars at half height, in pixels. By default it is measured; give it if the image has few stars
+    #[arg(long, value_name = "PIXELS", value_parser = width)]
+    fwhm: Option<f64>,
     /// Threads to use. By default, all there are. The result is the same
     #[arg(long, value_parser = clap::value_parser!(u16).range(1..))]
     threads: Option<u16>,
@@ -28,6 +31,10 @@ pub struct Options {
 
 fn sigmas(s: &str) -> Result<f32, String> {
     s.parse().ok().filter(|x| (2.0..=1000.0).contains(x)).ok_or("expected a number from 2 to 1000".into())
+}
+
+fn width(s: &str) -> Result<f64, String> {
+    s.parse().ok().filter(|x| (1.0..=30.0).contains(x)).ok_or("expected a number from 1 to 30".into())
 }
 
 /// What the header says about the numbers of the pixels.
@@ -141,11 +148,11 @@ pub fn run(o: &Options, verbose: bool) -> Result<(), String> {
         gain: image.units.gain,
         saturation: image.units.saturation,
     };
-    let settings = Settings { threshold: o.threshold, pixels: o.min_size as usize, threads };
+    let settings = Settings { threshold: o.threshold, pixels: o.min_size as usize, fwhm: o.fwhm, threads };
     let found = detect(&mut frame, &settings).map_err(place)?;
     let before = Instant::now();
     write(&image, &found, o.json, threads).map_err(|e| format!("could not write the table: {e}"))?;
-    tell(&image, &found);
+    tell(&image, &found, o.fwhm.is_some());
     if verbose {
         let steps = std::iter::once(("reading", reading)).chain(found.steps.iter().copied());
         for (name, time) in steps.chain([("writing", before.elapsed())]) {
@@ -159,7 +166,7 @@ fn ms(t: Duration) -> f64 {
     t.as_secs_f64() * 1000.0
 }
 
-fn tell(i: &Image, f: &Found) {
+fn tell(i: &Image, f: &Found, given: bool) {
     eprintln!(
         "{} sources in part {} ({} x {}); sky {}, noise {}",
         f.sources.len(),
@@ -171,8 +178,8 @@ fn tell(i: &Image, f: &Found) {
     );
     if f.stars > 0 {
         eprintln!("stars are {:.2} pixels wide at half height", f.fwhm);
-    } else {
-        eprintln!("note: too few bright stars to know their width: {:.1} pixels was taken", f.fwhm);
+    } else if !given {
+        eprintln!("note: too few bright stars to know their width: {:.1} pixels was taken. See --fwhm", f.fwhm);
     }
     match &i.units.zero {
         Some((z, from)) => eprintln!("magnitudes with a zero point of {z:.3} ({from})"),

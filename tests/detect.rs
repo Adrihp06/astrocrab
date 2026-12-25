@@ -150,6 +150,26 @@ fn a_star_between_pixels_is_measured() {
 }
 
 #[test]
+fn the_width_of_the_stars_is_measured_or_given() {
+    let said = |o: Output| String::from_utf8(o.stderr).unwrap();
+    assert!(said(run("wide", &sky(300, 300).with_stars().file(&[]), &[])).contains("stars are 3.7"));
+    // With a single one it cannot be known. The right width finds faint stars better than a wrong one.
+    let faint = sky(300, 300).star(150.0, 150.0, 260.0).file(&[]);
+    assert!(said(run("lonely", &faint, &[])).contains("--fwhm"));
+    let snr = |w: &str| {
+        n(
+            &table(&run("lonely", &faint, &["--fwhm", w, "--threshold", "3"]))
+                .iter()
+                .find(|r| (n(r, "x") - 150.0).hypot(n(r, "y") - 150.0) < 3.0)
+                .cloned()
+                .unwrap(),
+            "snr",
+        )
+    };
+    assert!(snr("3.77") > snr("1.5") && snr("3.77") > snr("12"));
+}
+
+#[test]
 fn a_zero_point_gives_magnitudes_and_the_gain_wider_errors() {
     let image = sky(300, 300).with_stars().star(150.0, 120.0, 4000.0);
     let error = |more: &[&str]| {
