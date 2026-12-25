@@ -14,6 +14,7 @@ NOBODY HAS IT       593             50.964850 +18.648995 ±0.31"  pixel 749.4,81
      6  nobody has it       every essential source answered, and none has it (1 with flags)
      0  could not be known  an essential source did not answer
   2000  in all, in 136 requests and 37 s
+Something that nobody has is not a discovery: ...
 ```
 
 **Something that nobody has is not a discovery.** It can be an artefact of the image, a cosmic ray, a satellite, or something too faint for the
@@ -25,7 +26,7 @@ surveys. The six of this example, a real image of ZTF, are cosmic rays.
 - **When** the image was taken: from `--image`, or `--date`. Without it, it stops: asteroids are the usual false alarm.
 - **From where**: `--observatory`, the [IAU code](https://www.minorplanetcenter.net/iau/lists/ObsCodesF.html) of the place or of the nearest one. Seen from the centre
   of the Earth, a common asteroid is several arcseconds off, and would look like something nobody has. `500` is that centre, if you really want it.
-- `--limit`: with more than 2,000 detections it stops before asking anything, and says how many requests it would take.
+- `--limit`: with more than 5,000 detections it stops before asking anything, and says how many requests it would take.
 
 ## Groups
 
@@ -77,6 +78,36 @@ It exits with 0 if every detection has its group, whatever it is, and 1 if it co
 So whatever ends up in the last two groups has been asked to every source. The other groups can only differ from `batch` in one thing: `only_listed` can be `doubtful` there,
 if one of the sources of the third step has two objects at that place.
 
-TESTED_HERE
+## How well it does
+
+Tried on 25 December 2026 with public science images of ZTF. Whatever was left was looked at by eye:
+
+| Image | Detections | Left | What they were |
+|---|---|---|---|
+| Near the ecliptic (field 557, 2023-11-11) | 2,000 of SExtractor | 6 | cosmic rays |
+| The same | 2,552 clumps of Gnuastro | 0, and 1 that could not be known | halo of a saturated star (NED was down) |
+| Coma cluster (field 626, 2024-02-01) | 1,015 of SExtractor | 0 | |
+| The same | 1,496 clumps of Gnuastro | 0, and 3 that could not be known | trails and halo of a saturated star (NED was down) |
+| Milky Way (field 640, 2023-07-09) | all 29,502 of SExtractor | 1 | a cosmic ray |
+
+- **Something new was found.** The Coma image has SN 2024ana, 14 days after its discovery: it comes out as a supernova. Taken out of the recorded answers of TNS, NED, SIMBAD and
+  ALeRCE, it comes out as something nobody has, 11" from its galaxy.
+- **About one in three would be missed.** Of 300 empty places at random, 207 (69%) came out as `nobody_has_it` near the ecliptic. In the Milky Way, 189 (63%). The rest had something
+  faint of a survey within reach by chance, and ended up as `only_listed` or `doubtful`. On top of a galaxy that is catalogued, a new object ends up as `explained`.
+- **Against `batch`**, with the same positions: of 300 detections, no difference. Of 100 empty places, both leave the same 66, and one is `only_listed` here and `doubtful` there.
+  Of 40, one is `only_listed` here and `explained` there, because Gaia DR4 failed at that moment.
+
+| Detections of the ecliptic image | `unknown` | `batch` |
+|---|---|---|
+| 40 | 118 requests, 52 s | 412 requests, 213 s |
+| 300 | 408 requests, 42 s | 1,459 requests, 187 s |
+| 2,000 | 136 and 153 requests, 37 and 100 s | not tried: over 4,000 to one archive alone |
+
+In the first two rows, both asked TNS for the same file once for each detection (300 of the 408). That fault is fixed, and the third row does not have it.
+
+The requests depend on the size of the image and on how many are left, not on how many detections there are. Each one left takes up to four more, so an image that is badly placed in the
+sky, where nothing matches, is the worst case: that is what `--limit` is for.
+In crowded fields the archives cut their answers and are asked by smaller pieces: the 29,502 detections of the Milky Way took 504 requests and 7 minutes. That is as far as it was tried.
+
 
 A detector can call it directly: `unknown::run` takes the archives, the sources, a list of `table::Detection`, the date and the observatory, and hands over each answer.

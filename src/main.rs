@@ -123,7 +123,7 @@ enum Command {
         #[arg(long, value_name = "ROLE=COLUMN,...", default_value = "", hide_default_value = true, value_parser = given)]
         columns: Given,
         /// Most detections to ask about. With more, it stops before asking anything
-        #[arg(long, default_value_t = 2000)]
+        #[arg(long, default_value_t = 5000)]
         limit: usize,
         /// One JSON object per line: a header, each detection as soon as it is settled, and the summary
         #[arg(long)]
@@ -452,17 +452,19 @@ async fn unknown(
     let qs: Vec<Question> =
         t.detections.iter().map(|d| Question { pos: d.pos, error: d.error, date, observatory }).collect();
     let (least, most) = unknown::expected(&all, &qs);
+    let each = (most - least).div_ceil(qs.len().max(1));
     if qs.len() > limit {
         return Err(format!(
-            "{} detections are too many to ask about by default (over {limit}): it would take between {least} and {most} \
-             requests. Nothing was asked. Keep the best ones, for instance those with more signal, or go on with \
-             --limit {}",
+            "{} detections are over the limit of {limit}. It would take about {least} requests for the whole image, and \
+             up to {each} more for each one that stays unexplained. Nothing was asked. Keep the best ones, for instance \
+             those with more signal, or go on with --limit {}",
             qs.len(),
             qs.len()
         ));
     }
     eprintln!(
-        "asking about {} detections: between {least} and {most} requests, more if something fails. First the whole image",
+        "asking about {} detections: about {least} requests for the whole image, and up to {each} more for each one that \
+         stays unexplained",
         qs.len()
     );
     engine.recall_down();

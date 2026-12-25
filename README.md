@@ -108,7 +108,7 @@ It also reads the [tables](docs/tables.md) of SExtractor, Gnuastro and any other
 ### What nobody explains in an image
 
 `astrocrab unknown` takes such a table, with up to thousands of detections, and shows only those that nobody explains. Apart from them, and never mixed, those that
-could not be known because an essential source failed. It asks for the whole image at once, so 2,000 detections of a real one took 136 requests and 37 seconds.
+could not be known because an essential source failed. It asks for the whole image at once, so 2,000 detections of a real one took about 150 requests and 40 to 100 seconds.
 Six were left, and all six were cosmic rays: **what nobody has is not a discovery**. The whole contract, and what it can miss: [unknown](docs/unknown.md).
 
 ### Thousands of positions, without telling anybody

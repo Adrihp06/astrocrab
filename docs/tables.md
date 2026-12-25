@@ -55,7 +55,7 @@ An error in degrees read as arcseconds would make every detection match, or none
 
 With several columns, the larger error counts. SExtractor gives the error of the centroid, often thousandths of an arcsecond, and nothing about how well
 the image is placed in the sky: 0.3" are added to it (in squares). A table without errors gets 1", like everything else in Astrocrab. Gnuastro's MakeCatalog
-writes none.
+(0.23) writes none.
 
 ## Rows
 
