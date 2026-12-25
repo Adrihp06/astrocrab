@@ -134,9 +134,10 @@ fn a_failure_in_any_stage_is_never_nobody_has_it() {
     }
     // The last stage has none that is essential: the verdict is that of `look`, and the failure is told.
     let a = Fake::new(|f, _, _| if f.id == "ztf" { down() } else { Ok(vec![]) });
-    let (all, _) = go(&a, field(3));
-    assert_eq!(groups(&all), [Group::NobodyHasIt; 3]);
-    assert!(all[0].outcome.sources.iter().any(|r| r.source == "ztf" && r.failure.is_some()));
+    let (all, s) = go(&a, field(3));
+    assert_eq!((groups(&all), s.nobody_has_it_unheard["ztf"]), (vec![Group::NobodyHasIt; 3], 3));
+    assert!(written(false, &all, &s).contains("did not answer: ztf"));
+    assert!(all.iter().all(|s| s.unheard() == ["ztf"]));
 }
 
 #[test]

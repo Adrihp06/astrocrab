@@ -114,6 +114,20 @@ in two, again and again; a position left alone is asked as in `look`.
 A partial result is a normal one where some sources are `pending`. A pending source counts as unanswered, so it can
 never end in `not_found`, and no host is called sure until the end.
 
+## Tables and unknown
+
+The contracts are in [tables.md](tables.md) and [unknown.md](unknown.md). Why they are so:
+
+- The formats come from the manuals of SExtractor (Bertin & Arnouts 1996, A&AS 117, 393) and Gnuastro (Akhlaghi & Ichikawa 2015, ApJS 220, 1; Akhlaghi 2019,
+  arXiv:1909.11230), from the FITS standard (Pence et al. 2010, A&A 524, A42) and from running the programs. Both are GPL: nobody looked at their code.
+- Gnuastro takes exactly the characters that the header says for a column of text, spaces included.
+- An error without a unit stops everything. The other way out, 1" for all, would be a guess too.
+- The stages rest on two facts of each source, written in its file: whether it can say what something is, and whether one answer can hold a whole image. A source that is
+  essential, or that identifies, is asked about everything. A test compares the stages with everybody at once, with made-up skies and failures.
+- Coverage maps change no verdict, so they are only asked about what is shown.
+- In the Coma cluster the Legacy Surveys sent over 8 MB for each piece, so they are asked last (`heavy`).
+- TNS was asked for its newest file once for each position, 300 times for 300. Now it is asked once in each run, and again after ten minutes.
+
 ## FITS
 
 The reader is a library apart, [crabfits](../crabfits). Astrocrab uses only headers: size, projection and date. No pixels, so no detection

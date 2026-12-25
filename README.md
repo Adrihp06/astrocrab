@@ -67,6 +67,7 @@ astrocrab region 210.8 54.35 --radius 15m --type supernova   # everything of a k
 astrocrab batch positions.csv > answers.jsonl          # many at once: RA,DEC,NAME,ERROR,DATE,OBSERVATORY
 astrocrab image photo.fits                             # where a FITS image looks at, and when
 astrocrab batch pixels.csv --image photo.fits          # detections of that image: X,Y,NAME,ERROR
+astrocrab unknown objects.cat --image photo.fits --observatory I41   # what nobody explains, from a table of SExtractor, Gnuastro...
 astrocrab local match < positions.jsonl                # thousands at once, against the local copies only: no network
 astrocrab local transits < signals.jsonl               # known planets and TESS candidates by TIC, period and epoch: no network
 astrocrab sources                                      # the sources and their health
@@ -101,6 +102,14 @@ field. 40 detections took between 45 and 99 seconds, and in 596 comparisons the 
 
 `--image` turns pixels into coordinates and takes the date from the header. It reads the headers only, so
 the size of the image does not matter (a `.fits.gz` has to be unpacked whole). The image must be solved (WCS): TAN, SIP and TPV projections, `.fits`, `.fits.fz` and `.fits.gz`.
+
+It also reads the [tables](docs/tables.md) of SExtractor, Gnuastro and any other program that names its columns, in FITS or text, and says which columns it took.
+
+### What nobody explains in an image
+
+`astrocrab unknown` takes such a table, with up to thousands of detections, and shows only those that nobody explains. Apart from them, and never mixed, those that
+could not be known because an essential source failed. It asks for the whole image at once, so 2,000 detections of a real one took 136 requests and 37 seconds.
+Six were left, and all six were cosmic rays: **what nobody has is not a discovery**. The whole contract, and what it can miss: [unknown](docs/unknown.md).
 
 ### Thousands of positions, without telling anybody
 

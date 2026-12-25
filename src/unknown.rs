@@ -101,6 +101,23 @@ impl Settled {
     pub fn kind(&self) -> Option<Kind> {
         (self.group == Group::Explained).then(|| self.outcome.matches.first().map(|m| m.kind)).flatten()
     }
+
+    /// The sources that did not answer about something that nobody has. They are not essential, but they could have it.
+    pub fn unheard(&self) -> Vec<&str> {
+        let all = &self.outcome.sources;
+        let silent = |r: &&Report| !answered(r) && !stood_in(all, r);
+        let nobody = self.group == Group::NobodyHasIt;
+        all.iter().filter(silent).filter(|_| nobody).map(|r| r.source.as_str()).collect()
+    }
+}
+
+fn answered(r: &Report) -> bool {
+    !matches!(r.status, Status::Failed | Status::Quarantined | Status::Pending)
+}
+
+/// Whether another source with the same data did answer.
+fn stood_in(all: &[Report], r: &Report) -> bool {
+    r.essential.is_some() && all.iter().any(|x| x.essential == r.essential && answered(x))
 }
 
 /// The sources by the size of the field that one request of theirs can cover.
@@ -229,11 +246,8 @@ async fn settle<A: Archives>(
     tile: Vec<(Detection, Question, Vec<Report>)>,
 ) -> Vec<Settled> {
     // What failed for the whole image may work for a part of it. Not if another source of its group did answer.
-    let good = |r: &Report| !matches!(r.status, Status::Failed | Status::Quarantined | Status::Pending);
-    let covered =
-        |v: &[Report], r: &Report| r.essential.is_some() && v.iter().any(|x| x.essential == r.essential && good(x));
     let again = |f: &&Source| {
-        let failed = |v: &[Report]| v.iter().any(|r| r.source == f.id && r.status == Status::Failed && !covered(v, r));
+        let failed = |v: &[Report]| v.iter().any(|r| r.source == f.id && r.status == Status::Failed && !stood_in(v, r));
         tile.iter().any(|x| failed(&x.2))
     };
     dense.extend(stages.sparse.iter().filter(again).map(|f| Source { moc: None, ..f.clone() }));
@@ -295,6 +309,8 @@ pub struct Summary {
     pub essential_unanswered: BTreeMap<String, BTreeMap<Group, usize>>,
     /// Those that nobody has and that their program had already warned about
     pub nobody_has_it_with_flags: usize,
+    /// For how many of those that nobody has did each source, not an essential one, not answer
+    pub nobody_has_it_unheard: BTreeMap<String, usize>,
     pub seconds: u64,
 }
 
@@ -306,6 +322,9 @@ impl Summary {
         }
         for e in &s.outcome.essential_unanswered {
             *self.essential_unanswered.entry(e.clone()).or_default().entry(s.group).or_insert(0) += 1;
+        }
+        for x in s.unheard() {
+            *self.nobody_has_it_unheard.entry(x.into()).or_insert(0) += 1;
         }
         self.nobody_has_it_with_flags += (s.group == Group::NobodyHasIt && !s.detection.flags.is_empty()) as usize;
     }
@@ -355,6 +374,7 @@ impl<W: std::io::Write> Writer<W> {
                 "x": d.x, "y": d.y, "ra": d.pos.ra, "dec": d.pos.dec, "error_arcsec": d.error, "flags": d.flags,
                 "group": s.group, "verdict": o.verdict, "reason": o.reason, "kind": s.kind()});
             if s.group.shown() {
+                v["unheard"] = s.unheard().into();
                 v["outcome"] = serde_json::to_value(o).map_err(|e| e.to_string())?;
             }
             return self.line(format_args!("{v}"));
@@ -367,6 +387,9 @@ impl<W: std::io::Write> Writer<W> {
         let flags = if d.flags.is_empty() { String::new() } else { format!("  flags: {}", d.flags.join(", ")) };
         let title = s.group.words().0.to_uppercase();
         self.line(format_args!("{title:<19} {:<14} {ra:>10.6} {dec:>+10.6} ±{:.2}\"{pixel}{flags}", d.name, d.error))?;
+        if !s.unheard().is_empty() {
+            self.line(format_args!("{:<20}but these did not answer: {}", "", s.unheard().join(", ")))?;
+        }
         if s.group == Group::CouldNotBeKnown {
             self.line(format_args!("{:<20}{}", "", o.reason))?;
         }
@@ -386,6 +409,7 @@ impl<W: std::io::Write> Writer<W> {
             let v = json!({"schema": SCHEMA, "version": VERSION, "type": "summary", "detections": s.total(),
                 "groups": groups, "explained_as": s.explained_as, "not_asked": unusable.len(),
                 "nobody_has_it_with_flags": s.nobody_has_it_with_flags,
+                "nobody_has_it_unheard": s.nobody_has_it_unheard,
                 "essential_unanswered": s.essential_unanswered, "requests": requests, "seconds": s.seconds});
             return self.line(format_args!("{v}"));
         }
@@ -416,6 +440,13 @@ impl<W: std::io::Write> Writer<W> {
         for (e, v) in &s.essential_unanswered {
             let v = v.iter().map(|(g, n)| format!("{n} {}", g.words().0)).collect::<Vec<_>>().join(", ");
             self.line(format_args!("No answer from {e} for: {v}. `astrocrab log` tells why; try them again later"))?;
+        }
+        if !s.nobody_has_it_unheard.is_empty() {
+            let v = s.nobody_has_it_unheard.iter().map(|(x, n)| format!("{x} ({n})")).collect::<Vec<_>>().join(", ");
+            self.line(format_args!(
+                "Of those that nobody has, some were not answered by: {v}. They are not essential, but they could have \
+                 it: ask about those again later"
+            ))?;
         }
         if s.explained_as.keys().any(|k| Kind::Galaxy.accepts(*k)) {
             self.line(format_args!(
