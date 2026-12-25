@@ -736,7 +736,10 @@ fn print_matches(title: &str, v: &[Match]) {
 
 fn print_hosts(r: &Outcome) {
     let Some(best) = &r.host else { return };
-    out!("\n{}", if best.sure { "Host galaxy" } else { "Possible host galaxies, none is clear" });
+    match &best.doubt {
+        None => out!("\nHost galaxy"),
+        Some(why) => out!("\nPossible host galaxies, none is clear: {why}"),
+    }
     for h in r.possible_hosts.iter().take(if best.sure { 1 } else { 5 }) {
         let z = h.redshift.map(|z| format!("  z={z:.4}")).unwrap_or_default();
         let kpc = h.separation_kpc.map(|k| format!("  {k:.1} kpc")).unwrap_or_default();

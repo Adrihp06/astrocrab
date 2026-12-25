@@ -13,6 +13,10 @@ const UNKNOWN_RADIUS: f64 = 4.0;
 
 /// Galaxies listed by this many sources are real ones, whole.
 const WELL_KNOWN: usize = 3;
+/// Surveys see pieces of a galaxy up to this many radii from its centre.
+const EDGE: f64 = 1.5;
+/// The catalogues that hold the large galaxies and their sizes. Without them, a small one can win by mistake.
+const LARGE: [&str; 2] = ["pgc", "sga"];
 
 /// Apparent ellipse of a galaxy.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -47,6 +51,8 @@ pub struct Galaxy {
     pub pos: Position,
     pub shape: Option<Shape>,
     pub redshift: Option<f64>,
+    /// Somebody studied it: it is not a mere shape in an image
+    pub reliable: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -67,8 +73,18 @@ pub struct Host {
 pub struct Best {
     #[serde(flatten)]
     pub host: Host,
-    /// No other galaxy competes
+    /// No other galaxy competes, and nothing says that this one could be a mistake
     pub sure: bool,
+    /// Why it is not sure
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub doubt: Option<String>,
+}
+
+impl Best {
+    pub fn doubt(&mut self, why: String) {
+        self.sure = false;
+        self.doubt = Some(why);
+    }
 }
 
 /// Angular size distance over flat space (H0 = 70, matter 0.3), as kiloparsecs per arcsecond.
@@ -90,7 +106,7 @@ fn measured(g: &Galaxy, pos: Position) -> Host {
     let shape = g.shape.unwrap_or(Shape { radius_arcsec: UNKNOWN_RADIUS, axis_ratio: 1.0, angle: None });
     Host {
         name: g.name.clone(),
-        sources: vec![g.source.clone()],
+        sources: g.source.split(',').map(str::to_string).collect(),
         position: g.pos,
         shape: g.shape,
         redshift: g.redshift,
@@ -125,6 +141,7 @@ fn merge(all: Vec<Galaxy>) -> Vec<Galaxy> {
                     sources.push(g.source);
                 }
                 o.redshift = o.redshift.or(g.redshift);
+                o.reliable |= g.reliable;
                 if fame(&g.name) > fame(&o.name) {
                     o.name = g.name;
                 }
@@ -138,32 +155,50 @@ fn merge(all: Vec<Galaxy>) -> Vec<Galaxy> {
     out.into_iter().map(|(g, s)| Galaxy { source: s.join(","), ..g }).collect()
 }
 
+fn count(g: &Galaxy) -> usize {
+    g.source.split(',').count()
+}
+
+/// Surveys break large galaxies into pieces, each listed as one more galaxy. Is `g` a piece of `big`?
+fn piece(g: &Galaxy, big: &Galaxy) -> bool {
+    let Some(b) = big.shape else { return false };
+    let radii = big.pos.separation(&g.pos) / b.towards(big.pos.direction(&g.pos));
+    // Measured by many on its own, like the companions of large galaxies.
+    let whole = g.redshift.is_some() && g.shape.is_some() && count(g) >= WELL_KNOWN;
+    // Hardly known and without a redshift, next to a galaxy that everybody lists.
+    let loose = g.redshift.is_none() && count(g) < WELL_KNOWN && count(big) >= WELL_KNOWN;
+    let tiny = b.radius_arcsec > 3.0 * g.shape.map_or(UNKNOWN_RADIUS, |s| s.radius_arcsec);
+    !whole && (radii < 1.0 && tiny || radii < EDGE && loose)
+}
+
 /// Galaxies that could hold something at `pos`, the most likely first, and the best one if it is near enough.
-pub fn rank(pos: Position, all: Vec<Galaxy>) -> (Option<Best>, Vec<Host>) {
+/// `missing` names the sources that did not answer.
+pub fn rank(pos: Position, all: Vec<Galaxy>, missing: &[&str]) -> (Option<Best>, Vec<Host>) {
     let all = merge(all);
-    // Surveys break large galaxies into pieces, each listed as one more galaxy.
-    let count = |g: &Galaxy| g.source.split(',').count();
-    let whole = |g: &Galaxy| {
-        !all.iter().any(|big| {
-            let (Some(b), small) = (big.shape, g.shape.map_or(UNKNOWN_RADIUS, |s| s.radius_arcsec)) else {
-                return false;
-            };
-            let inside = big.pos.separation(&g.pos) < b.towards(big.pos.direction(&g.pos));
-            // Seen by a single survey and without a redshift, within a galaxy that everybody lists.
-            let loose = count(g) == 1 && g.redshift.is_none() && count(big) >= WELL_KNOWN;
-            inside && (b.radius_arcsec > 3.0 * small || loose)
-        })
-    };
-    let mut hosts: Vec<Host> = all.iter().filter(|g| whole(g)).map(|g| measured(g, pos)).collect();
-    for h in &mut hosts {
-        h.sources = h.sources[0].split(',').map(str::to_string).collect();
-    }
-    hosts.retain(|h| h.radii <= REACH);
-    hosts.sort_by(|a, b| a.radii.total_cmp(&b.radii));
-    let next = hosts.get(1).map_or(f64::INFINITY, |h| h.radii);
-    let best = hosts.first().map(|h| Best { host: h.clone(), sure: h.radii <= SURE && next >= h.radii * MARGIN });
+    let whole = all.iter().enumerate().filter(|(i, g)| !all.iter().enumerate().any(|(j, b)| *i != j && piece(g, b)));
+    let mut hosts: Vec<(Host, bool)> = whole.map(|(_, g)| (measured(g, pos), g.reliable)).collect();
+    hosts.retain(|(h, _)| h.radii <= REACH);
+    hosts.sort_by(|(a, _), (b, _)| a.radii.total_cmp(&b.radii));
+    let next = hosts.get(1).map_or(f64::INFINITY, |(h, _)| h.radii);
+    let best = hosts.first().map(|(h, reliable)| {
+        let lost: Vec<&str> = LARGE.into_iter().filter(|s| missing.contains(s)).collect();
+        let doubt = if h.radii > SURE {
+            Some("it is far from the galaxy".into())
+        } else if next < h.radii * MARGIN {
+            Some("another galaxy is about as likely".into())
+        } else if h.shape.is_none() {
+            Some("nobody measured the size of the galaxy".into())
+        } else if !reliable {
+            Some("only image surveys list it, and it may be a piece of another galaxy".into())
+        } else if !lost.is_empty() {
+            Some(format!("no answer from {}, which could know a larger galaxy", lost.join(" and ")))
+        } else {
+            None
+        };
+        Best { host: h.clone(), sure: doubt.is_none(), doubt }
+    });
     hosts.truncate(10);
-    (best, hosts)
+    (best, hosts.into_iter().map(|(h, _)| h).collect())
 }
 
 #[cfg(test)]
@@ -178,6 +213,7 @@ mod tests {
             pos: Position { ra: 10.0 + east / 3600.0, dec: north / 3600.0 },
             shape: shape.map(|(radius_arcsec, axis_ratio, a)| Shape { radius_arcsec, axis_ratio, angle: Some(a) }),
             redshift: None,
+            reliable: true,
         }
     }
 
@@ -187,7 +223,7 @@ mod tests {
             galaxy("small", 20.0, 0.0, Some((2.0, 1.0, 0.0))),
             galaxy("large", -60.0, 0.0, Some((90.0, 1.0, 0.0))),
         ];
-        let (best, all) = rank(P, v);
+        let (best, all) = rank(P, v, &[]);
         let best = best.unwrap();
         assert!(best.host.name == "large" && best.sure && all.len() == 1);
         assert!((best.host.radii - 0.667).abs() < 0.01);
@@ -200,7 +236,7 @@ mod tests {
             galaxy("across", 30.0, 0.0, Some((40.0, 0.2, 0.0))),
             galaxy("along", 0.0, 30.0, Some((40.0, 0.2, 0.0))),
         ];
-        let (best, all) = rank(P, v);
+        let (best, all) = rank(P, v, &[]);
         assert_eq!(best.unwrap().host.name, "along");
         assert!((all[0].radii - 0.75).abs() < 0.01 && all.len() == 1, "{all:?}");
     }
@@ -208,9 +244,9 @@ mod tests {
     #[test]
     fn two_equal_galaxies_are_not_a_sure_answer() {
         let shape = Some((10.0, 1.0, 0.0));
-        let (best, all) = rank(P, vec![galaxy("a", 9.0, 0.0, shape), galaxy("b", -11.0, 0.0, shape)]);
+        let (best, all) = rank(P, vec![galaxy("a", 9.0, 0.0, shape), galaxy("b", -11.0, 0.0, shape)], &[]);
         assert!(!best.unwrap().sure && all.len() == 2);
-        assert!(rank(P, vec![galaxy("far", 100.0, 0.0, shape)]).0.is_none());
+        assert!(rank(P, vec![galaxy("far", 100.0, 0.0, shape)], &[]).0.is_none());
     }
 
     #[test]
@@ -221,7 +257,7 @@ mod tests {
             let mut piece = galaxy("piece", 1.0, 0.0, Some((19.0, 1.0, 0.0)));
             piece.redshift = piece_z;
             v.push(piece);
-            rank(P, v)
+            rank(P, v, &[])
         };
         let (best, all) = v(None);
         assert!(best.unwrap().host.name != "piece" && all.len() == 1);
@@ -238,10 +274,47 @@ mod tests {
             galaxy("pgc", -60.0, 0.0, Some((90.0, 1.0, 0.0))),
             twin,
         ];
-        let (best, all) = rank(P, v);
+        let (best, all) = rank(P, v, &[]);
         let h = best.unwrap().host;
         assert!(all.len() == 1 && h.sources == ["pgc", "ned"] && h.name == "NGC 1");
         // 60" at z = 0.02 are some 24 kpc.
         assert!((h.separation_kpc.unwrap() - 24.3).abs() < 0.3, "{:?}", h.separation_kpc);
+    }
+
+    /// A galaxy listed by three sources, with its redshift, and 40" of radius.
+    fn famous(name: &str, east: f64, shape: Option<(f64, f64, f64)>) -> Vec<Galaxy> {
+        let one =
+            |source: &&str| Galaxy { source: (*source).into(), redshift: Some(0.01), ..galaxy(name, east, 0.0, shape) };
+        ["sga", "pgc", "ned"].iter().map(one).collect()
+    }
+
+    #[test]
+    fn pieces_are_also_found_at_the_edge_but_companions_are_galaxies() {
+        // The light is 45" from the centre, and the piece 48": out of the ellipse, but not of the galaxy.
+        let mut v = famous("large", 45.0, Some((40.0, 1.0, 0.0)));
+        v.push(galaxy("piece", -3.0, 0.0, None));
+        let (best, all) = rank(P, v.clone(), &[]);
+        assert!(best.unwrap().sure && all.len() == 1);
+        v.pop();
+        v.extend(famous("companion", -3.0, Some((10.0, 1.0, 0.0))));
+        let (best, all) = rank(P, v, &[]);
+        assert!(best.unwrap().host.name == "companion" && all.len() == 2);
+    }
+
+    #[test]
+    fn a_weak_answer_is_not_sure_and_says_why() {
+        let doubt = |v: Vec<Galaxy>, missing: &[&str]| {
+            let best = rank(P, v, missing).0.unwrap();
+            assert_eq!(best.sure, best.doubt.is_none());
+            best.doubt.unwrap_or_default()
+        };
+        let shape = Some((10.0, 1.0, 0.0));
+        let good = galaxy("a", 5.0, 0.0, shape);
+        assert_eq!(doubt(vec![good.clone()], &["ned"]), "");
+        assert!(doubt(vec![good.clone()], &["pgc", "ned"]).contains("no answer from pgc,"));
+        assert!(doubt(vec![galaxy("a", 1.0, 0.0, None)], &[]).contains("size"));
+        assert!(doubt(vec![Galaxy { reliable: false, ..good.clone() }], &[]).contains("image"));
+        assert!(doubt(vec![galaxy("a", 20.0, 0.0, shape)], &[]).contains("far"));
+        assert!(doubt(vec![good, galaxy("b", -6.0, 0.0, shape)], &[]).contains("another"));
     }
 }

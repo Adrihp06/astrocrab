@@ -256,7 +256,9 @@ pub fn chance(m: &Match, crowd: usize, radius: f64) -> f64 {
 
 pub fn decide(pos: Position, error: f64, date: String, mut sources: Vec<Report>, sweep: Option<Sweep>) -> Outcome {
     let mut matches: Vec<_> = sources.iter().flat_map(|f| f.matches.clone()).collect();
-    let (mut best, hosts) = host::rank(pos, sources.iter().flat_map(|f| f.galaxies.clone()).collect());
+    let silent = sources.iter().filter(|f| matches!(f.status, Status::Failed | Status::Quarantined));
+    let silent: Vec<&str> = silent.map(|f| f.source.as_str()).collect();
+    let (mut best, hosts) = host::rank(pos, sources.iter().flat_map(|f| f.galaxies.clone()).collect(), &silent);
     matches.sort_by(|a, b| {
         (b.compatible && b.reliable)
             .cmp(&(a.compatible && a.reliable))
@@ -343,7 +345,7 @@ pub fn decide(pos: Position, error: f64, date: String, mut sources: Vec<Report>,
         .then(|| "not a single server could be reached: check the internet connection of this computer".to_string());
     if let (false, Some(b)) = (pending.is_empty(), &mut best) {
         // A better one may still arrive.
-        b.sure = false;
+        b.doubt("some sources have not answered yet".into());
     }
     Outcome {
         schema_version: SCHEMA_VERSION,

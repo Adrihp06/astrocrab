@@ -68,19 +68,26 @@ async fn ask(engine: Arc<Engine>, sources: Vec<Source>, pos: Position, error: f6
 }
 
 /// Galaxies that are in the archives because something exploded in them. Nobody lists those of a new light.
-fn leaked(name: &str) -> bool {
-    let name = name.to_uppercase();
+fn leaked(g: &Galaxy) -> bool {
+    // HyperLEDA gave these numbers to supernovae, and GLADE+ took them.
+    if g.source == "glade"
+        && g.redshift.is_none()
+        && g.name.parse().is_ok_and(|n: u32| n / 1000 == 5067 || n / 1000 == 5068)
+    {
+        return true;
+    }
+    let name = g.name.to_uppercase();
     let marks = ["ANON J", "HOST", "SN ", "SNF", "SNLS", "PTF", "ASASSN", "GAIA1", "MASTER OT"];
     marks.iter().any(|m| name.contains(m))
 }
 
-fn galaxies(source: &str, answer: &Value) -> Vec<Galaxy> {
+fn galaxies(source: &Source, answer: &Value) -> Vec<Galaxy> {
     let number = |v: &Value| v.as_f64();
     let rows = answer["rows"].as_array().into_iter().flatten().filter(|r| r["galaxy"] == true);
     rows.filter_map(|r| {
         let s = &r["shape"];
         Some(Galaxy {
-            source: source.into(),
+            source: source.id.clone(),
             name: r["name"].as_str()?.into(),
             pos: Position { ra: number(&r["ra"])?, dec: number(&r["dec"])? },
             shape: number(&s["radius_arcsec"]).map(|radius_arcsec| astrocrab::host::Shape {
@@ -89,6 +96,7 @@ fn galaxies(source: &str, answer: &Value) -> Vec<Galaxy> {
                 angle: number(&s["angle"]),
             }),
             redshift: number(&r["z"]),
+            reliable: source.reliable,
         })
     })
     .collect()
@@ -117,10 +125,13 @@ fn main() -> Result<(), Fault> {
     if what == "rank" {
         for (name, pos, _) in list {
             let Some(answers) = known.get(&name) else { continue };
+            let failed = |f: &&Source| answers.get(&f.id).is_none_or(|a| a.get("failed").is_some());
+            let missing = sources.iter().filter(|f| failed(f) || without.contains(&f.id));
+            let missing: Vec<&str> = missing.map(|f| f.id.as_str()).collect();
             let given = sources.iter().filter(|f| !without.contains(&f.id));
-            let all = given.filter_map(|f| Some(galaxies(&f.id, answers.get(&f.id)?))).flatten();
-            let all = all.filter(|g: &Galaxy| !(without.iter().any(|w| w == "leaks") && leaked(&g.name))).collect();
-            let (host, possible_hosts) = rank(pos, all);
+            let all = given.filter_map(|f| Some(galaxies(f, answers.get(&f.id)?))).flatten();
+            let all = all.filter(|g: &Galaxy| !(without.iter().any(|w| w == "leaks") && leaked(g))).collect();
+            let (host, possible_hosts) = rank(pos, all, &missing);
             println!("{}", json!({"name": name, "host": host, "possible_hosts": possible_hosts}));
         }
         return Ok(());
