@@ -7,6 +7,11 @@ detection. It only uses the standard library.
     python3 scripts/benchmark.py sample truth.json positions.csv [SEED]
     astrocrab batch positions.csv > answers.jsonl
     python3 scripts/benchmark.py score truth.json answers.jsonl
+
+Only host galaxies, with many more supernovae. ROWS are drawn from Asiago, and about half of them serve. The galaxies of
+other samples can be avoided. Then examples/galaxies.rs asks the archives, once, and applies the rule.
+
+    python3 scripts/benchmark.py hosts truth.json positions.csv SEED ROWS [AVOID.json ...]
 """
 import json
 import math
@@ -58,6 +63,51 @@ def moved(ra, dec, east, north):
     return (ra + east / 3600 / math.cos(math.radians(dec))) % 360, max(-90, min(90, dec + north / 3600))
 
 
+def signed(r, k):
+    return float(r[k] or 0) * (-1 if r["n_" + k] in ("W", "S") else 1)
+
+
+def offset(r):
+    """From the galaxy to the supernova, in arcseconds to the east and to the north."""
+    return signed(r, "x"), signed(r, "y")
+
+
+def place(r):
+    return sexagesimal(r["RAJ2000"], r["DEJ2000"])
+
+
+def host_of(r):
+    # The galaxy lies where the offset measured by the astronomers says.
+    return [r["Galaxy"], *moved(*place(r), *(-v for v in offset(r)))]
+
+
+def supernovae(rows, rng, more=()):
+    """Those since 1995, out of `rows` random ones, that were measured 3" or more from the centre of their galaxy."""
+    sn = vizier("B/sn/sncat", 6530, rows, rng, ["SN", "Galaxy", "RAJ2000", "DEJ2000", "EpMax", "x", "n_x", "y", "n_y", *more])
+    return [r for r in sn if "." in r["RAJ2000"] and r["Galaxy"] and r["EpMax"][:4] > "1995" and math.hypot(*offset(r)) >= 3]
+
+
+def hosts():
+    truth, positions, seed, rows, *avoid = sys.argv[2:]
+    rng = random.Random(int(seed))
+    seen = {plain(r["host"][0]) for f in avoid for r in json.load(open(f))}
+    out = []
+    for r in supernovae(int(rows), rng, ["z", "Bmag", "n_Bmag", "logD25"]):
+        # One supernova for each galaxy, and only offsets with a clear direction.
+        if plain(r["Galaxy"]) in seen or r["n_x"] not in ("E", "W", "") or r["n_y"] not in ("N", "S", ""):
+            continue
+        seen.add(plain(r["Galaxy"]))
+        ra, dec = moved(*place(r), rng.gauss(0, NOISE), rng.gauss(0, NOISE))
+        value = lambda k: float(r[k]) if r[k] else None
+        out.append(dict(name="SN" + r["SN"], ra=ra, dec=dec, error=1.5, host=host_of(r), z=value("z"), mag=value("Bmag"),
+                        diameter=r["logD25"] and round(6 * 10 ** float(r["logD25"]), 1) or None))
+    json.dump(out, open(truth, "w"), indent=0)
+    with open(positions, "w") as f:
+        for r in out:
+            f.write(f"{r['ra']:.7f},{r['dec']:.7f},{r['name']},{r['error']}\n")
+    print(len(out), "supernovae")
+
+
 def asteroids(n, rng):
     out = []
     while len(out) < n:
@@ -82,14 +132,7 @@ def sample():
 
     degrees = lambda r: (float(r["_RAJ2000"]), float(r["_DEJ2000"]))
     P = ["_RAJ2000", "_DEJ2000"]
-    sn = vizier("B/sn/sncat", 6530, 600, rng, ["SN", "Galaxy", "RAJ2000", "DEJ2000", "EpMax", "x", "n_x", "y", "n_y"])
-    signed = lambda r, k: float(r[k] or 0) * (-1 if r["n_" + k] in ("W", "S") else 1)
-    offset = lambda r: (signed(r, "x"), signed(r, "y"))
-    sn = [r for r in sn if "." in r["RAJ2000"] and r["Galaxy"] and r["EpMax"][:4] > "1995" and math.hypot(*offset(r)) >= 3]
-    place = lambda r: sexagesimal(r["RAJ2000"], r["DEJ2000"])
-    # The galaxy lies where the offset measured by the astronomers says.
-    add("supernova", sn[:80], place, 1.5, id=lambda r: r["SN"],
-        host=lambda r: [r["Galaxy"], *moved(*place(r), *(-v for v in offset(r)))])
+    add("supernova", supernovae(600, rng)[:80], place, 1.5, id=lambda r: r["SN"], host=host_of)
     add("variable", vizier("II/366/catv2021", 600_000, 30, rng, [*P, "ASASSN-V", "Type"], Type="!=VAR"), degrees, 0.7, id=lambda r: r["ASASSN-V"])
     add("cataclysmic", vizier("B/cb/cbdata", 1400, 20, rng, [*P, "Name", "epos"], epos="1"), degrees, 1.0, id=lambda r: r["Name"])
     add("quasar", vizier("VII/258/vv10", 168_000, 30, rng, [*P, "Name", "n_RAJ2000"], n_RAJ2000="O"), degrees, 1.0, id=lambda r: r["Name"])
@@ -191,4 +234,4 @@ def score():
 
 
 if __name__ == "__main__":
-    {"sample": sample, "score": score}[sys.argv[1]]()
+    {"sample": sample, "score": score, "hosts": hosts}[sys.argv[1]]()
