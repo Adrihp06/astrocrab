@@ -1,0 +1,268 @@
+//! `astrocrab detect`: from the file to the table.
+use super::{Found, Frame, Settings, Source, detect, each};
+use crabfits::{Content, Header, Sky};
+use std::fmt::Write as _;
+use std::io::Write as _;
+use std::time::{Duration, Instant};
+
+#[derive(clap::Args)]
+pub struct Options {
+    /// FITS image (.fits, .fits.fz or .fits.gz)
+    file: String,
+    /// Least signal to noise of a source
+    #[arg(long, default_value_t = 5.0, value_parser = sigmas)]
+    threshold: f32,
+    /// Fewest connected pixels of a source, once filtered
+    #[arg(long, default_value_t = 3, value_name = "PIXELS", value_parser = clap::value_parser!(u32).range(1..))]
+    min_size: u32,
+    /// Threads to use. By default, all there are. The result is the same
+    #[arg(long, value_parser = clap::value_parser!(u16).range(1..))]
+    threads: Option<u16>,
+    /// Part (HDU) of the file to read, the first one being 0. By default, the first that is an image
+    #[arg(long)]
+    part: Option<usize>,
+    /// One JSON object per line instead of a table
+    #[arg(long)]
+    json: bool,
+}
+
+fn sigmas(s: &str) -> Result<f32, String> {
+    s.parse().ok().filter(|x| (2.0..=1000.0).contains(x)).ok_or("expected a number from 2 to 1000".into())
+}
+
+/// What the header says about the numbers of the pixels.
+struct Units {
+    gain: Option<f64>,
+    saturation: Option<f32>,
+    /// Magnitude of a flux of 1, and where it comes from
+    zero: Option<(f64, &'static str)>,
+    /// Pan-STARRS keeps the pixels of its stacks as hyperbolic arcsines: offset and softening
+    arcsine: Option<(f64, f64)>,
+}
+
+struct Image {
+    part: usize,
+    width: usize,
+    height: usize,
+    pixels: Vec<f32>,
+    units: Units,
+    sky: Result<Sky, String>,
+    notes: Vec<String>,
+}
+
+fn units(h: &Header) -> crabfits::Result<Units> {
+    let positive = |k: &str| Ok::<_, crabfits::Error>(h.float(k)?.filter(|v| *v > 0.0));
+    let unit = h.text("BUNIT").unwrap_or_default().to_lowercase();
+    let counts = !unit.contains("/s") && !unit.contains("s-1") && !unit.contains("s^-1") && !unit.contains("nanomagg");
+    let gain = match positive("EGAIN")? {
+        Some(g) => Some(g),
+        None => positive("GAIN")?.or(positive("CELL.GAIN")?),
+    };
+    let zero = if unit.contains("nanomagg") {
+        Some((22.5, "nanomaggies"))
+    } else if let Some(z) = positive("MAGZP")? {
+        Some((z, "MAGZP"))
+    } else if let Some(z) = positive("MAGZERO")? {
+        Some((z, "MAGZERO"))
+    } else {
+        // The one of Pan-STARRS is for one second.
+        positive("FPA.ZP")?.zip(positive("EXPTIME")?).map(|(z, t)| (z + 2.5 * t.log10(), "FPA.ZP and EXPTIME"))
+    };
+    let arcsine = h.float("BOFFSET")?.zip(positive("BSOFTEN")?);
+    let saturation = positive("SATURATE")?.filter(|_| arcsine.is_none()).map(|v| v as f32);
+    Ok(Units { gain: gain.filter(|_| counts), saturation, zero, arcsine })
+}
+
+fn read(o: &Options, threads: usize) -> Result<Image, String> {
+    let text = |e: crabfits::Error| e.to_string();
+    let f = crabfits::open(&o.file).map_err(text)?.threads(threads);
+    let images: Vec<usize> = (0..f.parts().len()).filter(|i| f.parts()[*i].content() == Content::Image).collect();
+    let part = match o.part {
+        Some(p) => p,
+        // Some files begin with a list of numbers.
+        None => {
+            let flat = |i: &usize| f.image(*i).is_ok_and(|m| m.shape().len() > 1);
+            *images.iter().find(|i| flat(i)).or(images.first()).ok_or("the file has no images")?
+        }
+    };
+    let image = f.image(part).map_err(text)?;
+    let [width, height, planes @ ..] = image.shape() else {
+        return Err(format!("part {part} has a single axis: it is a list of numbers, not an image"));
+    };
+    let (width, height) = (*width, *height);
+    if width == 0 || height == 0 || planes.contains(&0) {
+        return Err(format!("part {part} has no pixels"));
+    }
+    if width.max(height) > 1 << 24 {
+        return Err("the image is too large".into());
+    }
+    let mut notes = vec![];
+    if o.part.is_none() && images.len() > 1 {
+        notes.push(format!("the file has {} images: this is part {part}. For another, use --part", images.len()));
+    }
+    let count: usize = planes.iter().product();
+    if count > 1 {
+        notes.push(format!("the image has {count} planes: only the first one is read"));
+    }
+    let mut ranges = vec![0..width, 0..height];
+    ranges.extend(planes.iter().map(|_| 0..1));
+    let mut pixels: Vec<f32> = image.region(&ranges).map_err(text)?;
+    let parts = f.parts();
+    let header = if part == 0 { parts[0].header.clone() } else { parts[part].header.with(&parts[0].header) };
+    let units = units(&header).map_err(text)?;
+    if let Some((offset, soft)) = units.arcsine {
+        let share = (1 << 16) / width + 1;
+        each(threads, pixels.chunks_mut(share * width).collect(), || (), |(), row: &mut [f32]| {
+            for v in row {
+                let e = (*v as f64 * 0.4 * std::f64::consts::LN_10).exp();
+                *v = (offset + soft * (e - 1.0 / e)) as f32;
+            }
+        });
+    }
+    let sky = f.sky(part).map_err(text);
+    Ok(Image { part, width, height, pixels, units, sky, notes })
+}
+
+pub fn run(o: &Options, verbose: bool) -> Result<(), String> {
+    let start = Instant::now();
+    let threads = o.threads.map_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()), usize::from);
+    let place = |e: String| format!("{}: {e}", o.file);
+    let image = read(o, threads).map_err(place)?;
+    let reading = start.elapsed();
+    let frame = Frame {
+        width: image.width,
+        height: image.height,
+        pixels: &image.pixels,
+        gain: image.units.gain,
+        saturation: image.units.saturation,
+    };
+    let settings = Settings { threshold: o.threshold, pixels: o.min_size as usize, threads };
+    let found = detect(&frame, &settings).map_err(place)?;
+    let before = Instant::now();
+    write(&image, &found, o.json, threads).map_err(|e| format!("could not write the table: {e}"))?;
+    tell(&image, &found);
+    if verbose {
+        let steps = std::iter::once(("reading", reading)).chain(found.steps.iter().copied());
+        for (name, time) in steps.chain([("writing", before.elapsed())]) {
+            eprintln!("{name:<24} {:>9.1} ms", ms(time));
+        }
+    }
+    Ok(())
+}
+
+fn ms(t: Duration) -> f64 {
+    t.as_secs_f64() * 1000.0
+}
+
+fn tell(i: &Image, f: &Found) {
+    eprintln!(
+        "{} sources in part {} ({} x {}); sky {}, noise {}",
+        f.sources.len(),
+        i.part,
+        i.width,
+        i.height,
+        digits(f.sky as f64, 5),
+        digits(f.noise as f64, 4)
+    );
+    if f.stars > 0 {
+        eprintln!("stars are {:.2} pixels wide at half height", f.fwhm);
+    } else {
+        eprintln!("note: too few bright stars to know their width: {:.1} pixels was taken", f.fwhm);
+    }
+    match &i.units.zero {
+        Some((z, from)) => eprintln!("magnitudes with a zero point of {z:.3} ({from})"),
+        None => eprintln!("note: no zero point in the header, so no magnitudes"),
+    }
+    if i.units.gain.is_none() {
+        eprintln!("note: no gain for these units, so errors leave out the noise of the light of each source");
+    }
+    if i.units.arcsine.is_some() {
+        eprintln!("note: pixels kept as hyperbolic arcsines (BSOFTEN) were turned into counts");
+    }
+    if let Err(e) = &i.sky {
+        eprintln!("note: no positions in the sky, only pixels: {e}");
+    }
+    i.notes.iter().for_each(|n| eprintln!("note: {n}"));
+}
+
+const COLUMNS: &str = "ra,dec,name,error_arcsec,x,y,error_pixels,flux,flux_error,mag,mag_error,snr,fwhm_pixels,ellipticity,angle,flags";
+
+/// A number with some significant digits.
+fn digits(v: f64, n: i32) -> String {
+    if v == 0.0 || !v.is_finite() {
+        return "0".into();
+    }
+    let decimals = (n - 1 - v.abs().log10().floor() as i32).clamp(0, 20) as usize;
+    format!("{v:.decimals$}")
+}
+
+/// Arcseconds that a pixel takes, in the middle of the image.
+fn scale(i: &Image) -> Option<f64> {
+    let sky = i.sky.as_ref().ok()?;
+    let (x, y) = (i.width as f64 / 2.0, i.height as f64 / 2.0);
+    let ((ra, dec), a, b) = (sky.to_sky(x, y), sky.to_sky(x + 1.0, y), sky.to_sky(x, y + 1.0));
+    let from = |p: (f64, f64)| (((p.0 - ra + 540.0) % 360.0 - 180.0) * dec.to_radians().cos(), p.1 - dec);
+    let ((ax, ay), (bx, by)) = (from(a), from(b));
+    Some((ax * by - ay * bx).abs().sqrt() * 3600.0)
+}
+
+fn write(i: &Image, f: &Found, json: bool, threads: usize) -> std::io::Result<()> {
+    let scale = scale(i);
+    let chunks: Vec<(usize, &[Source])> = f.sources.chunks(2000).enumerate().collect();
+    let texts = each(threads, chunks, || (), |(), (k, sources)| {
+        let mut out = String::with_capacity(sources.len() * if json { 330 } else { 150 });
+        for (n, s) in sources.iter().enumerate() {
+            row(&mut out, k * 2000 + n + 1, s, i, scale, json);
+        }
+        out
+    });
+    let mut to = std::io::stdout().lock();
+    if !json {
+        writeln!(to, "{COLUMNS}")?;
+    }
+    texts.iter().try_for_each(|t| to.write_all(t.as_bytes()))?;
+    to.flush()
+}
+
+fn row(out: &mut String, n: usize, s: &Source, i: &Image, scale: Option<f64>, json: bool) {
+    let place = i.sky.as_ref().ok().map(|k| k.to_sky(s.x, s.y));
+    let mag = i.units.zero.filter(|_| s.flux > 0.0).map(|(z, _)| z - 2.5 * s.flux.log10());
+    let mag_error = mag.map(|_| 1.085_736 * s.flux_error / s.flux);
+    let cells = [
+        ("ra", place.map(|p| format!("{:.7}", p.0))),
+        ("dec", place.map(|p| format!("{:.7}", p.1))),
+        ("name", Some(format!("d{n}"))),
+        ("error_arcsec", scale.map(|k| digits(s.error * k, 3))),
+        ("x", Some(format!("{:.3}", s.x))),
+        ("y", Some(format!("{:.3}", s.y))),
+        ("error_pixels", Some(digits(s.error, 3))),
+        ("flux", Some(digits(s.flux, 7))),
+        ("flux_error", Some(digits(s.flux_error, 4))),
+        ("mag", mag.map(|m| format!("{m:.4}"))),
+        ("mag_error", mag_error.map(|m| format!("{m:.4}"))),
+        ("snr", Some(digits(s.snr, 4))),
+        ("fwhm_pixels", Some(format!("{:.2}", s.fwhm))),
+        ("ellipticity", Some(format!("{:.3}", s.ellipticity))),
+        ("angle", Some(format!("{:.1}", s.angle))),
+    ];
+    if json {
+        out.push('{');
+        for (key, value) in cells {
+            let _ = match value {
+                Some(v) if key == "name" => write!(out, "\"{key}\":\"{v}\","),
+                Some(v) => write!(out, "\"{key}\":{v},"),
+                None => write!(out, "\"{key}\":null,"),
+            };
+        }
+        let words: Vec<String> = s.flags.words().map(|w| format!("\"{w}\"")).collect();
+        let _ = writeln!(out, "\"flags\":[{}]}}", words.join(","));
+    } else {
+        for (_, value) in cells {
+            out.push_str(value.as_deref().unwrap_or(""));
+            out.push(',');
+        }
+        let words: Vec<&str> = s.flags.words().collect();
+        out.push_str(&words.join(" "));
+        out.push('\n');
+    }
+}

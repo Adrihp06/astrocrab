@@ -2,6 +2,7 @@
 pub mod archive;
 pub mod bulk;
 pub mod check;
+pub mod detect;
 pub mod engine;
 pub mod ephemeris;
 pub mod fits;
