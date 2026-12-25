@@ -112,12 +112,17 @@ fn read(o: &Options, threads: usize) -> Result<Image, String> {
     let units = units(&header).map_err(text)?;
     if let Some((offset, soft)) = units.arcsine {
         let share = (1 << 16) / width + 1;
-        each(threads, pixels.chunks_mut(share * width).collect(), || (), |(), row: &mut [f32]| {
-            for v in row {
-                let e = (*v as f64 * 0.4 * std::f64::consts::LN_10).exp();
-                *v = (offset + soft * (e - 1.0 / e)) as f32;
-            }
-        });
+        each(
+            threads,
+            pixels.chunks_mut(share * width).collect(),
+            || (),
+            |(), row: &mut [f32]| {
+                for v in row {
+                    let e = (*v as f64 * 0.4 * std::f64::consts::LN_10).exp();
+                    *v = (offset + soft * (e - 1.0 / e)) as f32;
+                }
+            },
+        );
     }
     let sky = f.sky(part).map_err(text);
     Ok(Image { part, width, height, pixels, units, sky, notes })
@@ -188,7 +193,8 @@ fn tell(i: &Image, f: &Found) {
     i.notes.iter().for_each(|n| eprintln!("note: {n}"));
 }
 
-const COLUMNS: &str = "ra,dec,name,error_arcsec,x,y,error_pixels,flux,flux_error,mag,mag_error,snr,fwhm_pixels,ellipticity,angle,flags";
+const COLUMNS: &str =
+    "ra,dec,name,error_arcsec,x,y,error_pixels,flux,flux_error,mag,mag_error,snr,fwhm_pixels,ellipticity,angle,flags";
 
 /// A number with some significant digits.
 fn digits(v: f64, n: i32) -> String {
@@ -215,13 +221,18 @@ fn scale(i: &Image) -> Option<f64> {
 fn write(i: &Image, f: &Found, json: bool, threads: usize) -> std::io::Result<()> {
     let scale = scale(i);
     let chunks: Vec<(usize, &[Source])> = f.sources.chunks(2000).enumerate().collect();
-    let texts = each(threads, chunks, || (), |(), (k, sources)| {
-        let mut out = String::with_capacity(sources.len() * if json { 330 } else { 150 });
-        for (n, s) in sources.iter().enumerate() {
-            row(&mut out, k * 2000 + n + 1, s, i, scale, json);
-        }
-        out
-    });
+    let texts = each(
+        threads,
+        chunks,
+        || (),
+        |(), (k, sources)| {
+            let mut out = String::with_capacity(sources.len() * if json { 330 } else { 150 });
+            for (n, s) in sources.iter().enumerate() {
+                row(&mut out, k * 2000 + n + 1, s, i, scale, json);
+            }
+            out
+        },
+    );
     let mut to = std::io::stdout().lock();
     if !json {
         writeln!(to, "{COLUMNS}")?;

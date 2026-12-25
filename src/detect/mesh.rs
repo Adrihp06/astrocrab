@@ -87,7 +87,8 @@ impl Mesh {
             (0..x.n).map(zone).collect::<Vec<_>>()
         });
         let levels: Vec<Level> = rows.into_iter().flatten().collect();
-        let flat: Vec<f32> = levels.iter().filter_map(|l| if let Level::Flat(v) = l { Some(*v) } else { None }).collect();
+        let flat: Vec<f32> =
+            levels.iter().filter_map(|l| if let Level::Flat(v) = l { Some(*v) } else { None }).collect();
         let padding = flat.first().map(|v| (*v, flat.len() as f64 / levels.len() as f64));
         let cells = levels.iter().map(|l| if let Level::Sky(s, n) = l { Some((*s, *n)) } else { None }).collect();
         (Self::from_cells(f, (x, y), cells, threads), padding)
@@ -274,7 +275,8 @@ fn level(all: &mut Vec<f32>) -> Level {
 
 fn around(i: usize, nx: usize, n: usize) -> impl Iterator<Item = usize> {
     let (x, y, ny) = (i % nx, i / nx, n / nx);
-    (y.saturating_sub(1)..(y + 2).min(ny)).flat_map(move |v| (x.saturating_sub(1)..(x + 2).min(nx)).map(move |u| v * nx + u))
+    (y.saturating_sub(1)..(y + 2).min(ny))
+        .flat_map(move |v| (x.saturating_sub(1)..(x + 2).min(nx)).map(move |u| v * nx + u))
 }
 
 /// Gives the zones without data the mean of their neighbours.

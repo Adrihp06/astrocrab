@@ -4,7 +4,7 @@ use super::measure::dot;
 use super::mesh::Mesh;
 use super::{Frame, each};
 
-/// Zones of the image where it is measured.
+/// Zones of the image where it is measured, or one of each four in a small image.
 const ZONES: usize = 240;
 const BOXES: [usize; 5] = [1, 2, 4, 8, 16];
 
@@ -59,43 +59,45 @@ pub fn measure(f: &Frame, mesh: &Mesh, sigma: f64, threads: usize) -> Noise {
         (0..=2 * reach).map(|i| (-0.5 * ((i as f64 - reach as f64) / sigma).powi(2)).exp() as f32).collect();
     let slope: Vec<f32> = gauss.iter().enumerate().map(|(i, g)| g * (i as f32 - reach as f32)).collect();
     let power = |k: &[f32]| k.iter().map(|v| (v * v) as f64).sum::<f64>().sqrt();
-    let step = (sigma.round() as usize).max(1);
-    let found = each(threads, some_zones(mesh, ZONES), Vec::new, |zone: &mut Vec<f32>, i| {
-        let mut out: [Vec<f32>; 7] = Default::default();
-        let (w, valid) = flat_zone(f, mesh, i, zone);
-        if valid * 20 < zone.len() * 19 {
-            return out;
-        }
-        let h = zone.len() / w;
-        if w > 2 * reach && h > 2 * reach {
-            let n = (w - 2 * reach).div_ceil(step);
-            let mut lines = [vec![], vec![]];
-            for row in zone.chunks(w) {
-                for part in row.windows(2 * reach + 1).step_by(step) {
-                    let (sum, moment) = dot(&gauss, part, -(reach as f32));
-                    lines[0].push(sum);
-                    lines[1].push(moment);
-                }
+    // Closer than this, the sums say almost the same.
+    let step = (1.5 * sigma).round().max(1.0) as usize;
+    let found =
+        each(threads, some_zones(mesh, (mesh.good.len() / 4).clamp(60, ZONES)), Vec::new, |zone: &mut Vec<f32>, i| {
+            let mut out: [Vec<f32>; 7] = Default::default();
+            let (w, valid) = flat_zone(f, mesh, i, zone);
+            if valid * 20 < zone.len() * 19 {
+                return out;
             }
-            for (line, out) in lines.iter().zip(&mut out[..2]) {
-                for y in (0..h - 2 * reach).step_by(step) {
-                    let start = out.len();
-                    out.resize(start + n, 0.0);
-                    for (k, row) in gauss.iter().zip(line[y * n..].chunks(n)) {
-                        out[start..].iter_mut().zip(row).for_each(|(o, v)| *o += k * v);
+            let h = zone.len() / w;
+            if w > 2 * reach && h > 2 * reach {
+                let n = (w - 2 * reach).div_ceil(step);
+                let mut lines = [vec![], vec![]];
+                for row in zone.chunks(w) {
+                    for part in row.windows(2 * reach + 1).step_by(step) {
+                        let (sum, moment) = dot(&gauss, part, -(reach as f32));
+                        lines[0].push(sum);
+                        lines[1].push(moment);
+                    }
+                }
+                for (line, out) in lines.iter().zip(&mut out[..2]) {
+                    for y in (0..h - 2 * reach).step_by(step) {
+                        let start = out.len();
+                        out.resize(start + n, 0.0);
+                        for (k, row) in gauss.iter().zip(line[y * n..].chunks(n)) {
+                            out[start..].iter_mut().zip(row).for_each(|(o, v)| *o += k * v);
+                        }
                     }
                 }
             }
-        }
-        for (side, out) in BOXES.iter().zip(&mut out[2..]) {
-            for y in (0..(h + 1).saturating_sub(*side)).step_by(*side) {
-                for x in (0..(w + 1).saturating_sub(*side)).step_by(*side) {
-                    out.push((y..y + side).map(|y| zone[y * w + x..][..*side].iter().sum::<f32>()).sum());
+            for (side, out) in BOXES.iter().zip(&mut out[2..]) {
+                for y in (0..(h + 1).saturating_sub(*side)).step_by(*side) {
+                    for x in (0..(w + 1).saturating_sub(*side)).step_by(*side) {
+                        out.push((y..y + side).map(|y| zone[y * w + x..][..*side].iter().sum::<f32>()).sum());
+                    }
                 }
             }
-        }
-        out
-    });
+            out
+        });
     let spread = |which: usize, white: f64| {
         let mut all: Vec<f32> = found.iter().flat_map(|f| &f[which]).copied().collect();
         if all.len() < 200 {

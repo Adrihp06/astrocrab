@@ -122,7 +122,7 @@ fn gaussian(s: &Stamp, x: f64, y: f64, inverse: &Moments, mut f: impl FnMut(usiz
     let tall = (2.0 * EDGE * a / (a * c - b * b)).sqrt();
     let last = s.side as f64 - 1.0;
     let (from, to) = ((cy - tall).ceil().max(0.0), (cy + tall).floor().min(last));
-    if !(from <= to) {
+    if from.is_nan() || from > to {
         return;
     }
     let step = (-a).exp();
@@ -311,7 +311,7 @@ impl Shape {
         let step = 1.0 + stars * stars / self.m[0];
         for _ in 0..25 {
             let sums = s.look(self);
-            if !(sums.n > 0.0) || sums.missing > 0.8 {
+            if sums.n.is_nan() || sums.n <= 0.0 || sums.missing > 0.8 {
                 return None;
             }
             // The window hides part of the movement: half, if it is as wide as the light.
@@ -335,7 +335,7 @@ impl Shape {
         let start = (self.x, self.y);
         for _ in 0..40 {
             let q = s.sums(self);
-            if !(q.n > 0.0) {
+            if q.n.is_nan() || q.n <= 0.0 {
                 return false;
             }
             let (dx, dy) = (q.x / q.n, q.y / q.n);
@@ -477,8 +477,8 @@ impl Bench<'_> {
                     s.flux = 2.0 * t.stamp.look(&s).n;
                 }
                 let change = (s.flux - r.star.flux).abs();
-                t.moved[i] = change > 0.2 * r.noise as f64 * self.sigma
-                    || (s.x - r.star.x).hypot(s.y - r.star.y) > 0.003;
+                t.moved[i] =
+                    change > 0.2 * r.noise as f64 * self.sigma || (s.x - r.star.x).hypot(s.y - r.star.y) > 0.003;
                 r.star = s;
                 r.top = t.stamp.peak(s.x, s.y);
                 r.flat = t.stamp.v.iter().filter(|v| **v > 0.9 * r.top).count() as u32;

@@ -324,7 +324,8 @@ pub fn split(b: &Blob, limits: &Limits, d: &mut Desk, stands: impl Fn(f32, f32) 
         met[..n].sort_unstable();
         for l in met[1..n].iter().rev() {
             let low = peaks[*l as usize];
-            if low.value >= limits.peak && low.pixels as usize >= limits.pixels && stands(tops[*l as usize], height(i)) {
+            if low.value >= limits.peak && low.pixels as usize >= limits.pixels && stands(tops[*l as usize], height(i))
+            {
                 continue;
             }
             // It joins the closest in height of those it has met.

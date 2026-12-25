@@ -36,7 +36,14 @@ impl Filter {
     }
 
     /// Filters the rows `ys`, in units of the noise, and gives them one by one.
-    pub fn run(&self, f: &Frame, mesh: &Mesh, ys: std::ops::Range<usize>, r: &mut Rows, mut give: impl FnMut(usize, &[f32])) {
+    pub fn run(
+        &self,
+        f: &Frame,
+        mesh: &Mesh,
+        ys: std::ops::Range<usize>,
+        r: &mut Rows,
+        mut give: impl FnMut(usize, &[f32]),
+    ) {
         let (reach, w) = (self.reach(), f.width);
         let rows = 2 * reach + 1;
         r.kept.clear();

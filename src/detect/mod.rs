@@ -152,9 +152,12 @@ pub fn detect(f: &mut Frame, s: &Settings) -> Result<Found, String> {
     if let Some((value, flat)) = padding.filter(|_| mesh.is_some()) {
         // Whole zones of one value are not sky: those pixels have no data.
         let rows: Vec<&mut [f32]> = f.pixels.chunks_mut(STRIP * f.width).collect();
-        let taken = each(s.threads, rows, || (), |(), row| {
-            row.iter_mut().filter(|v| **v == value).map(|v| *v = f32::NAN).count()
-        });
+        let taken = each(
+            s.threads,
+            rows,
+            || (),
+            |(), row| row.iter_mut().filter(|v| **v == value).map(|v| *v = f32::NAN).count(),
+        );
         let (taken, all) = (taken.iter().sum::<usize>() as f64, f.pixels.len() as f64);
         // But if that value is everywhere, it is the sky of an image with very few photons.
         if taken - flat * all > 0.5 * (1.0 - flat) * all {
