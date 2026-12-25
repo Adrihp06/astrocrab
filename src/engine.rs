@@ -1100,6 +1100,28 @@ mod tests {
         Question { pos, error: 1.0, date: DateTime::UNIX_EPOCH, observatory: Observatory::EARTH_CENTRE }
     }
 
+    /// Neither the positions nor a second chance multiply the requests for a file that is copied here.
+    #[test]
+    fn a_failed_copy_is_not_asked_for_again() {
+        let db = Connection::open_in_memory().unwrap();
+        store::prepare(&db).unwrap();
+        let e = Arc::new(Engine::with(db, false).unwrap());
+        let mut copies: Vec<Source> = crate::sources::load().unwrap();
+        copies.retain(|f| f.protocol.is_local());
+        copies.iter_mut().for_each(|f| f.urls = vec![format!("https://{}.invalid/a.csv.zip", f.id)]);
+        assert_eq!(copies.len(), 2);
+        let qs: Vec<Question> = (0..50).map(|i| at(10.0 + i as f64, 20.0)).collect();
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        for _ in 0..2 {
+            for all in [qs.clone(), qs[..1].to_vec()] {
+                let r = rt.block_on(e.clone().look(copies.clone(), all, None, |_| {}));
+                assert!(r.iter().flatten().all(|r| r.status == Status::Failed));
+            }
+            e.net.second_chance();
+        }
+        assert_eq!(e.net.sent.load(Ordering::Relaxed), 2, "one for each file");
+    }
+
     #[test]
     fn every_failing_address_is_named() {
         let out = |m: &str| Error::Outage(m.into());

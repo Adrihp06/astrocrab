@@ -74,6 +74,8 @@ It exits with 0 if every detection has its group, whatever it is, and 1 if it co
 3. Those that only take one position at a time or send too much (ZTF DR24, Euclid, Legacy Surveys), only about what is still open. They identify nothing, and none is essential.
 
 4. If something is still unexplained and some source did not answer about it, that source is asked once more at the end. Those come last.
+   Not TNS nor the exoplanets, which are files copied here: a run downloads each one once, not again for 10 minutes if it fails, and TNS asks
+   for its daily file at most every half hour. A failed download only counts if the copy is old (3 days for TNS, 30 for the exoplanets) or missing.
 
 So whatever ends up in the last two groups has been asked to every source. The other groups can only differ from `batch` in one thing: `only_listed` can be `doubtful` there,
 if one of the sources of the third step has two objects at that place.
