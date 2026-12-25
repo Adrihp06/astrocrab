@@ -345,6 +345,10 @@ impl Net {
         trace::note(Attempt::left_alone(host, f.problem, why.clone()));
         Some(Error::Outage(format!("{host}: left alone for a few minutes after {why}")))
     }
+    /// Lets those left alone be asked again now. The first new failure leaves them alone once more.
+    pub fn second_chance(&self) {
+        lock(&self.down).values_mut().for_each(|f| f.times = f.times.min(2));
+    }
     pub fn recall(&self, v: Vec<(String, Failing)>) {
         lock(&self.down).extend(v);
     }

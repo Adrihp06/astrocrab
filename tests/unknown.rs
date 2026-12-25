@@ -9,6 +9,8 @@ use chrono::{DateTime, Utc};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
+/// Source, and the positions it was asked about together
+type Call = (String, Vec<Position>);
 type Rows = dyn Fn(&Source, Question, usize) -> Result<Vec<Row>, Error> + Send + Sync;
 
 /// Archives that answer what `rows` says: for a source, a question, and how many questions came with it.
@@ -16,8 +18,7 @@ type Rows = dyn Fn(&Source, Question, usize) -> Result<Vec<Row>, Error> + Send +
 struct Fake {
     engine: Arc<Engine>,
     rows: Arc<Rows>,
-    /// Source, how many questions, and the first of them
-    calls: Arc<Mutex<Vec<(String, Vec<Position>)>>>,
+    calls: Arc<Mutex<Vec<Call>>>,
 }
 
 impl Fake {
@@ -145,6 +146,21 @@ fn what_fails_for_the_whole_image_is_tried_by_parts() {
     let a = Fake::new(|f, _, together| if f.id == "simbad" && together > 100 { down() } else { Ok(vec![]) });
     let (all, _) = go(&a, field(400));
     assert!(all.iter().all(|x| x.group == Group::NobodyHasIt));
+    // It comes back later, for the ones that nobody explained: whether it is essential or not.
+    for id in ["ned", "ztf"] {
+        let failures = std::sync::atomic::AtomicUsize::new(0);
+        let a = Fake::new(move |f, q, _| {
+            let first = f.id == id && failures.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 30;
+            if first {
+                down()
+            } else {
+                Ok(if f.id == id && q.pos.ra > 10.3 { vec![at(f, q.pos, 0.1)] } else { vec![] })
+            }
+        });
+        let (all, s) = go(&a, field(30));
+        assert_eq!((s.count(Group::CouldNotBeKnown), s.nobody_has_it_unheard.len(), s.total()), (0, 0, 30), "{id}");
+        assert!(all.iter().all(|x| (x.group == Group::NobodyHasIt) == (x.detection.pos.ra <= 10.3)), "{id}");
+    }
     // JPL answered for SkyBoT: there is no need to insist.
     let a = Fake::new(|f, _, _| if f.id == "skybot" { down() } else { Ok(vec![]) });
     go(&a, field(400));

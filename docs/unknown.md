@@ -72,6 +72,8 @@ It exits with 0 if every detection has its group, whatever it is, and 1 if it co
 2. The deep ones (Gaia, NED, Pan-STARRS...), once for each piece of up to 20' across. What failed in the first step is asked again here, by pieces.
 3. Those that only take one position at a time or send too much (ZTF DR24, Euclid, Legacy Surveys), only about what is still open. They identify nothing, and none is essential.
 
+4. If something is still unexplained and some source did not answer about it, that source is asked once more at the end. Those come last.
+
 So whatever ends up in the last two groups has been asked to every source. The other groups can only differ from `batch` in one thing: `only_listed` can be `doubtful` there,
 if one of the sources of the third step has two objects at that place.
 

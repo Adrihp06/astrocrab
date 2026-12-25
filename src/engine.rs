@@ -20,6 +20,8 @@ use tokio::task::JoinSet;
 pub const MAX_BYTES: usize = 8_000_000;
 pub const COVERAGE: &str = "https://alasky.cds.unistra.fr/MocServer/query";
 
+type Renewed = (Instant, Result<(), Error>);
+
 pub struct Engine {
     pub net: Net,
     pub db: Mutex<Connection>,
@@ -28,7 +30,7 @@ pub struct Engine {
     /// Nothing at all could be reached: the fault is ours, so it is not held against any source.
     pub offline: AtomicBool,
     /// Copies already brought up to date in this run, when, and how it went
-    renewed: tokio::sync::Mutex<HashMap<String, (Instant, Result<(), Error>)>>,
+    renewed: tokio::sync::Mutex<HashMap<String, Renewed>>,
 }
 
 #[derive(Debug, Clone, Copy)]

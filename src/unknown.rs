@@ -77,6 +77,8 @@ pub trait Archives: Clone + Send + Sync + 'static {
     /// One list of reports for each question, as `Engine::look`.
     fn look(&self, sources: Vec<Source>, qs: Vec<Question>) -> impl Future<Output = Vec<Vec<Report>>> + Send;
     fn coverage(&self, sources: &[Source], qs: &[Question]) -> impl Future<Output = Coverage> + Send;
+    /// Servers that failed too much, and are being left alone, can be asked again.
+    fn second_chance(&self) {}
 }
 
 impl Archives for Arc<Engine> {
@@ -85,6 +87,9 @@ impl Archives for Arc<Engine> {
     }
     async fn coverage(&self, sources: &[Source], qs: &[Question]) -> Coverage {
         Engine::coverage(self, sources, qs).await
+    }
+    fn second_chance(&self) {
+        self.net.second_chance();
     }
 }
 
@@ -104,10 +109,18 @@ impl Settled {
 
     /// The sources that did not answer about something that nobody has. They are not essential, but they could have it.
     pub fn unheard(&self) -> Vec<&str> {
+        if self.group == Group::NobodyHasIt { self.silent().collect() } else { vec![] }
+    }
+
+    fn silent(&self) -> impl Iterator<Item = &str> {
         let all = &self.outcome.sources;
-        let silent = |r: &&Report| !answered(r) && !stood_in(all, r);
-        let nobody = self.group == Group::NobodyHasIt;
-        all.iter().filter(silent).filter(|_| nobody).map(|r| r.source.as_str()).collect()
+        all.iter().filter(|r| !answered(r) && !stood_in(all, r)).map(|r| r.source.as_str())
+    }
+
+    fn new(sources: &[Source], detection: Detection, q: Question, mut reports: Vec<Report>) -> Self {
+        reports.sort_by_key(|r| sources.iter().position(|f| f.id == r.source));
+        let outcome = decide(q.pos, q.error, q.date.to_rfc3339(), reports, None);
+        Self { detection, group: Group::of(outcome.verdict), outcome }
     }
 }
 
@@ -215,6 +228,7 @@ pub async fn run<A: Archives>(
     let mut detections: Vec<Option<Detection>> = detections.into_iter().map(Some).collect();
     let mut left = tiles(&qs, (0..qs.len()).collect()).into_iter();
     let mut running = JoinSet::new();
+    let mut waiting = vec![];
     loop {
         while running.len() < JOBS
             && let Some(part) = left.next()
@@ -229,8 +243,24 @@ pub async fn run<A: Archives>(
         }
         let Some(done) = running.join_next().await else { break };
         for s in done.map_err(|e| e.to_string())? {
+            if s.group.shown() && s.silent().next().is_some() {
+                waiting.push(Some((question(&s.detection), s)));
+                continue;
+            }
             summary.add(&s);
             tell(&s)?;
+        }
+    }
+    if !waiting.is_empty() {
+        archives.second_chance();
+        let qs: Vec<Question> = waiting.iter().flatten().map(|x| x.0).collect();
+        // One tile after another: if a server is still failing, few requests find it out.
+        for part in tiles(&qs, (0..qs.len()).collect()) {
+            let tile = part.into_iter().filter_map(|i| waiting[i].take()).map(|(q, s)| (s, q)).collect();
+            for s in insist(archives.clone(), &sources, &stages, tile).await {
+                summary.add(&s);
+                tell(&s)?;
+            }
         }
     }
     summary.seconds = start.elapsed().as_secs();
@@ -254,15 +284,9 @@ async fn settle<A: Archives>(
     let qs: Vec<Question> = tile.iter().map(|x| x.1).collect();
     let second = archives.look(dense, qs).await;
     let mut out: Vec<(Settled, Question)> = vec![];
-    let close = |d: Detection, q: Question, mut reports: Vec<Report>| {
-        let place = |r: &Report| sources.iter().position(|f| f.id == r.source);
-        reports.sort_by_key(place);
-        let outcome = decide(q.pos, q.error, q.date.to_rfc3339(), reports, None);
-        Settled { detection: d, group: Group::of(outcome.verdict), outcome }
-    };
     for ((d, q, mut reports), more) in tile.into_iter().zip(second) {
         renew(&mut reports, more);
-        out.push((close(d, q, reports), q));
+        out.push((Settled::new(sources, d, q, reports), q));
     }
     // Those sources classify nothing, so they cannot change what somebody already explains.
     let open = |s: &Settled| {
@@ -278,26 +302,57 @@ async fn settle<A: Archives>(
             .map(|((s, q), more)| {
                 let mut reports = s.outcome.sources;
                 renew(&mut reports, more);
-                (close(s.detection, q, reports), q)
+                (Settled::new(sources, s.detection, q, reports), q)
             })
             .collect();
         let (mut shown, rest): (Vec<_>, Vec<_>) = ask.into_iter().partition(|x| x.0.group.shown());
-        let qs: Vec<Question> = shown.iter().map(|x| x.1).collect();
-        let coverage = archives.coverage(sources, &qs).await;
-        for (i, (s, _)) in shown.iter_mut().enumerate() {
-            s.outcome.counts.clear();
-            for r in &mut s.outcome.sources {
-                if let Some(f) = sources.iter().find(|f| f.id == r.source) {
-                    coverage.qualify(f, i, r);
-                }
-                *s.outcome.counts.entry(r.status).or_insert(0) += 1;
-            }
-        }
+        cover(&archives, sources, &mut shown).await;
         done.extend(rest);
         done.extend(shown);
     }
     done.sort_by_key(|x| x.0.detection.row);
     done.into_iter().map(|x| x.0).collect()
+}
+
+/// Adds which catalogues do not even cover the place.
+async fn cover<A: Archives>(archives: &A, sources: &[Source], shown: &mut [(Settled, Question)]) {
+    let qs: Vec<Question> = shown.iter().map(|x| x.1).collect();
+    let coverage = archives.coverage(sources, &qs).await;
+    for (i, (s, _)) in shown.iter_mut().enumerate() {
+        s.outcome.counts.clear();
+        for r in &mut s.outcome.sources {
+            if let Some(f) = sources.iter().find(|f| f.id == r.source) {
+                coverage.qualify(f, i, r);
+            }
+            *s.outcome.counts.entry(r.status).or_insert(0) += 1;
+        }
+    }
+}
+
+/// Asks once more those that did not answer about what is still unexplained: a server that failed for a while must not
+/// decide what is new.
+async fn insist<A: Archives>(
+    archives: A,
+    sources: &[Source],
+    stages: &Stages,
+    tile: Vec<(Settled, Question)>,
+) -> Vec<Settled> {
+    let silent = |f: &&Source| tile.iter().any(|x| x.0.silent().any(|s| s == f.id));
+    let again: Vec<Source> =
+        [&stages.sparse, &stages.dense, &stages.single].into_iter().flatten().filter(silent).cloned().collect();
+    let blind = again.iter().map(|f| Source { moc: None, ..f.clone() }).collect();
+    let news = archives.look(blind, tile.iter().map(|x| x.1).collect()).await;
+    let mut out = vec![];
+    for ((s, q), more) in tile.into_iter().zip(news) {
+        let mut reports = s.outcome.sources;
+        // What had answered stays, even if it fails now.
+        let had = |r: &Report| reports.iter().any(|x| x.source == r.source && answered(x));
+        let more = more.into_iter().filter(|r| !had(r)).collect();
+        renew(&mut reports, more);
+        out.push((Settled::new(sources, s.detection, q, reports), q));
+    }
+    cover(&archives, &again, &mut out).await;
+    out.into_iter().map(|x| x.0).collect()
 }
 
 #[derive(Debug, Default, Serialize)]

@@ -57,10 +57,12 @@ struct Column {
     unit: String,
 }
 
+type Reader<'a> = dyn Fn(&str) -> crabfits::Result<Vec<String>> + 'a;
+
 enum Cells<'a> {
     Text(Vec<Vec<String>>),
     /// Reads a column by its name: only the ones that are needed
-    Fits(Box<dyn Fn(&str) -> crabfits::Result<Vec<String>> + 'a>),
+    Fits(Box<Reader<'a>>),
 }
 
 struct Table<'a> {
