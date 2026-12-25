@@ -68,6 +68,7 @@ astrocrab batch positions.csv > answers.jsonl          # many at once: RA,DEC,NA
 astrocrab image photo.fits                             # where a FITS image looks at, and when
 astrocrab batch pixels.csv --image photo.fits          # detections of that image: X,Y,NAME,ERROR
 astrocrab unknown objects.cat --image photo.fits --observatory I41   # what nobody explains, from a table of SExtractor, Gnuastro...
+astrocrab detect photo.fits > sources.csv              # find the stars and small galaxies of an image: no network
 astrocrab local match < positions.jsonl                # thousands at once, against the local copies only: no network
 astrocrab local transits < signals.jsonl               # known planets and TESS candidates by TIC, period and epoch: no network
 astrocrab sources                                      # the sources and their health
@@ -110,6 +111,9 @@ It also reads the [tables](docs/tables.md) of SExtractor, Gnuastro and any other
 `astrocrab unknown` takes such a table, with up to thousands of detections, and shows only those that nobody explains. Apart from them, and never mixed, those that
 could not be known because an essential source failed. It asks for the whole image at once, so 2,000 detections of a real one took about 150 requests and 40 to 100 seconds.
 Six were left, and all six were cosmic rays: **what nobody has is not a discovery**. The whole contract, and what it can miss: [unknown](docs/unknown.md).
+
+`astrocrab detect` finds the sources of an image by itself, in 0.1 to 2 seconds for 9 million pixels: position and its error, flux, size, shape and warnings.
+It is made for stars and small galaxies, not for faint extended light: [detect](docs/detect.md).
 
 ### Thousands of positions, without telling anybody
 

@@ -8,7 +8,7 @@ use astrocrab::sources::{self, Source};
 use astrocrab::table::{self, Given, List};
 use astrocrab::trace::{self, Attempt, Failure};
 use astrocrab::unknown::{self, Writer};
-use astrocrab::{archive, bulk, check, local, past, registry, store, transits};
+use astrocrab::{archive, bulk, check, detect, local, past, registry, store, transits};
 use chrono::{DateTime, Utc};
 use clap::{Args, Parser, Subcommand};
 use std::process::ExitCode;
@@ -135,6 +135,9 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Find the sources of a FITS image and measure them: place, flux, size, shape and what may be wrong with each one.
+    /// No network. Writes a table (CSV) that `batch` can read. Made for stars and small galaxies. See docs/detect.md
+    Detect(detect::Options),
     /// List the objects of some kinds in an area
     #[command(allow_negative_numbers = true)]
     Region {
@@ -262,6 +265,7 @@ fn main() -> ExitCode {
         Command::Local(Local::Match { need, known_at }) => local_match(&need, known_at),
         Command::Local(Local::Transits { need, limits }) => local_transits(&need, limits),
         Command::Local(Local::LoadTns { file }) => load_tns(&file),
+        Command::Detect(options) => detect::run(&options, cli.verbose).map(|()| ExitCode::SUCCESS),
         command => tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -702,6 +706,7 @@ async fn run(command: Command, verbose: bool) -> Result<ExitCode, String> {
             Ok(ExitCode::SUCCESS)
         }
         // The others never get here: `main` runs them without an engine.
+        Command::Detect(_) => unreachable!("it has its own way in, without network"),
         Command::Local(_) => Ok(local_update(&engine, &all).await),
         Command::Sources { update, json: j } => {
             if update {
