@@ -116,13 +116,28 @@ never end in `not_found`, and no host is called sure until the end.
 
 ## FITS
 
-The reader is a library apart, [crabfits](../crabfits). Astrocrab uses only headers: size, projection and date. No pixels, so no detection
-of sources. The conversion agrees with Astropy within 0.0001" on real ZTF (TPV), Pan-STARRS (compressed) and SDSS headers, and on made-up SIP ones. Anything else (other
+The reader is a library apart, [crabfits](../crabfits). Everything but `detect` uses only headers: size, projection and date. The conversion agrees with Astropy within 0.0001" on real ZTF (TPV), Pan-STARRS (compressed) and SDSS headers, and on made-up SIP ones. Anything else (other
 projections, old equinoxes, a rotated pole) is refused. The date is the middle of the exposure, and a day without an hour is no date.
 
 The library was written instead of taking one that exists: the fastest, fits-well, also writes and has some `unsafe` code, and does not read
 `.fits.gz`. HCOMPRESS keeps the arithmetic of CFITSIO but not its order: CFITSIO interleaves in place, jumping from row to row, and that is slow. Past the end of
 the data the bit reader gives zeros, and it is asked only once, at the end, whether it went too far.
+
+## Detect
+
+What it does, how well and how fast: [detect](detect.md). It is a program apart from the rest: no network, no database, no async. The method comes from papers and from
+running other programs, never from their code: Gnuastro and SExtractor are GPL, and this is MIT.
+
+- **Zones and strips.** The sky is measured by zones, and the image is filtered and cut into sources by strips of 128 rows that are joined later. The strips are always the same, whatever the
+  number of threads, and so is the result.
+- **Measured in the image, not assumed**: the width of the stars, the light their window misses and the noise of a sum. The noise per pixel is not enough: in a
+  resampled image the noise of neighbours goes together, and errors from it alone would be two or three times too small.
+- **What did not work.** A window as narrow as under-sampled stars gave positions that depended on where in the pixel they fell. Splitting on the filtered image lost close pairs. One mark for all the
+  connected pixels marked hundreds of good sources next to a saturated star.
+- **For another day**: fitting all the stars of a crowded field at once, and the sky under large galaxies.
+
+Papers: Bertin & Arnouts 1996 (A&AS 117, 393), sky and thresholds; Labbé et al. 2003 (AJ 125, 1107), noise of sums; Akhlaghi & Ichikawa 2015
+(ApJS 220, 1) and Akhlaghi 2019 (arXiv:1909.11230), growing from the top and false detections counted in the noise itself; Bernstein & Jarvis 2002 (AJ 123, 583), moments; Kron 1980 (ApJS 43, 305), flux of galaxies.
 
 ## Chance
 

@@ -67,6 +67,7 @@ astrocrab region 210.8 54.35 --radius 15m --type supernova   # everything of a k
 astrocrab batch positions.csv > answers.jsonl          # many at once: RA,DEC,NAME,ERROR,DATE,OBSERVATORY
 astrocrab image photo.fits                             # where a FITS image looks at, and when
 astrocrab batch pixels.csv --image photo.fits          # detections of that image: X,Y,NAME,ERROR
+astrocrab detect photo.fits > sources.csv              # find the stars and small galaxies of an image: no network
 astrocrab local match < positions.jsonl                # thousands at once, against the local copies only: no network
 astrocrab local transits < signals.jsonl               # known planets and TESS candidates by TIC, period and epoch: no network
 astrocrab sources                                      # the sources and their health
@@ -101,6 +102,9 @@ field. 40 detections took between 45 and 99 seconds, and in 596 comparisons the 
 
 `--image` turns pixels into coordinates and takes the date from the header. It reads the headers only, so
 the size of the image does not matter (a `.fits.gz` has to be unpacked whole). The image must be solved (WCS): TAN, SIP and TPV projections, `.fits`, `.fits.fz` and `.fits.gz`.
+
+`astrocrab detect` finds the sources of an image by itself, in 0.1 to 2 seconds for 9 million pixels: position and its error, flux, size, shape and warnings.
+It is made for stars and small galaxies, not for faint extended light: [detect](docs/detect.md).
 
 ### Thousands of positions, without telling anybody
 

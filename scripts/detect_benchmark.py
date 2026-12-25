@@ -91,9 +91,9 @@ def sextractor(image, threshold, area=5, gain=0):
         shutil.rmtree(d)
 
 
-def gnuastro_commands(image, where, threads, compact=None, extra=()):
+def gnuastro_commands(image, where, threads, compact=None, extra=(), segment=()):
     """NoiseChisel, Segment and MakeCatalog. `compact` is the width of the stars, to look for them and not for faint light."""
-    n, noise, clumps = f"--numthreads={threads}", list(extra), []
+    n, noise, clumps = f"--numthreads={threads}", list(extra), list(segment)
     first = []
     if compact:
         first = [[f"{where}/astmkprof", f"--kernel=gaussian,{compact},3", "--oversample=1", "-ok.fits", "-q"]]
@@ -107,12 +107,12 @@ def gnuastro_commands(image, where, threads, compact=None, extra=()):
                     [f"{where}/astmkcatalog", "seg.fits", "--clumpscat", "-ocat.fits", n, "-q", *columns]]
 
 
-def quick_commands(image, where, threads):
+def quick_commands(image, where, threads, extra=()):
     """The shortest way to a catalogue with Gnuastro: sky, filter, connected pixels. It does not separate sources."""
     n = f"--numthreads={threads}"
     columns = "--ids --x --y --ra --dec --sum --sn --semi-major --axis-ratio --position-angle".split()
     return [[f"{where}/astmkprof", "--kernel=gaussian,2,3", "--oversample=1", "-ok.fits", "-q"],
-            [f"{where}/aststatistics", image, "-h0", "--sky", "-osky.fits", n, "-q"],
+            [f"{where}/aststatistics", image, "-h0", "--sky", "-osky.fits", n, "-q", *extra],
             [f"{where}/astconvolve", image, "-h0", "--kernel=k.fits", "--domain=spatial", "-oc.fits", n, "-q"],
             [f"{where}/astarithmetic", "c.fits", "-h1", "sky_sky.fits", "-hSKY", "-", "sky_sky.fits", "-hSKY_STD", "/", "1",
              "gt", "2", "connected-components", "-g1", "-olab.fits", n, "-q"],
@@ -446,15 +446,19 @@ def speed(few, many, sizes=(1024, 3072, 8192), threads=(1, 8), runs=10):
     print("| Image | Threads | Program | Median s | Fastest-slowest | Processor s | Memory MB | Times astrocrab | Steps, s |\n|---|--:|---|--:|---|--:|--:|--:|---|")
     for side in sizes:
         for kind, path in (("few", few), ("many", many)):
+            if kind not in os.environ.get("KINDS", "few many"):
+                continue
             image = sized(path, side)
             for n in threads:
                 programs, desks = {"astrocrab": [[OURS, "detect", image, "--threads", n]]}, {None: desk()}
-                extra = ["--tilesize=20,20"] if kind == "many" else []
+                # In a crowded field Gnuastro stops with its usual options: these are the ones that let it finish.
+                tiles = ["--tilesize=20,20", "--interpnumngb=3", "--meanmedqdiff=0.02"] if side > 1500 else ["--tilesize=15,15"]
+                full, quick = ((tiles, ["--minnumfalse=40"] * (side < 1500)), tiles[:1]) if kind == "many" else ((), ())
                 for where in GNUASTRO:
                     desks[where] = desk(where)
                     label = f"Gnuastro {Path(where).parent.name}"
-                    programs[label] = gnuastro_commands(image, where, n, None, extra)
-                    programs[label + ", quick way"] = quick_commands(image, where, n)
+                    programs[label] = gnuastro_commands(image, where, n, None, *full)
+                    programs[label + ", quick way"] = quick_commands(image, where, n, quick)
                 d = desks[None]
                 home = lambda c: next((desks[w] for w in GNUASTRO if str(c[-1][0]).startswith(w)), d)
                 programs["SExtractor"] = [sextractor_command(image, d, 1.5) + ["-NTHREADS", n]]
@@ -462,10 +466,11 @@ def speed(few, many, sizes=(1024, 3072, 8192), threads=(1, 8), runs=10):
                 memory, broken, noisy = {}, {}, 0
                 try:
                     # One of each, again and again: whatever else the computer does falls on all of them.
-                    # The slow ones do not need as many runs: they stop after two minutes, but never before three.
+                    # The slow ones do not need as many runs: they stop after two minutes, but never before three, or five minutes.
                     for k in range(runs + 1):
                         for p, commands in programs.items():
-                            if p in broken or (len(all_times[p]) >= 3 and sum(sum(t[:-1]) for t in all_times[p]) > 120):
+                            spent = sum(sum(t[:-1]) for t in all_times[p])
+                            if p in broken or spent > (120 if len(all_times[p]) >= 3 else 300):
                                 continue
                             noisy += not quiet(int(n) + 1)
                             with open(Path(d, "out.csv"), "wb") as out:
