@@ -32,7 +32,7 @@ First a header, always, and then **one line for each line read, in the same orde
 The header (cut):
 
 ```json
-{"type":"header","snapshot":"7f7e926b571bcd2a","astrocrab":"0.6.1","utc":"2026-12-24T15:13:42Z","scope":"Only TNS and...",
+{"type":"header","snapshot":"7f7e926b571bcd2a","astrocrab":"0.6.2","utc":"2026-12-24T15:13:42Z","scope":"Only TNS and...",
  "sources":{"tns":{"status_without_match":"incomplete","problems":["hourly_gap"],"until":"2026-12-22T00:00:00Z",
   "hour":"2026-12-23T01:00:00Z","gaps":[{"from":"2026-12-22T00:00:00Z","to":"2026-12-23T00:00:00Z"}],"required_until":null,
   "stale_after_hours":72,"rows":217639,"fingerprint":"rows1-sha256:0bd2..."},"exoplanets":{}}}
