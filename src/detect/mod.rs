@@ -1,4 +1,5 @@
 //! Finds the sources of an image and measures them. The method is in docs/detect.md.
+mod border;
 mod command;
 mod filter;
 mod measure;
@@ -6,6 +7,7 @@ mod mesh;
 mod noise;
 mod segment;
 
+pub use border::Margins;
 pub use command::{Options, run};
 use measure::{Bench, Raw, Shape, Stamp, Tools, axes};
 use mesh::Mesh;
@@ -110,6 +112,8 @@ pub struct Found {
     pub stars: usize,
     /// Value of the pixels that only fill the place of others that are missing
     pub padding: Option<f32>,
+    /// Rows and columns left out at the borders, because they have a level of their own
+    pub left_out: Margins,
     pub steps: Vec<(&'static str, Duration)>,
 }
 
@@ -167,7 +171,16 @@ pub fn detect(f: &mut Frame, s: &Settings) -> Result<Found, String> {
         }
         mesh = Mesh::new(f, s.threads).0;
     }
-    let f = &*f;
+    let left_out = mesh.as_ref().map_or_else(Margins::default, |m| border::bad_lines(f, m.middle.1));
+    let smaller;
+    let f = if left_out == Margins::default() {
+        &*f
+    } else {
+        let (width, height) = border::cut(f, &left_out);
+        smaller = Frame { width, height, pixels: &mut f.pixels[..width * height], ..*f };
+        mesh = Mesh::new(&smaller, s.threads).0;
+        &smaller
+    };
     let mesh = mesh.ok_or_else(|| {
         if f.pixels.iter().any(|p| p.is_finite()) {
             "almost all the pixels are equal or have no data: without noise there is nothing to compare a source with"
@@ -184,10 +197,23 @@ pub fn detect(f: &mut Frame, s: &Settings) -> Result<Found, String> {
     step("stars and noise");
     let raw = find(f, &mesh, (stars_width, sigma), filtered.flux, s);
     step("detection and measures");
-    let sources = finish(f, raw, sigma, stars_width, &noise);
+    let mut sources = finish(f, raw, sigma, stars_width, &noise);
+    for s in &mut sources {
+        s.x += left_out.first_columns as f64;
+        s.y += left_out.first_rows as f64;
+    }
     step("calibration");
     let (sky, rms) = mesh.middle;
-    Ok(Found { sources, padding: padding.map(|p| p.0), sky, noise: rms, fwhm: stars_width * FWHM, stars, steps })
+    Ok(Found {
+        sources,
+        padding: padding.map(|p| p.0),
+        left_out,
+        sky,
+        noise: rms,
+        fwhm: stars_width * FWHM,
+        stars,
+        steps,
+    })
 }
 
 const FWHM: f64 = 2.354_820_045;

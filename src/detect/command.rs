@@ -194,6 +194,17 @@ fn tell(i: &Image, f: &Found, given: bool) {
     if let Some(v) = f.padding {
         eprintln!("note: some areas are filled with {v}: those pixels were taken as without data");
     }
+    let out = &f.left_out;
+    let sides = [
+        (out.first_rows, "first", "row"),
+        (out.last_rows, "last", "row"),
+        (out.first_columns, "first", "column"),
+        (out.last_columns, "last", "column"),
+    ];
+    for (n, side, line) in sides.into_iter().filter(|s| s.0 > 0) {
+        let lines = if n == 1 { format!("{side} {line} was") } else { format!("{side} {n} {line}s were") };
+        eprintln!("note: the {lines} left out: the level there is not that of the sky next to it");
+    }
     if let Err(e) = &i.sky {
         eprintln!("note: no positions in the sky, only pixels: {e}");
     }

@@ -338,3 +338,81 @@ fn the_threshold_and_the_size_leave_out_the_faint() {
     assert_eq!((count(&[]), count(&["--threshold", "30"]), count(&["--min-size", "120"])), (13, 12, 12));
     assert!(table(&run("limits", &file, &[])).iter().all(|r| n(r, "snr") >= 5.0));
 }
+
+const OFF: &str = " left out: the level";
+
+fn said(o: &Output) -> String {
+    assert!(o.status.success());
+    let text = String::from_utf8_lossy(&o.stderr).into_owned();
+    text.lines().filter(|l| l.contains(OFF)).collect::<Vec<_>>().join("; ")
+}
+
+#[test]
+fn lines_at_the_border_with_their_own_level_are_no_sources() {
+    // Of each side: how much the lines rise or fall, in times the noise, from the border on.
+    let cases: [(&str, [f64; 3], &str); 4] = [
+        ("top", [11.5, 6.1, 1.9], "last 3 rows were"),
+        ("bottom", [23.0, 1.5, 0.0], "first 2 rows were"),
+        ("left", [-17.0, 0.0, 0.0], "first column was"),
+        ("right", [3.0, 0.0, 0.0], "last column was"),
+    ];
+    for (side, levels, lines) in cases {
+        let mut i = sky(300, 400).star(150.0, 200.0, 5000.0).star(150.0, 396.0, 5000.0).star(5.0, 90.0, 5000.0);
+        for (k, v) in i.v.iter_mut().enumerate() {
+            let (x, y) = (k % 300, k / 300);
+            let from = match side {
+                "top" => 399 - y,
+                "bottom" => y,
+                "left" => x,
+                _ => 299 - x,
+            };
+            *v += (levels.get(from).unwrap_or(&0.0) * NOISE) as f32;
+        }
+        let o = run(&format!("border_{side}"), &i.file(&[]), &[]);
+        assert!(said(&o).starts_with(&format!("note: the {lines} left out")), "{side}: {}", said(&o));
+        let t = table(&o);
+        assert_eq!(t.len(), 3, "{side}: {t:?}");
+        for (x, y) in [(150.0, 200.0), (150.0, 396.0), (5.0, 90.0)] {
+            assert_eq!(near(&t, x, y, 0.5).len(), 1, "{side}: {x} {y}");
+        }
+    }
+}
+
+#[test]
+fn light_at_the_border_does_not_take_the_line_with_it() {
+    let add = |mut i: Image, light: &dyn Fn(f64, f64) -> f64| {
+        i.v.iter_mut().enumerate().for_each(|(k, v)| *v += light((k % i.width) as f64, (k / i.width) as f64) as f32);
+        i
+    };
+    let mut crowded = sky(400, 400);
+    for k in 0..900 {
+        // Half of them within 8 pixels of the top.
+        let (x, y) = ((k * 137 % 4000) as f64 / 10.0, (k * 89 % 4000) as f64 / 10.0);
+        crowded = crowded.star(x, if k % 2 == 0 { y } else { 393.0 + y / 50.0 }, 300.0 + (k % 7) as f64 * 700.0);
+    }
+    let glow = |x0: f64, wide: f64, high: f64| {
+        move |x: f64, y: f64| high * (-(((x - x0) / wide).powi(2) + ((y - 402.0) / wide).powi(2)).sqrt()).exp()
+    };
+    let cases = [
+        ("nothing", sky(400, 400)),
+        ("star", sky(400, 400).star(200.0, 399.5, 3e6)),
+        ("galaxy", add(sky(400, 400), &glow(200.0, 40.0, 2000.0))),
+        ("nebula", add(sky(400, 400), &glow(100.0, 300.0, 500.0))),
+        ("slope", add(sky(400, 400), &|x, y| 0.5 * y + 0.2 * x)),
+        ("trail", add(sky(400, 400), &|x, y| if y > 397.0 && x < 280.0 { 100.0 } else { 0.0 })),
+        ("crowded", crowded),
+    ];
+    for (name, i) in cases {
+        assert_eq!(said(&run(&format!("light_{name}"), &i.file(&[]), &[])), "", "{name}");
+    }
+}
+
+#[test]
+fn a_bad_line_is_found_after_others_without_data() {
+    let mut i = sky(300, 400);
+    i.v[..5 * 300].fill(f32::NAN);
+    i.v[5 * 300..6 * 300].iter_mut().for_each(|v| *v += 60.0);
+    let o = run("border_after", &i.file(&[]), &[]);
+    assert!(said(&o).starts_with("note: the first 6 rows were"), "{}", said(&o));
+    assert_eq!(table(&o).len(), 0);
+}

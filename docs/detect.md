@@ -63,6 +63,12 @@ Errors include the noise of the light of the source only if the header has the g
 says so. The stacks of Pan-STARRS keep hyperbolic arcsines (`BSOFTEN`): they are turned into counts first. Areas filled with a
 single value count as without data.
 
+The first and last rows or columns of a detector often have a level of their own, and would come out as a row of sources. If one of the 5 nearest to a border is off the sky next to it by more than 0.3 times the noise (more on
+borders under 2000 pixels), all along it and with a sharp end, it is left out with those outside it, and a note says so. The rest of the image is measured as if it ended there. A star, a galaxy, a trail or a nebula does not do that. Borders under 256 pixels are not looked at.
+
+This is common: 12 of 12 ZTF quadrants, of 6 exposures, had one or more, and in 7 of them that row alone gave from 41 to 192 false sources. As a test, 240 cuts from the inside of four real fields, two of them crowded and one in Orion, lost
+no line; and of the same cuts with a fault added, 236 lost those lines and no other (the rule was adjusted with the first half: in the other, 120 of 120).
+
 If there is nothing to measure, it fails with code 1 and an explanation: no data, no noise, a damaged file. An empty table means that it looked and there was nothing over the threshold.
 
 ## How
@@ -198,6 +204,8 @@ Gnuastro 0.24 was compiled here with `-O3 -march=native`. The 0.23 package of De
 - **By steps**, 3072 x 3072, few sources, one thread. The sky: 0.03 s, and `aststatistics --sky` 1.8. Filtering, separating and measuring: 0.10 s, and `astconvolve` alone 2.5.
 - **How it was measured.** The programs took turns, and each waited for free cores, because other work shares the computer: 14 of more than 600 did not get them.
   Ten runs each, but fewer of the slow ones: from 3 to 9, and of the whole Gnuastro in the largest crowded image, 1 and 2. The slowest of astrocrab were always faster than the fastest of Gnuastro.
+- **Bad borders** came after this table. Leaving them out takes 4 to 18% more, only where there are any, because the sky is measured again. With other ZTF images that have them, and the Debian package, the median of the quick way
+  was still from 3.3 to 29 times ours in the same twelve cases.
 - **The images** are ZTF ones; the largest is one of them repeated as in a mirror. In the crowded ones Gnuastro stops with its usual options, so it got smaller tiles and looser limits.
 
 **What Gnuastro does in that time and we do not.** NoiseChisel looks for light far under the noise of a pixel, of any shape and without supposing how the stars are. It decides what is real by comparing with the noise of the
