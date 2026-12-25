@@ -220,6 +220,8 @@ image itself, and Segment tells objects from the clumps in them. MakeCatalog can
 - **Very crowded fields.** The faint ones raise the noise and are lost, and fluxes come out some 7% too large: it does not fit all the stars at once.
 - **Fluxes at the threshold.** Near S/N 5 they are too large, by about a tenth: of the sources that are there, those that the noise makes brighter are the ones found.
 - **All the light.** What is far from the centre is not counted: usually 1 to 4% of a star, and up to 10% in the worst image. Galaxies between S/N 10 and 30 that are hardly wider than a star lose more, up to a fifth.
+- **Stars that are not like the others.** The flux of a star supposes that it is as wide as most of the image. One a third wider comes out about 10% too faint, and a narrower one too bright.
+- **The width of stars under two pixels wide.** If one falls in the centre of a pixel, its own width cannot be measured, and `fwhm_pixels` gives that of the window, 2.59. In a ZTF image that was half of the bright ones.
 - **Bright stars.** Their spikes and halos may come out as sources, and those of a saturated one are not all marked.
 - **The gaps of an image.** Next to missing pixels there are more false sources, almost all with `bad_pixels`.
 - **Images with very few counts per pixel** (X-rays, for instance): it needs a sky with noise. It refuses the clearest cases.
