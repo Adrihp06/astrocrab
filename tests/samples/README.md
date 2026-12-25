@@ -7,3 +7,5 @@ that day's public file. SIMBAD comes from its Harvard mirror: Strasbourg was dow
 
 `tables/` holds what SExtractor 2.28.2 and Gnuastro 0.23 wrote from a public science image of ZTF (field 557, 2023-11-11). `gnuastro_names.txt` was
 made by hand and written again by its Table program.
+
+`sn2024ana.zip` has the answers of every archive around that supernova, asked on 2026-12-25 and unedited. `tns.json` is what `local match` says.

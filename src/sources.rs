@@ -116,6 +116,10 @@ pub struct Source {
     /// It sends so much about each object that a whole field takes longer than each position on its own.
     #[serde(default)]
     pub one_by_one: bool,
+    /// It sends megabytes for a few arcminutes and identifies nothing, so `unknown` only asks it about what the others
+    /// leave open.
+    #[serde(default)]
+    pub heavy: bool,
     /// It has so few objects in each square degree that one request can cover a whole image.
     #[serde(default)]
     pub sparse: bool,
@@ -207,6 +211,12 @@ impl Source {
         self.reliable && known.any(|k| kinds.iter().any(|f| f.accepts(*k)))
     }
 
+    /// Whether it can ever say what something is.
+    pub fn identifies(&self) -> bool {
+        let says = |k: &Kind| !matches!(k, Kind::Other | Kind::Unknown);
+        self.reliable && (self.tells_stars() || self.classes.keys().chain(&self.default_kind).any(says))
+    }
+
     fn validate(&self) -> Result<(), String> {
         let e = |m: &str| Err(format!("source {}: {m}", self.id));
         if self.urls.is_empty() || self.urls.iter().any(|d| !d.starts_with("https://")) {
@@ -228,6 +238,9 @@ impl Source {
             if names.iter().any(|n| !n.chars().all(|c| c.is_ascii_alphanumeric() || "_.".contains(c))) {
                 return e("table or column name not allowed");
             }
+        }
+        if self.heavy && (self.identifies() || self.essential.is_some()) {
+            return e("a heavy source is asked last, so it cannot be essential nor identify anything");
         }
         if !(self.radius > 0.0 && self.radius <= 7200.0 && self.error_floor > 0.0) {
             return e("invalid radius or error floor");

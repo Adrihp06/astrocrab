@@ -115,13 +115,11 @@ struct Stages {
 
 impl Stages {
     fn of(sources: &[Source]) -> Self {
-        let sources: Vec<Source> = sources.to_vec();
-        let (single, rest): (Vec<_>, Vec<_>) = sources.into_iter().partition(|f| f.one_by_one);
+        // An essential source, or one that can say what something is, must never wait: it would not be asked about all.
+        let waits = |f: &Source| (f.one_by_one || f.heavy) && f.essential.is_none() && !f.identifies();
+        let (single, rest): (Vec<_>, Vec<_>) = sources.iter().cloned().partition(waits);
+        let single = single.into_iter().map(|f| Source { one_by_one: true, ..f }).collect();
         let (sparse, dense) = rest.into_iter().partition(|f| f.sparse || f.protocol.is_local());
-        // An essential source must never be left for later: it would not be asked about everything.
-        let (essential, single): (Vec<_>, Vec<_>) = single.into_iter().partition(|f| f.essential.is_some());
-        let mut dense: Vec<Source> = dense;
-        dense.extend(essential);
         Self { sparse, dense, single }
     }
 }

@@ -7,6 +7,8 @@ seconds = 55
 radius = 30.0
 # The classes only say what the image looks like.
 reliable = false
+# In the Coma cluster, over 8 MB for 10 arcminutes.
+heavy = true
 ignore = ["DUP"]
 error_floor = 0.2
 

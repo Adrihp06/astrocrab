@@ -267,6 +267,64 @@ fn it_stops_if_nobody_reads() {
     assert_eq!(r.unwrap_err(), "gone");
 }
 
+/// What each archive answered around SN 2024ana on 2026-12-25, as it came. ESA's Gaia was down.
+fn recorded() -> std::collections::HashMap<String, String> {
+    let file = std::fs::File::open(format!("{}/tests/samples/sn2024ana.zip", env!("CARGO_MANIFEST_DIR"))).unwrap();
+    let mut z = zip::ZipArchive::new(file).unwrap();
+    let names: Vec<String> = z.file_names().map(|n| n.unwrap().into_owned()).collect();
+    let mut read = |n: &str| std::io::read_to_string(z.by_name(n).unwrap()).unwrap();
+    names.iter().map(|n| (n.split('.').next().unwrap().to_string(), read(n))).collect()
+}
+
+#[test]
+fn a_supernova_taken_out_of_the_answers_is_something_nobody_has() {
+    use astrocrab::sources::Protocol;
+    // As SExtractor measured them in the image of ZTF: the supernova, and the nucleus of its galaxy.
+    let (sn, nucleus) = (detection(40, 194.5941053, 27.9661664), detection(19, 194.5909957, 27.9677293));
+    let ask = |hidden: bool| {
+        let all = recorded();
+        let a = Fake::new(move |f, q, _| {
+            let Some(body) = all.get(&f.id) else {
+                return if f.id == "exoplanets" { Ok(vec![]) } else { down() };
+            };
+            let mut rows = match f.protocol {
+                Protocol::Tns => {
+                    let v: serde_json::Value = serde_json::from_str(body).unwrap();
+                    let one = |m: &serde_json::Value| {
+                        let place = |k: &str| m["position"][k].as_f64().unwrap();
+                        let pos = Position { ra: place("ra"), dec: place("dec") };
+                        let class = m["class"].as_str().map(str::to_string);
+                        Row { class, kind: Kind::Supernova, reliable: true, ..Row::new(m["name"].to_string(), pos) }
+                    };
+                    v["sources"]["tns"]["matches"].as_array().unwrap().iter().map(one).collect()
+                }
+                Protocol::Skybot => astrocrab::skybot::read(body)?,
+                Protocol::Jpl => astrocrab::skybot::jpl::read(body)?,
+                p => astrocrab::engine::interpret(f, &astrocrab::votable::read(body, p == Protocol::Tap)?)?,
+            };
+            rows.retain(|r| q.pos.separation(&r.pos) <= f.radius);
+            if hidden {
+                rows.retain(|r| r.pos.separation(&Position { ra: 194.594077, dec: 27.966151 }) > 1.5);
+            }
+            Ok(rows)
+        });
+        go(&a, vec![nucleus.clone(), sn.clone()]).0
+    };
+    let known = ask(false);
+    assert_eq!((known[1].group, known[1].kind()), (Group::Explained, Some(Kind::Supernova)));
+    let hidden = ask(true);
+    assert_eq!(groups(&hidden), [Group::Explained, Group::NobodyHasIt], "{}", hidden[1].outcome.reason);
+    let host = &hidden[1].outcome.possible_hosts[0];
+    assert!((host.separation_arcsec - 11.0).abs() < 1.0, "its galaxy is named, and explains nothing: {host:?}");
+}
+
+#[test]
+fn what_waits_for_the_end_can_change_no_explanation() {
+    let waits: Vec<_> = load().unwrap().into_iter().filter(|f| f.one_by_one || f.heavy).collect();
+    assert_eq!(waits.iter().map(|f| f.id.as_str()).collect::<Vec<_>>(), ["ztf", "euclid", "legacy"]);
+    assert!(waits.iter().all(|f| f.essential.is_none() && !f.identifies()));
+}
+
 #[test]
 fn the_groups_are_the_verdicts() {
     let shown = [Verdict::Identified, Verdict::Listed, Verdict::Uncertain, Verdict::NotFound, Verdict::Inconclusive]
