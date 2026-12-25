@@ -101,7 +101,7 @@ def gnuastro_commands(image, where, threads, compact=None, extra=()):
         clumps = ["--kernel=k.fits", "--khdu=1", "--snminarea=5"]
     columns = "--ids --x --y --sum --sum-error --sn --num-clumps".split()
     if not compact:
-        columns += "--ra --dec --semi-major --axis-ratio --position-angle".split()
+        columns += "--semi-major --axis-ratio --position-angle".split() + ["--ra", "--dec"] * ("CTYPE1" in fits.getheader(image))
     return first + [[f"{where}/astnoisechisel", image, "-h0", "-odet.fits", n, "-q", *noise],
                     [f"{where}/astsegment", "det.fits", "-oseg.fits", n, "-q", *clumps],
                     [f"{where}/astmkcatalog", "seg.fits", "--clumpscat", "-ocat.fits", n, "-q", *columns]]
@@ -398,8 +398,8 @@ def outside(path, minutes, faintest):
 
 # --- Speed ------------------------------------------------------------------------------------------------------------
 def timed(commands, d, stdout, watch=False):
-    """Seconds of each command. With `watch`, the most memory that one of them had, in MB, instead."""
-    times, memory = [], 0
+    """Seconds of each command and, last, those of processor of all. With `watch`, the most memory that one of them had, in MB, instead."""
+    times, memory, before = [], 0, os.times()
     for c in commands:
         start = time.perf_counter()
         p = subprocess.Popen([str(x) for x in c], cwd=d, stdout=stdout, stderr=subprocess.DEVNULL)
@@ -413,7 +413,21 @@ def timed(commands, d, stdout, watch=False):
         if p.wait():
             raise RuntimeError(f"{Path(c[0]).name} failed")
         times.append(time.perf_counter() - start)
-    return memory if watch else times
+    after = os.times()
+    return memory if watch else times + [after.children_user + after.children_system - before.children_user - before.children_system]
+
+
+def quiet(cores, most=15):
+    """Waits until that many cores are free. It says whether that came."""
+    end = time.time() + most
+    look = lambda: [int(v) for v in Path("/proc/stat").read_text().split("\n")[0].split()[1:]]
+    while time.time() < end:
+        a = look()
+        time.sleep(0.4)
+        d = [y - x for x, y in zip(a, look())]
+        if (d[3] + d[4]) / sum(d) * os.cpu_count() > cores:
+            return True
+    return False
 
 
 def sized(path, side):
@@ -429,7 +443,7 @@ def sized(path, side):
 
 def speed(few, many, sizes=(1024, 3072, 8192), threads=(1, 8), runs=10):
     runs, sizes = int(os.environ.get("RUNS", runs)), [int(s) for s in os.environ.get("SIZES", "").split()] or sizes
-    print("| Image | Threads | Program | Median s | Fastest-slowest | Memory MB | Times astrocrab | Steps, s |\n|---|--:|---|--:|---|--:|--:|---|")
+    print("| Image | Threads | Program | Median s | Fastest-slowest | Processor s | Memory MB | Times astrocrab | Steps, s |\n|---|--:|---|--:|---|--:|--:|--:|---|")
     for side in sizes:
         for kind, path in (("few", few), ("many", many)):
             image = sized(path, side)
@@ -445,14 +459,15 @@ def speed(few, many, sizes=(1024, 3072, 8192), threads=(1, 8), runs=10):
                 home = lambda c: next((desks[w] for w in GNUASTRO if str(c[-1][0]).startswith(w)), d)
                 programs["SExtractor"] = [sextractor_command(image, d, 1.5) + ["-NTHREADS", n]]
                 all_times = {p: [] for p in programs}
-                memory, broken = {}, {}
+                memory, broken, noisy = {}, {}, 0
                 try:
                     # One of each, again and again: whatever else the computer does falls on all of them.
-                    # The slow ones do not need as many runs: they stop after ten minutes, but never before three.
+                    # The slow ones do not need as many runs: they stop after two minutes, but never before three.
                     for k in range(runs + 1):
                         for p, commands in programs.items():
-                            if p in broken or (len(all_times[p]) >= 3 and sum(map(sum, all_times[p])) > 600):
+                            if p in broken or (len(all_times[p]) >= 3 and sum(sum(t[:-1]) for t in all_times[p]) > 120):
                                 continue
+                            noisy += not quiet(int(n) + 1)
                             with open(Path(d, "out.csv"), "wb") as out:
                                 try:
                                     t = timed(commands, home(commands), out, watch=not k)
@@ -464,17 +479,18 @@ def speed(few, many, sizes=(1024, 3072, 8192), threads=(1, 8), runs=10):
                                 all_times[p].append(t)
                             else:
                                 memory[p] = t
-                    rows = len(Path(d, "out.csv").read_text().splitlines())
                 finally:
                     [shutil.rmtree(x) for x in desks.values()]
-                whole = {p: [sum(t) for t in v] for p, v in all_times.items() if v}
+                whole = {p: [sum(t[:-1]) for t in v] for p, v in all_times.items() if v}
                 base = statistics.median(whole["astrocrab"])
                 for p, v in whole.items():
                     middle = statistics.median(v)
-                    steps = " + ".join(f"{statistics.median(s):.2f}" for s in zip(*all_times[p])) if len(programs[p]) > 1 else ""
-                    print(f"| {side}, {kind} | {n} | {p} ({len(v)}) | {middle:.3f} | {min(v):.3f}-{max(v):.3f} | {memory[p]:.0f} | {middle / base:.1f} | {steps} |", flush=True)
+                    steps = " + ".join(f"{statistics.median(s):.2f}" for s in list(zip(*all_times[p]))[:-1]) if len(programs[p]) > 1 else ""
+                    print(f"| {side}, {kind} | {n} | {p} ({len(v)}) | {middle:.3f} | {min(v):.3f}-{max(v):.3f} | {statistics.median(t[-1] for t in all_times[p]):.2f} | {memory[p]:.0f} | {middle / base:.1f} | {steps} |", flush=True)
                 for p, e in broken.items():
                     print(f"| {side}, {kind} | {n} | {p} | {e} |")
+                if noisy:
+                    print(f"{side}, {kind}, {n} threads: {noisy} runs had fewer free cores than they needed", file=sys.stderr)
             image.unlink()
 
 
