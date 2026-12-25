@@ -5,7 +5,9 @@ use astrocrab::geo::{Observatory, Position, decimal_year, parse_angle};
 use astrocrab::model::{Error, Kind, Match, Outcome, Status, Verdict, decide};
 use astrocrab::region::Region;
 use astrocrab::sources::{self, Source};
+use astrocrab::table::{self, Given, List};
 use astrocrab::trace::{self, Attempt, Failure};
+use astrocrab::unknown::{self, Writer};
 use astrocrab::{archive, bulk, check, local, past, registry, store, transits};
 use chrono::{DateTime, Utc};
 use clap::{Args, Parser, Subcommand};
@@ -76,12 +78,15 @@ enum Command {
         #[command(flatten)]
         args: LookArgs,
     },
-    /// Look many positions up. Reads lines `RA,DEC[,NAME[,ERROR[,DATE[,OBSERVATORY]]]]` and writes one JSON object
-    /// per line, in the order they finish, each with its `name`. Positions close together with the same date
-    /// share their requests
+    /// Look many positions up. Reads lines `RA,DEC[,NAME[,ERROR[,DATE[,OBSERVATORY]]]]`, or a table of SExtractor,
+    /// Gnuastro or any program that names its columns, and writes one JSON object per line, in the order they finish,
+    /// each with its `name`. Positions close together with the same date share their requests
     Batch {
-        /// File with the positions, or `-` for the standard input
+        /// File with the positions, or `-` for the standard input. Tables: FITS, text, CSV or TSV (docs/tables.md)
         file: String,
+        /// Which columns to use, if their names do not say it: ra=ALPHA,dec=DELTA,error=SIGMA:deg,id=N
+        #[arg(long, value_name = "ROLE=COLUMN,...", default_value = "", hide_default_value = true, value_parser = given)]
+        columns: Given,
         /// FITS image the positions belong to: lines are then `X,Y[,NAME[,ERROR]]`, in pixels, the first one being
         /// 1,1. The date also comes from the image
         #[arg(long)]
@@ -98,6 +103,31 @@ enum Command {
         /// Fields at a time. Each server still gets only a few requests at once
         #[arg(long, default_value_t = 4, value_parser = clap::value_parser!(u8).range(1..=8))]
         jobs: u8,
+    },
+    /// Say which detections of an image nobody explains. Reads the table that a program wrote after finding them, asks
+    /// the archives by whole fields, and only what is left one by one. See docs/unknown.md
+    Unknown {
+        /// Table of SExtractor, Gnuastro or any program that names its columns, or `-` for the standard input
+        file: String,
+        /// The FITS image they come from: it gives the date, and the sky position of the pixels
+        #[arg(long)]
+        image: Option<String>,
+        /// When the image was taken, UTC, if it does not say so itself. Asteroids depend on it
+        #[arg(long)]
+        date: Option<DateTime<Utc>>,
+        /// IAU code of the observatory, or of the nearest one: from another place, asteroids are many arcseconds off and
+        /// look unknown. 500 is the centre of the Earth
+        #[arg(long)]
+        observatory: Observatory,
+        /// Which columns to use, if their names do not say it: ra=ALPHA,dec=DELTA,error=SIGMA:deg,id=N
+        #[arg(long, value_name = "ROLE=COLUMN,...", default_value = "", hide_default_value = true, value_parser = given)]
+        columns: Given,
+        /// Most detections to ask about. With more, it stops before asking anything
+        #[arg(long, default_value_t = 2000)]
+        limit: usize,
+        /// One JSON object per line: a header, each detection as soon as it is settled, and the summary
+        #[arg(long)]
+        json: bool,
     },
     /// Say where a FITS image looks at, and when. It reads the header, not the pixels
     Image {
@@ -215,6 +245,10 @@ struct Limits {
     /// Error of the epochs that have none, in days
     #[arg(long, value_parser = positive, default_value_t = Thresholds::default().assumed_epoch_error_days)]
     assumed_epoch_error_days: f64,
+}
+
+fn given(s: &str) -> Result<Given, String> {
+    if s.is_empty() { Ok(Given::default()) } else { s.parse() }
 }
 
 fn positive(s: &str) -> Result<f64, String> {
@@ -375,28 +409,119 @@ fn read_line(line: &str, d: &Defaults) -> Result<(String, Question), String> {
     Ok((name, Question { pos, error, date, observatory }))
 }
 
+enum Input {
+    Table(List),
+    /// `RA,DEC,NAME...`, without a header
+    Lines(String),
+}
+
+/// Reads a file or the standard input, and says which columns were taken.
+fn detections(file: &str, columns: &Given, image: Option<&fits::Image>) -> Result<Input, String> {
+    let mut piped = vec![];
+    if file == "-" {
+        std::io::Read::read_to_end(&mut std::io::stdin(), &mut piped).map_err(|e| format!("{file}: {e}"))?;
+    }
+    let bytes = (file == "-").then_some(piped.as_slice());
+    let table = table::read(file, bytes, columns, image).map_err(|e| format!("{file}: {e}"))?;
+    let Some(t) = table else {
+        let text = if file == "-" {
+            String::from_utf8(piped).map_err(|e| e.to_string())
+        } else {
+            std::fs::read_to_string(file).map_err(|e| e.to_string())
+        };
+        return Ok(Input::Lines(text.map_err(|e| format!("{file}: {e}"))?));
+    };
+    for l in &t.told {
+        eprintln!("{file}: {l}");
+    }
+    if let Some(u) = t.unusable.first() {
+        eprintln!("{file}: {} rows are not asked. The first one, row {}: {}", t.unusable.len(), u.row, u.reason);
+    }
+    Ok(Input::Table(t))
+}
+
+async fn unknown(
+    engine: Arc<Engine>,
+    all: Vec<Source>,
+    t: List,
+    date: DateTime<Utc>,
+    observatory: Observatory,
+    limit: usize,
+    json: bool,
+) -> Result<(), String> {
+    let qs: Vec<Question> =
+        t.detections.iter().map(|d| Question { pos: d.pos, error: d.error, date, observatory }).collect();
+    let (least, most) = unknown::expected(&all, &qs);
+    if qs.len() > limit {
+        return Err(format!(
+            "{} detections are too many to ask about by default (over {limit}): it would take between {least} and {most} \
+             requests. Nothing was asked. Keep the best ones, for instance those with more signal, or go on with \
+             --limit {}",
+            qs.len(),
+            qs.len()
+        ));
+    }
+    eprintln!(
+        "asking about {} detections: between {least} and {most} requests, more if something fails. First the whole image",
+        qs.len()
+    );
+    engine.recall_down();
+    let mut w = Writer { out: std::io::stdout(), json };
+    w.header(qs.len(), &t.unusable, date, observatory, (least, most))?;
+    let (total, mut done) = (qs.len(), 0);
+    let r = unknown::run(&engine, &all, t.detections, date, observatory, |s| {
+        done += 1;
+        if done % 100 == 0 && done < total {
+            eprintln!("{done} of {total} settled");
+        }
+        w.settled(s)
+    })
+    .await;
+    engine.save_down();
+    w.summary(&r?, &t.unusable, unknown::sent(&engine))
+}
+
 async fn batch(
     engine: Arc<Engine>,
     all: Vec<Source>,
     file: &str,
+    columns: &Given,
     defaults: Defaults,
     partial: Option<Duration>,
     jobs: usize,
 ) -> Result<(), String> {
-    let text = if file == "-" { std::io::read_to_string(std::io::stdin()) } else { std::fs::read_to_string(file) };
     let mut list = vec![];
-    // Every line is read before asking anything: a mistake must not show up halfway.
-    for (n, l) in text.map_err(|e| format!("{file}: {e}"))?.lines().enumerate() {
-        if !l.trim().is_empty() && !l.starts_with('#') {
-            list.push(read_line(l, &defaults).map_err(|e| format!("line {}: {e}", n + 1))?);
+    // Everything is read before asking anything: a mistake must not show up halfway.
+    match detections(file, columns, defaults.image.as_ref())? {
+        Input::Table(t) => {
+            for u in &t.unusable {
+                let v = serde_json::json!({"name": u.name, "row": u.row, "error": u.reason});
+                out!("{v}");
+            }
+            for (d, (date, place)) in t.detections.into_iter().zip(t.when) {
+                let (date, observatory) = (date.unwrap_or(defaults.date), place.unwrap_or(defaults.observatory));
+                list.push(((d.name, Some(d.row)), Question { pos: d.pos, error: d.error, date, observatory }));
+            }
+        }
+        Input::Lines(text) => {
+            for (n, l) in text.lines().enumerate() {
+                if !l.trim().is_empty() && !l.starts_with('#') {
+                    let (name, q) = read_line(l, &defaults).map_err(|e| format!("line {}: {e}", n + 1))?;
+                    list.push(((name, None), q));
+                }
+            }
         }
     }
     engine.recall_down();
-    fn write(name: &str, q: Question, reports: Vec<astrocrab::model::Report>) -> Result<(), String> {
+    type Name = (String, Option<usize>);
+    fn write((name, row): &Name, q: Question, reports: Vec<astrocrab::model::Report>) -> Result<(), String> {
         use std::io::Write;
         let r = decide(q.pos, q.error, q.date.to_rfc3339(), reports, None);
         let mut v = serde_json::to_value(&r).map_err(|e| e.to_string())?;
-        v["name"] = name.into();
+        v["name"] = name.as_str().into();
+        if let Some(row) = row {
+            v["row"] = (*row).into();
+        }
         writeln!(std::io::stdout(), "{v}").map_err(|e| e.to_string())
     }
     let mut left = fields(list).into_iter();
@@ -444,7 +569,7 @@ async fn run(command: Command, verbose: bool) -> Result<ExitCode, String> {
             look(engine, all, Position::parse(&ra, &dec)?, args).await?;
             Ok(ExitCode::SUCCESS)
         }
-        Command::Batch { file, image, date, observatory, partial, jobs } => {
+        Command::Batch { file, columns, image, date, observatory, partial, jobs } => {
             let image = image.map(|i| fits::open(&i)).transpose()?;
             if image.as_ref().is_some_and(|i| i.date.is_none()) && date.is_none() {
                 eprintln!(
@@ -453,7 +578,27 @@ async fn run(command: Command, verbose: bool) -> Result<ExitCode, String> {
             }
             let date = date.or(image.as_ref().and_then(|i| i.date)).unwrap_or_else(Utc::now);
             let d = Defaults { image, date, observatory };
-            batch(engine, all, &file, d, partial.map(Duration::from_secs), jobs.into()).await?;
+            batch(engine, all, &file, &columns, d, partial.map(Duration::from_secs), jobs.into()).await?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Unknown { file, image, date, observatory, columns, limit, json } => {
+            let image = image.map(|i| fits::open(&i)).transpose()?;
+            let Input::Table(t) = detections(&file, &columns, image.as_ref())? else {
+                return Err(format!("{file}: it needs a table that names its columns, for instance `ra,dec,name`"));
+            };
+            let mut dates: Vec<_> = t.when.iter().filter_map(|w| w.0).collect();
+            dates.dedup();
+            let mut places: Vec<_> = t.when.iter().filter_map(|w| w.1).collect();
+            places.dedup();
+            if dates.len() > 1 || places.iter().any(|p| *p != observatory) {
+                return Err(format!("{file}: these are not of one image: use `astrocrab batch`"));
+            }
+            let own = image.as_ref().and_then(|i| i.date).or(dates.pop());
+            let date = date.or(own).ok_or(
+                "say when the image was taken, with --date 2026-12-23T01:02:03Z or with an --image that says it: without \
+                 it, asteroids would look like something unknown",
+            )?;
+            unknown(engine, all, t, date, observatory, limit, json).await?;
             Ok(ExitCode::SUCCESS)
         }
         Command::Image { file, json: j } => {

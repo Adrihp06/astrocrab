@@ -18,6 +18,8 @@ pub mod skybot;
 pub mod sources;
 pub mod store;
 pub mod sweep;
+pub mod table;
 pub mod trace;
 pub mod transits;
+pub mod unknown;
 pub mod votable;

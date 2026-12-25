@@ -1,0 +1,12 @@
+#   1 NUMBER                 Running object number                                     
+#   2 ALPHAWIN_J2000         Windowed right ascension (J2000)                           [deg]
+#   3 DELTAWIN_J2000         windowed declination (J2000)                               [deg]
+#   4 ERRAWIN_WORLD          World RMS windowed pos error along major axis              [deg]
+#   5 ERRBWIN_WORLD          World RMS windowed pos error along minor axis              [deg]
+#   6 X_IMAGE                Object position along x                                    [pixel]
+#   7 Y_IMAGE                Object position along y                                    [pixel]
+#   8 MAG_AUTO               Kron-like elliptical aperture magnitude                    [mag]
+#   9 MAGERR_AUTO            RMS error for AUTO magnitude                               [mag]
+#  10 FLUX_AUTO              Flux within a Kron-like elliptical aperture                [count]
+#  11 FLUXERR_AUTO           RMS error for AUTO flux                                    [count]
+#  12 FLAGS                  Extraction flags                                          

@@ -4,3 +4,6 @@ that day's public file. SIMBAD comes from its Harvard mirror: Strasbourg was dow
 
 `transits_ps.csv` and `transits_toi.csv` are some rows of the answers of the NASA Exoplanet Archive on 2026-12-24, unedited.
 `transits_exact.csv` is made up: `scripts/transits_exact.py > tests/samples/transits_exact.csv` writes it again.
+
+`tables/` holds what SExtractor 2.28.2 and Gnuastro 0.23 wrote from a public science image of ZTF (field 557, 2023-11-11). `gnuastro_names.txt` was
+made by hand and written again by its Table program.

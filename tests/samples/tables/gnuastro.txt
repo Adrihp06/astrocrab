@@ -1,0 +1,32 @@
+# -------------
+# Input files and/or configuration
+# -------------
+# [key] INLAB: ecl_seg.fits
+# [key] INLABHDU: OBJECTS
+# [key] INVAL: ecl_seg.fits
+# [key] INVALHDU: INPUT-NO-SKY
+# [key] INSTD: ecl_seg.fits
+# [key] INSTDHDU: SKY_STD
+# [key] CATTYPE: objects / Type of catalog ('object' or 'clump').
+# [key] PIXAREA: 1.025571e+00 / [arcsec^2] Pixel area of input image.
+# [key] ZEROPNT: 2.620000e+01 / [mag] Zeropoint used for magnitude.
+# -------------
+# Surface brightness limit (SBL)
+# -------------
+# [key] SBLSTD: 6.798839e+00 / Pixel STD for surface brightness limit.
+# [key] SBLNSIG: 3.000000e+00 / Sigma multiple for surface brightness limit.
+# [key] SBLMAGPX: 2.292611e+01 / [mag/pix] Surface brightness limit per pixel.
+# [key] SBLAREA: 1.000000e+02 / [arcsec^2] Area for surface brightness limit.
+# [key] SBLMAG: 2.543982e+01 / [mag/arcsec^2] Surf. bright. limit in SBLAREA.
+# -------------
+# Column metadata
+# -------------
+# Column 1: OBJ_ID    [counter,i32,] Object identifier.
+# Column 2: X         [pixel  ,f32,] Flux weighted center (FITS axis 1).
+# Column 3: Y         [pixel  ,f32,] Flux weighted center (FITS axis 2).
+# Column 4: RA        [deg    ,f64,] Flux weighted center (WCS axis 1).
+# Column 5: DEC       [deg    ,f64,] Flux weighted center (WCS axis 2).
+# Column 6: MAGNITUDE [log    ,f32,] Magnitude.
+# Column 7: SN        [ratio  ,f32,] Signal to noise ratio.
+1      520.578    2.658      51.0304260    18.8771374    13.784   297.792
+2      772.682    4.470      50.9554878    18.8759147    19.986   10.606

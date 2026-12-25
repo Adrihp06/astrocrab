@@ -1,0 +1,5 @@
+# Column 1: NAME [name,str12,   ] A name
+# Column 2: RA   [deg ,f64  ,   ] 
+# Column 3: DEC  [deg ,f64  ,nan] 
+first one    5.010000000000000e+01   1.820000000000000e+01
+b            5.020000000000000e+01   nan
