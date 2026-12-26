@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moving objects — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><aside><strong>On this page</strong><a href="#method">Method</a><a href="#known-data-kept-apart-from-the-observation">Known data, kept apart from the observation</a><a href="#outputs-and-exit-codes">Outputs and exit codes</a><a href="#reading-the-numbers">Reading the numbers</a><a href="#controls-and-measurements">Controls and measurements</a><a href="#limits">Limits</a></aside><main id="content"><p class="edition">Astrocrab 0.6.3</p><h1>Moving objects</h1>
+<pre><code class="language-sh">astrocrab moving lights/*.fits                                   # local: tracks, defects, nothing asked of anyone
+astrocrab moving a.fits b.fits c.fits <span class="flag">--times</span> times.csv          # files with no date, or a simulated sequence
+astrocrab moving lights/*.fits <span class="flag">--ephemeris</span> sat.csv <span class="flag">--ephemeris</span> mb.csv
+astrocrab moving lights/*.fits <span class="flag">--online</span> <span class="flag">--observatory</span> 568        # also ask SkyBoT and JPL SB-ident
+astrocrab moving lights/*.fits <span class="flag">--candidates</span> pending.csv <span class="flag">--animation</span> check.gif <span class="flag">--report</span> moving.json
+</code></pre>
+<p><code>moving</code> reads the exposures and never writes them. At least three need a date; with fewer it exits 4 and says so. It
+works with no catalogue and no network. Every output (<code>--report</code>, <code>--candidates</code>, <code>--animation</code>) is refused if it is one
+of the inputs (also through a link), the <code>--times</code> file or an <code>--ephemeris</code> file.</p>
+<h2 id="method">Method</h2>
+<ol>
+<li><strong>Detection</strong> in every exposure with the same detector as <code>detect</code> (<code>--threshold</code>, <code>--min-size</code>).</li>
+<li><strong>Time.</strong> The middle of the exposure in UTC (without <code>EXPTIME</code> the middle is not known: the start is used and the report says
+   it may be off by half the exposure): <code>DATE-OBS</code> (or <code>MJD-OBS</code>) plus half of <code>EXPTIME</code>. WISE-style <code>MJD_OBS</code> counts
+   as the middle only if its card comment says so. <code>--times</code> (<code>file,utc[,exposure_s]</code>) supplies times; the report marks
+   them <code>supplied_by_user</code>. A row that matches no input is an error. An exposure without a time is listed and left out.</li>
+<li><strong>Plane.</strong> Detections are projected on the tangent plane around the mean pointing (east and north, arcseconds), so RA = 0
+   and the poles are not special. A track is a straight line at a steady rate on that plane.</li>
+<li><strong>Sensor defects first.</strong> The sky position of a detection is mapped into the other exposures. Where the pointing differs
+   by more than 3 pixel tolerances, a source at the same <em>sensor</em> pixel (<code>--pixel-tolerance</code>) in at least three exposures is
+   a <code>fixed_pixel</code>. A line of at least 5 sources (and mean + 5 sigma) over 20 pixels or more, repeated on the same sensor
+   line in an exposure that moved, is a <code>hot_column</code> or <code>hot_row</code>. If the exposures do not move relative to each other this
+   cannot be evaluated: the report says that a defect cannot be told from a star, and nothing is claimed.</li>
+<li><strong>Static sources</strong> (the same sky position in at least 60% of the exposures that cover it) are set aside, unless a source
+   is more than 3 times brighter than the median of its fixed matches (a mover over a star).</li>
+<li><strong>Track search.</strong> Pairs of detections seed a linear prediction, refitted by least squares. A track needs at least
+   <code>--min-frames</code> members (default: half of the dated exposures, at least 3), a displacement of at least <code>--min-motion</code>
+   (default: 3 tolerances), an rms of at most half the tolerance and a rate of at most <code>--max-rate</code>. Gaps and outliers are
+   tolerated: a missing exposure is listed with its predicted position. Where two tracks compete for a source, or two
+   sources are within tolerance of a prediction, the candidate is marked <code>ambiguous</code>.</li>
+<li><strong>Chance control.</strong> The search is repeated <code>--control-trials</code> times on the same sources shifted at random. If chance makes
+   as many tracks as were found, the report warns. Restrict <code>--max-rate</code> and raise <code>--min-frames</code> when it does.</li>
+</ol>
+<p>Units: rate in arcseconds per hour (also per minute), position angle in degrees from north towards east, positions in
+degrees, times in UTC with their date. The error of each is the least-squares one and is in the report.</p>
+<h2 id="known-data-kept-apart-from-the-observation">Known data, kept apart from the observation</h2>
+<p>The report keeps four things separate: <strong>observations</strong> (what was measured), <strong>comparison with known data</strong> (with the source
+cited), <strong>candidates</strong> (what is still pending) and <strong>coverage</strong> (what was not examined). Having no match is never a
+discovery, and no coverage is never an absence.</p>
+<ul>
+<li><strong>Ephemerides (<code>--ephemeris</code>)</strong>: CSV with <code>name,utc,ra_deg,dec_deg[,kind,sigma_arcsec]</code> and optional comment lines
+  <code># observer: geocentre | mpc:CODE | geodetic:LAT,LON,H | unknown</code>, <code># kind: minor_body | satellite</code> and
+  <code># source: ...</code> (cited in the result). Values are interpolated only between samples, never beyond them (largest gap 6 h
+  for a minor body, 60 s for a satellite; bodies with sparser samples are listed as not evaluable).</li>
+<li><strong>Observer.</strong> A satellite is compared only if the ephemeris observer is the same as the image's (from <code>--observatory</code>,
+  <code>--site</code> or the header). Otherwise its status is <code>not_evaluable</code> (a satellite seen from a site and from the geocentre
+  differ by degrees). A space telescope (read from <code>TELESCOP</code>) is never taken for a ground site.</li>
+<li><strong>Identity</strong>, from the strongest to the weakest claim:
+  <code>matched</code> (at least two epochs, all within <code>--match-tolerance</code>, velocity consistent, <strong>and the ephemeris states the same
+  observer as the image</strong>); <code>positionally_compatible</code> (the same, but the ephemeris says <code>unknown</code> or another place, so the
+  agreement is only in position: not a confirmation, since for a nearby body the observer changes the position by seconds
+  of arc); <code>one_epoch_only</code>, <code>ambiguous</code> (several bodies agree), <code>no_match_in_data_consulted</code> (it says nothing about the
+  sky), <code>track_ambiguous</code>, <code>not_evaluated</code>. A single coincidence never gives an identity. Asteroids and satellites are not
+  mixed: the class comes from the ephemeris, never from the speed.</li>
+<li><strong>What "cited" means.</strong> The citation is the file given to <code>--ephemeris</code>, with its own <code># source:</code> line copied as written.
+  The program cannot tell whether a file holds published data, a prediction or a simulation; it says "data supplied in".
+  The match tolerance is wide on purpose (default twice the track tolerance, at least 3 arcsec): the report lists the
+  largest actual separation, which is the number to read.</li>
+<li><strong><code>--site</code> and <code>--observatory</code></strong> both give the place of the camera, so they cannot be used together (the command is
+  refused). Without either, the observer comes from <code>OBSCODE</code>/<code>MPCCODE</code>, then <code>OBSGEO-B/L/H</code>, then a space telescope read
+  from <code>TELESCOP</code> (never taken for a ground site), and otherwise it is unknown. <code>--online</code> needs an MPC code: a <code>--site</code>
+  gives satellites and ephemerides a place, but SkyBoT and JPL are not asked.</li>
+<li><strong>Satellites, reproducibly:</strong>
+<code>uv run --with sgp4 --with astropy scripts/satellite_ephemeris.py ISS.tle --site LAT,LON,H --start UTC --seconds 600 --step 10 --out sat.csv</code>
+  uses SGP4 and astropy (TEME to topocentric) and refuses elements more than 14 days from the epoch.</li>
+<li><strong>Services (<code>--online</code>)</strong>: SkyBoT and JPL SB-ident at up to <code>--online-epochs</code> epochs of up to <code>--online-candidates</code>
+  candidates, with an MPC code. A service that does not answer, or does not know the observer, goes in <code>incomplete</code> and the
+  exit code is 2.</li>
+</ul>
+<h2 id="outputs-and-exit-codes">Outputs and exit codes</h2>
+<p>JSON <code>schema: astrocrab.moving</code>, <code>version: 1</code>. <code>--candidates</code> is a CSV with one row per exposure of each pending candidate
+(also the predicted but undetected ones, marked). <code>--animation</code> is a GIF made from the FITS pixels, all exposures
+reprojected on one north-up tangent grid with a stretch for each, solid rings where detected, dashed where predicted,
+magenta for sensor defects; <code>--animation-candidate N</code> crops and magnifies. It needs no library.</p>
+<p>Exit codes: <code>0</code> ran and everything was used; <code>2</code> ran but something was unusable or incomplete (a service, a search budget,
+an ephemeris); <code>4</code> fewer than three exposures have a date; <code>1</code> cannot run.</p>
+<h2 id="reading-the-numbers">Reading the numbers</h2>
+<p>The error of a detection (<code>position_error_arcsec</code>) is the formal error of its centroid and leaves out the systematic
+ones; the scatter about the fitted line (<code>fit.rms_arcsec</code>, <code>residual_arcsec</code>) is the honest one. For 128 Nemesis in the four
+WISE frames the scatter is 0.15 to 0.19 arcsec, and the measured positions differ from the IRSA MOST tutorial table by
+0.31, 0.24, 0.25 and 0.24 arcsec, mostly across the track: a nearly constant offset between the measured centroids (WISE
+astrometry plus our centroid) and the table, not noise of the fit. It is far below the tolerance (5.5 arcsec) and the
+pixel (2.75 arcsec), and no better is claimed.</p>
+<h2 id="controls-and-measurements">Controls and measurements</h2>
+<p><code>scripts/moving_controls.py BINARY make</code> writes a small control set (11 MB) with <code>EXPECTED.md</code>/<code>EXPECTED.json</code>;
+<code>... measure</code> reproduces the recall and false-positive tables of the plan. <code>scripts/moving_real_nemesis.py BINARY</code>
+downloads four WISE W2 frames of the asteroid 128 Nemesis (checking their SHA-256) and the IRSA MOST tutorial positions
+and checks the candidate against them. <code>scripts/satellite_ephemeris.py</code> makes the satellite ephemerides.</p>
+<h2 id="limits">Limits</h2>
+<ul>
+<li>A mover that moves less than about 3 tolerances over the whole set is indistinguishable from a static source.</li>
+<li>A mover over a fixed star is found only if it is clearly brighter than the star.</li>
+<li>Aligned exposures cannot tell a sensor defect from the sky; none is claimed.</li>
+<li>The model is a straight line at a steady rate; trailing during an exposure, curvature (close approaches, satellites over
+  long arcs) and parallax are not modelled. Satellites need a cadence short enough for the line to hold.</li>
+<li>A spacecraft as observer is not understood by SkyBoT, and JPL SB-ident needs a state vector for it: the Solar System
+  services answered "not supported" / HTTP 400 for WISE (C51), which is reported, not hidden.</li>
+<li>Not found is not absent: a candidate that matches nothing in the data consulted is a candidate, not a discovery.</li>
+<li>No machine learning and no astrophysical classifier. There is no Gnuastro equivalent of <code>moving</code>, so no speed
+  comparison was made.</li>
+</ul>
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

@@ -1,0 +1,1098 @@
+{
+ "complete": true,
+ "counts": {
+  "empty": 21,
+  "failed": 2,
+  "match": 4,
+  "not_covered": 1
+ },
+ "date": "2026-12-26T14:30:01.792531984+00:00",
+ "error_arcsec": 0.502719929396326,
+ "essential_unanswered": [
+  "simbad"
+ ],
+ "explanations": [],
+ "filter": [],
+ "host": {
+  "name": "COSMOS 1622958",
+  "position": {
+   "dec": 2.193192819972755,
+   "ra": 150.1057012069317
+  },
+  "radii": 0.059,
+  "redshift": 1.6,
+  "separation_arcsec": 0.08,
+  "separation_kpc": 0.69,
+  "shape": {
+   "angle": 0.0,
+   "axis_ratio": 1.0,
+   "radius_arcsec": 1.3754795
+  },
+  "sources": [
+   "legacy",
+   "ned"
+  ],
+  "sure": true
+ },
+ "matches": [
+  {
+   "chance": 0.0394,
+   "class": "G",
+   "compatible": true,
+   "date": null,
+   "epoch": null,
+   "error_arcsec": 0.77,
+   "kind": "galaxy",
+   "name": "COSMOS 1622959",
+   "position": {
+    "dec": 2.19321,
+    "ra": 150.10571
+   },
+   "reliable": true,
+   "separation_arcsec": 0.149,
+   "separation_sigma": 0.19,
+   "source": "ned"
+  },
+  {
+   "chance": 0.127,
+   "class": "G",
+   "compatible": true,
+   "date": null,
+   "epoch": null,
+   "error_arcsec": 0.77,
+   "kind": "galaxy",
+   "name": "COSMOS 1622958",
+   "position": {
+    "dec": 2.19351,
+    "ra": 150.1055
+   },
+   "reliable": true,
+   "separation_arcsec": 1.415,
+   "separation_sigma": 1.84,
+   "source": "ned"
+  },
+  {
+   "chance": 1.0,
+   "class": null,
+   "compatible": true,
+   "date": null,
+   "epoch": null,
+   "error_arcsec": 345.0,
+   "kind": "unknown",
+   "name": "LATIS2-D2-13",
+   "position": {
+    "dec": 2.188,
+    "ra": 150.104
+   },
+   "reliable": false,
+   "separation_arcsec": 19.591,
+   "separation_sigma": 0.06,
+   "source": "ned"
+  },
+  {
+   "chance": 0.0152,
+   "class": "REX",
+   "compatible": true,
+   "date": null,
+   "epoch": null,
+   "error_arcsec": 0.541,
+   "kind": "galaxy",
+   "name": "10995476912415583",
+   "position": {
+    "dec": 2.193192819972755,
+    "ra": 150.1057012069317
+   },
+   "reliable": false,
+   "separation_arcsec": 0.081,
+   "separation_sigma": 0.15,
+   "source": "legacy"
+  },
+  {
+   "chance": 0.0116,
+   "class": null,
+   "compatible": true,
+   "date": null,
+   "epoch": null,
+   "error_arcsec": 0.541,
+   "kind": "unknown",
+   "name": "10587700180574",
+   "position": {
+    "dec": 2.1932021261947625,
+    "ra": 150.10572732930558
+   },
+   "reliable": false,
+   "separation_arcsec": 0.155,
+   "separation_sigma": 0.29,
+   "source": "delve"
+  },
+  {
+   "chance": 0.996,
+   "class": null,
+   "compatible": true,
+   "date": null,
+   "epoch": null,
+   "error_arcsec": 4.526,
+   "kind": "unknown",
+   "name": "GALEXMSC J100025.04+021140.5",
+   "position": {
+    "dec": 2.19460276055611,
+    "ra": 150.10434150218
+   },
+   "reliable": false,
+   "separation_arcsec": 7.099,
+   "separation_sigma": 1.57,
+   "source": "ned"
+  },
+  {
+   "chance": 1.0,
+   "class": null,
+   "compatible": true,
+   "date": null,
+   "epoch": null,
+   "error_arcsec": 8.171,
+   "kind": "unknown",
+   "name": "CXOGSG J100026.6+021134",
+   "position": {
+    "dec": 2.19277777777778,
+    "ra": 150.110833333333
+   },
+   "reliable": false,
+   "separation_arcsec": 18.527,
+   "separation_sigma": 2.27,
+   "source": "ned"
+  },
+  {
+   "chance": 0.194,
+   "class": null,
+   "compatible": true,
+   "date": null,
+   "epoch": null,
+   "error_arcsec": 0.585,
+   "kind": "unknown",
+   "name": "468303200015927",
+   "position": {
+    "dec": 2.1929753,
+    "ra": 150.1061104
+   },
+   "reliable": false,
+   "separation_arcsec": 1.641,
+   "separation_sigma": 2.8,
+   "source": "ztf"
+  }
+ ],
+ "pending": [],
+ "position": {
+  "dec": 2.1931705,
+  "ra": 150.1056981
+ },
+ "possible_hosts": [
+  {
+   "name": "COSMOS 1622958",
+   "position": {
+    "dec": 2.193192819972755,
+    "ra": 150.1057012069317
+   },
+   "radii": 0.059,
+   "redshift": 1.6,
+   "separation_arcsec": 0.08,
+   "separation_kpc": 0.69,
+   "shape": {
+    "angle": 0.0,
+    "axis_ratio": 1.0,
+    "radius_arcsec": 1.3754795
+   },
+   "sources": [
+    "legacy",
+    "ned"
+   ]
+  },
+  {
+   "name": "COSMOS 1622847",
+   "position": {
+    "dec": 2.19418,
+    "ra": 150.10687
+   },
+   "radii": 1.391,
+   "redshift": 1.12,
+   "separation_arcsec": 5.57,
+   "separation_kpc": 45.64,
+   "shape": null,
+   "sources": [
+    "ned"
+   ]
+  },
+  {
+   "name": "[HOO2016] z5_cos_01446",
+   "position": {
+    "dec": 2.192912716,
+    "ra": 150.10738359
+   },
+   "radii": 1.533,
+   "redshift": null,
+   "separation_arcsec": 6.13,
+   "separation_kpc": null,
+   "shape": null,
+   "sources": [
+    "ned"
+   ]
+  },
+  {
+   "name": "MUSE-Wide 202017036",
+   "position": {
+    "dec": 2.19438999999,
+    "ra": 150.10445
+   },
+   "radii": 1.57,
+   "redshift": 3.7687,
+   "separation_arcsec": 6.28,
+   "separation_kpc": 44.72,
+   "shape": null,
+   "sources": [
+    "ned"
+   ]
+  },
+  {
+   "name": "S-CANDELS J100024.74+021136.6",
+   "position": {
+    "dec": 2.1935,
+    "ra": 150.10307
+   },
+   "radii": 2.382,
+   "redshift": 0.82,
+   "separation_arcsec": 9.53,
+   "separation_kpc": 72.14,
+   "shape": null,
+   "sources": [
+    "ned"
+   ]
+  },
+  {
+   "name": "COSMOS2015 0584889",
+   "position": {
+    "dec": 2.19044,
+    "ra": 150.1055
+   },
+   "radii": 2.464,
+   "redshift": null,
+   "separation_arcsec": 9.86,
+   "separation_kpc": null,
+   "shape": null,
+   "sources": [
+    "ned"
+   ]
+  }
+ ],
+ "reason": "ned lists it as G",
+ "schema_version": 4,
+ "sources": [
+  {
+   "attempts": [
+    {
+     "asked": true,
+     "bytes": 0,
+     "detail": "no answer in 18 s",
+     "http_status": null,
+     "ms": 18001,
+     "problem": "timeout",
+     "queued_ms": 0,
+     "server": "simbad.idia.ac.za",
+     "shared": false,
+     "started_ms": 0
+    },
+    {
+     "asked": true,
+     "bytes": 0,
+     "detail": "no answer in 18 s",
+     "http_status": null,
+     "ms": 18000,
+     "problem": "timeout",
+     "queued_ms": 0,
+     "server": "simbad.harvard.edu",
+     "shared": false,
+     "started_ms": 18002
+    },
+    {
+     "asked": true,
+     "bytes": 4245,
+     "detail": "HTTP 404",
+     "http_status": 404,
+     "ms": 309,
+     "problem": "page_gone",
+     "queued_ms": 0,
+     "server": "simbad.cds.unistra.fr",
+     "shared": false,
+     "started_ms": 36003
+    }
+   ],
+   "country": "France",
+   "coverage_known": true,
+   "detail": "outage: simbad.idia.ac.za: no answer in 18 s; simbad.harvard.edu: no answer in 18 s; simbad.cds.unistra.fr: HTTP 404",
+   "essential": "simbad",
+   "failure": {
+    "advice": "It is probably overloaded: try again in a few minutes",
+    "consequence": "it is essential (simbad): without it, \"not found\" can never be the answer",
+    "explanation": "the server took too long",
+    "failing_since": null,
+    "last_answer": null,
+    "problem": "timeout",
+    "temporary": true
+   },
+   "last_good_check": null,
+   "ms": 36312,
+   "source": "simbad",
+   "status": "failed",
+   "title": "SIMBAD"
+  },
+  {
+   "country": "USA",
+   "coverage_known": true,
+   "detail": null,
+   "essential": "ned",
+   "last_good_check": null,
+   "ms": 1667,
+   "source": "ned",
+   "status": "match",
+   "title": "NED (extragalactic)"
+  },
+  {
+   "country": "International",
+   "coverage_known": true,
+   "detail": "up to 2026-12-26 14:00 UTC",
+   "essential": "tns",
+   "last_good_check": null,
+   "ms": 14133,
+   "source": "tns",
+   "status": "empty",
+   "title": "Transient Name Server (local copy, hourly)"
+  },
+  {
+   "attempts": [
+    {
+     "asked": true,
+     "bytes": 1151,
+     "detail": "HTTP 503",
+     "http_status": 503,
+     "ms": 1524,
+     "problem": "server_error",
+     "queued_ms": 0,
+     "server": "gea.esac.esa.int",
+     "shared": false,
+     "started_ms": 0
+    },
+    {
+     "asked": true,
+     "bytes": 1151,
+     "detail": "HTTP 503",
+     "http_status": 503,
+     "ms": 368,
+     "problem": "server_error",
+     "queued_ms": 0,
+     "server": "gea.esac.esa.int",
+     "shared": false,
+     "started_ms": 3526
+    }
+   ],
+   "country": "Europe (ESA)",
+   "coverage_known": true,
+   "detail": "outage: gea.esac.esa.int: HTTP 503",
+   "essential": "gaia",
+   "failure": {
+    "advice": "It usually comes back by itself: try again later",
+    "consequence": "nothing is missing: gaia_vizier has the same data, and it answered",
+    "explanation": "the server has an internal failure",
+    "failing_since": null,
+    "last_answer": null,
+    "problem": "server_error",
+    "temporary": true
+   },
+   "last_good_check": null,
+   "ms": 3894,
+   "source": "gaia",
+   "status": "failed",
+   "title": "Gaia DR4"
+  },
+  {
+   "attempts": [
+    {
+     "asked": true,
+     "bytes": 4245,
+     "detail": "HTTP 404",
+     "http_status": 404,
+     "ms": 577,
+     "problem": "page_gone",
+     "queued_ms": 0,
+     "server": "vizier.cds.unistra.fr",
+     "shared": true,
+     "started_ms": 0
+    },
+    {
+     "asked": true,
+     "bytes": 21460,
+     "detail": null,
+     "http_status": 200,
+     "ms": 3505,
+     "problem": null,
+     "queued_ms": 0,
+     "server": "vizier.cfa.harvard.edu",
+     "shared": true,
+     "started_ms": 578
+    }
+   ],
+   "country": "Europe (ESA)",
+   "coverage_known": true,
+   "detail": null,
+   "essential": "gaia",
+   "last_good_check": null,
+   "ms": 4083,
+   "source": "gaia_vizier",
+   "status": "empty",
+   "title": "Gaia DR3 (second route)"
+  },
+  {
+   "attempts": [
+    {
+     "asked": true,
+     "bytes": 4245,
+     "detail": "HTTP 404",
+     "http_status": 404,
+     "ms": 577,
+     "problem": "page_gone",
+     "queued_ms": 0,
+     "server": "vizier.cds.unistra.fr",
+     "shared": true,
+     "started_ms": 0
+    },
+    {
+     "asked": true,
+     "bytes": 21460,
+     "detail": null,
+     "http_status": 200,
+     "ms": 3505,
+     "problem": null,
+     "queued_ms": 0,
+     "server": "vizier.cfa.harvard.edu",
+     "shared": true,
+     "started_ms": 578
+    }
+   ],
+   "country": "USA",
+   "coverage_known": true,
+   "detail": null,
+   "essential": "vsx",
+   "last_good_check": null,
+   "ms": 4083,
+   "source": "vsx",
+   "status": "empty",
+   "title": "VSX (variable stars, AAVSO)"
+  },
+  {
+   "attempts": [
+    {
+     "asked": true,
+     "bytes": 4245,
+     "detail": "HTTP 404",
+     "http_status": 404,
+     "ms": 577,
+     "problem": "page_gone",
+     "queued_ms": 0,
+     "server": "vizier.cds.unistra.fr",
+     "shared": true,
+     "started_ms": 0
+    },
+    {
+     "asked": true,
+     "bytes": 21460,
+     "detail": null,
+     "http_status": 200,
+     "ms": 3505,
+     "problem": null,
+     "queued_ms": 0,
+     "server": "vizier.cfa.harvard.edu",
+     "shared": true,
+     "started_ms": 578
+    }
+   ],
+   "country": "Russia",
+   "coverage_known": true,
+   "detail": null,
+   "essential": null,
+   "last_good_check": null,
+   "ms": 4083,
+   "source": "gcvs",
+   "status": "empty",
+   "title": "GCVS (variable stars)"
+  },
+  {
+   "attempts": [
+    {
+     "asked": true,
+     "bytes": 4245,
+     "detail": "HTTP 404",
+     "http_status": 404,
+     "ms": 577,
+     "problem": "page_gone",
+     "queued_ms": 0,
+     "server": "vizier.cds.unistra.fr",
+     "shared": true,
+     "started_ms": 0
+    },
+    {
+     "asked": true,
+     "bytes": 21460,
+     "detail": null,
+     "http_status": 200,
+     "ms": 3505,
+     "problem": null,
+     "queued_ms": 0,
+     "server": "vizier.cfa.harvard.edu",
+     "shared": true,
+     "started_ms": 578
+    }
+   ],
+   "country": "International",
+   "coverage_known": true,
+   "detail": null,
+   "essential": null,
+   "last_good_check": null,
+   "ms": 4083,
+   "source": "milliquas",
+   "status": "empty",
+   "title": "Milliquas (quasars and active nuclei)"
+  },
+  {
+   "country": "USA",
+   "coverage_known": true,
+   "detail": "up to 2026-12-26 14:30 UTC",
+   "essential": null,
+   "last_good_check": null,
+   "ms": 16035,
+   "source": "exoplanets",
+   "status": "empty",
+   "title": "NASA Exoplanet Archive (local copy)"
+  },
+  {
+   "attempts": [
+    {
+     "asked": true,
+     "bytes": 4245,
+     "detail": "HTTP 404",
+     "http_status": 404,
+     "ms": 503,
+     "problem": "page_gone",
+     "queued_ms": 0,
+     "server": "vizier.cds.unistra.fr",
+     "shared": false,
+     "started_ms": 0
+    },
+    {
+     "asked": true,
+     "bytes": 15333,
+     "detail": null,
+     "http_status": 200,
+     "ms": 2998,
+     "problem": null,
+     "queued_ms": 0,
+     "server": "vizier.cfa.harvard.edu",
+     "shared": false,
+     "started_ms": 503
+    }
+   ],
+   "country": "International",
+   "coverage_known": true,
+   "detail": null,
+   "essential": null,
+   "last_good_check": null,
+   "ms": 3502,
+   "source": "glade",
+   "status": "empty",
+   "title": "GLADE+ (galaxies)"
+  },
+  {
+   "attempts": [
+    {
+     "asked": true,
+     "bytes": 4245,
+     "detail": "HTTP 404",
+     "http_status": 404,
+     "ms": 531,
+     "problem": "page_gone",
+     "queued_ms": 0,
+     "server": "vizier.cds.unistra.fr",
+     "shared": false,
+     "started_ms": 0
+    },
+    {
+     "asked": true,
+     "bytes": 40617,
+     "detail": null,
+     "http_status": 200,
+     "ms": 2229,
+     "problem": null,
+     "queued_ms": 0,
+     "server": "vizier.cfa.harvard.edu",
+     "shared": false,
+     "started_ms": 532
+    }
+   ],
+   "country": "France",
+   "coverage_known": true,
+   "detail": null,
+   "essential": null,
+   "last_good_check": null,
+   "ms": 2761,
+   "source": "pgc",
+   "status": "empty",
+   "title": "PGC/HyperLEDA (galaxies with their size)"
+  },
+  {
+   "country": "Chile",
+   "coverage_known": false,
+   "detail": null,
+   "essential": null,
+   "last_good_check": null,
+   "ms": 2114,
+   "source": "alerce",
+   "status": "empty",
+   "title": "ALeRCE (ZTF and Rubin alerts)"
+  },
+  {
+   "attempts": [
+    {
+     "asked": true,
+     "bytes": 4245,
+     "detail": "HTTP 404",
+     "http_status": 404,
+     "ms": 517,
+     "problem": "page_gone",
+     "queued_ms": 0,
+     "server": "vizier.cds.unistra.fr",
+     "shared": true,
+     "started_ms": 0
+    },
+    {
+     "asked": true,
+     "bytes": 15706,
+     "detail": null,
+     "http_status": 200,
+     "ms": 10028,
+     "problem": null,
+     "queued_ms": 0,
+     "server": "vizier.cfa.harvard.edu",
+     "shared": true,
+     "started_ms": 517
+    }
+   ],
+   "country": "USA",
+   "coverage_known": true,
+   "detail": null,
+   "essential": null,
+   "last_good_check": null,
+   "ms": 10546,
+   "source": "panstarrs",
+   "status": "empty",
+   "title": "Pan-STARRS1 DR1"
+  },
+  {
+   "attempts": [
+    {
+     "asked": true,
+     "bytes": 4245,
+     "detail": "HTTP 404",
+     "http_status": 404,
+     "ms": 517,
+     "problem": "page_gone",
+     "queued_ms": 0,
+     "server": "vizier.cds.unistra.fr",
+     "shared": true,
+     "started_ms": 0
+    },
+    {
+     "asked": true,
+     "bytes": 15706,
+     "detail": null,
+     "http_status": 200,
+     "ms": 10028,
+     "problem": null,
+     "queued_ms": 0,
+     "server": "vizier.cfa.harvard.edu",
+     "shared": true,
+     "started_ms": 517
+    }
+   ],
+   "country": "USA",
+   "coverage_known": true,
+   "detail": null,
+   "essential": null,
+   "last_good_check": null,
+   "ms": 10546,
+   "source": "sdss",
+   "status": "empty",
+   "title": "SDSS DR16"
+  },
+  {
+   "attempts": [
+    {
+     "asked": true,
+     "bytes": 4245,
+     "detail": "HTTP 404",
+     "http_status": 404,
+     "ms": 517,
+     "problem": "page_gone",
+     "queued_ms": 0,
+     "server": "vizier.cds.unistra.fr",
+     "shared": true,
+     "started_ms": 0
+    },
+    {
+     "asked": true,
+     "bytes": 15706,
+     "detail": null,
+     "http_status": 200,
+     "ms": 10028,
+     "problem": null,
+     "queued_ms": 0,
+     "server": "vizier.cfa.harvard.edu",
+     "shared": true,
+     "started_ms": 517
+    }
+   ],
+   "country": "USA",
+   "coverage_known": true,
+   "detail": null,
+   "essential": null,
+   "last_good_check": null,
+   "ms": 10546,
+   "source": "allwise",
+   "status": "empty",
+   "title": "AllWISE (infrared)"
+  },
+  {
+   "attempts": [
+    {
+     "asked": true,
+     "bytes": 4245,
+     "detail": "HTTP 404",
+     "http_status": 404,
+     "ms": 517,
+     "problem": "page_gone",
+     "queued_ms": 0,
+     "server": "vizier.cds.unistra.fr",
+     "shared": true,
+     "started_ms": 0
+    },
+    {
+     "asked": true,
+     "bytes": 15706,
+     "detail": null,
+     "http_status": 200,
+     "ms": 10028,
+     "problem": null,
+     "queued_ms": 0,
+     "server": "vizier.cfa.harvard.edu",
+     "shared": true,
+     "started_ms": 517
+    }
+   ],
+   "country": "USA",
+   "coverage_known": true,
+   "detail": null,
+   "essential": null,
+   "last_good_check": null,
+   "ms": 10546,
+   "source": "2mass",
+   "status": "empty",
+   "title": "2MASS (infrared)"
+  },
+  {
+   "attempts": [
+    {
+     "asked": true,
+     "bytes": 4245,
+     "detail": "HTTP 404",
+     "http_status": 404,
+     "ms": 511,
+     "problem": "page_gone",
+     "queued_ms": 0,
+     "server": "vizier.cds.unistra.fr",
+     "shared": true,
+     "started_ms": 0
+    },
+    {
+     "asked": true,
+     "bytes": 13893,
+     "detail": null,
+     "http_status": 200,
+     "ms": 5081,
+     "problem": null,
+     "queued_ms": 0,
+     "server": "vizier.cfa.harvard.edu",
+     "shared": true,
+     "started_ms": 511
+    }
+   ],
+   "country": "Australia",
+   "coverage_known": true,
+   "detail": null,
+   "essential": null,
+   "last_good_check": null,
+   "ms": 5592,
+   "source": "skymapper",
+   "status": "empty",
+   "title": "SkyMapper DR4"
+  },
+  {
+   "attempts": [
+    {
+     "asked": true,
+     "bytes": 4245,
+     "detail": "HTTP 404",
+     "http_status": 404,
+     "ms": 511,
+     "problem": "page_gone",
+     "queued_ms": 0,
+     "server": "vizier.cds.unistra.fr",
+     "shared": true,
+     "started_ms": 0
+    },
+    {
+     "asked": true,
+     "bytes": 13893,
+     "detail": null,
+     "http_status": 200,
+     "ms": 5081,
+     "problem": null,
+     "queued_ms": 0,
+     "server": "vizier.cfa.harvard.edu",
+     "shared": true,
+     "started_ms": 511
+    }
+   ],
+   "country": "China",
+   "coverage_known": true,
+   "detail": null,
+   "essential": null,
+   "last_good_check": null,
+   "ms": 5592,
+   "source": "lamost",
+   "status": "empty",
+   "title": "LAMOST DR5 (spectra)"
+  },
+  {
+   "attempts": [
+    {
+     "asked": true,
+     "bytes": 4245,
+     "detail": "HTTP 404",
+     "http_status": 404,
+     "ms": 511,
+     "problem": "page_gone",
+     "queued_ms": 0,
+     "server": "vizier.cds.unistra.fr",
+     "shared": true,
+     "started_ms": 0
+    },
+    {
+     "asked": true,
+     "bytes": 13893,
+     "detail": null,
+     "http_status": 200,
+     "ms": 5081,
+     "problem": null,
+     "queued_ms": 0,
+     "server": "vizier.cfa.harvard.edu",
+     "shared": true,
+     "started_ms": 511
+    }
+   ],
+   "country": "Japan",
+   "coverage_known": true,
+   "detail": null,
+   "essential": null,
+   "last_good_check": null,
+   "ms": 5592,
+   "source": "akari",
+   "status": "empty",
+   "title": "AKARI/IRC (infrared)"
+  },
+  {
+   "attempts": [
+    {
+     "asked": true,
+     "bytes": 4245,
+     "detail": "HTTP 404",
+     "http_status": 404,
+     "ms": 511,
+     "problem": "page_gone",
+     "queued_ms": 0,
+     "server": "vizier.cds.unistra.fr",
+     "shared": true,
+     "started_ms": 0
+    },
+    {
+     "asked": true,
+     "bytes": 13893,
+     "detail": null,
+     "http_status": 200,
+     "ms": 5081,
+     "problem": null,
+     "queued_ms": 0,
+     "server": "vizier.cfa.harvard.edu",
+     "shared": true,
+     "started_ms": 511
+    }
+   ],
+   "country": "Germany",
+   "coverage_known": true,
+   "detail": null,
+   "essential": null,
+   "last_good_check": null,
+   "ms": 5592,
+   "source": "erosita",
+   "status": "empty",
+   "title": "eROSITA eRASS1 (X-ray)"
+  },
+  {
+   "attempts": [
+    {
+     "asked": true,
+     "bytes": 4245,
+     "detail": "HTTP 404",
+     "http_status": 404,
+     "ms": 87,
+     "problem": "page_gone",
+     "queued_ms": 502,
+     "server": "vizier.cds.unistra.fr",
+     "shared": false,
+     "started_ms": 1
+    },
+    {
+     "asked": true,
+     "bytes": 3801,
+     "detail": null,
+     "http_status": 200,
+     "ms": 2694,
+     "problem": null,
+     "queued_ms": 2170,
+     "server": "vizier.cfa.harvard.edu",
+     "shared": false,
+     "started_ms": 591
+    }
+   ],
+   "country": "USA",
+   "coverage_known": true,
+   "detail": null,
+   "essential": null,
+   "last_good_check": null,
+   "ms": 5456,
+   "source": "chandra",
+   "status": "empty",
+   "title": "Chandra CSC 2 (X-ray)"
+  },
+  {
+   "country": "USA",
+   "coverage_known": false,
+   "detail": null,
+   "essential": null,
+   "last_good_check": null,
+   "ms": 1588,
+   "source": "ztf",
+   "status": "match",
+   "title": "ZTF DR24 (objects seen repeatedly)"
+  },
+  {
+   "country": "Europe",
+   "coverage_known": false,
+   "detail": null,
+   "essential": null,
+   "last_good_check": null,
+   "ms": 1999,
+   "source": "euclid",
+   "status": "empty",
+   "title": "Euclid DR1 (wide survey)"
+  },
+  {
+   "country": "Australia",
+   "coverage_known": false,
+   "detail": null,
+   "essential": null,
+   "last_good_check": null,
+   "ms": 3393,
+   "source": "racs",
+   "status": "empty",
+   "title": "RACS-mid (ASKAP, radio)"
+  },
+  {
+   "country": "Europe",
+   "coverage_known": false,
+   "detail": null,
+   "essential": null,
+   "last_good_check": null,
+   "ms": 3522,
+   "source": "xmm",
+   "status": "empty",
+   "title": "XMM-Newton EPIC (X-ray)"
+  },
+  {
+   "country": "USA",
+   "coverage_known": false,
+   "detail": null,
+   "essential": null,
+   "last_good_check": null,
+   "ms": 1657,
+   "source": "legacy",
+   "status": "match",
+   "title": "DESI Legacy Imaging Surveys DR10"
+  },
+  {
+   "country": "USA",
+   "coverage_known": false,
+   "detail": null,
+   "essential": null,
+   "last_good_check": null,
+   "ms": 1175,
+   "source": "delve",
+   "status": "match",
+   "title": "DELVE DR2 (southern sky)"
+  },
+  {
+   "attempts": [
+    {
+     "asked": true,
+     "bytes": 4245,
+     "detail": "HTTP 404",
+     "http_status": 404,
+     "ms": 523,
+     "problem": "page_gone",
+     "queued_ms": 0,
+     "server": "vizier.cds.unistra.fr",
+     "shared": false,
+     "started_ms": 0
+    },
+    {
+     "asked": true,
+     "bytes": 33893,
+     "detail": null,
+     "http_status": 200,
+     "ms": 4211,
+     "problem": null,
+     "queued_ms": 0,
+     "server": "vizier.cfa.harvard.edu",
+     "shared": false,
+     "started_ms": 524
+    }
+   ],
+   "country": "USA",
+   "coverage_known": true,
+   "detail": null,
+   "essential": null,
+   "last_good_check": null,
+   "ms": 4735,
+   "source": "sga",
+   "status": "not_covered",
+   "title": "Siena Galaxy Atlas 2020 (large galaxies and their shape)"
+  }
+ ],
+ "sweep": null,
+ "verdict": "identified",
+ "warning": null
+}

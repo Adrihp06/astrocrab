@@ -1,0 +1,1007 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Catalogue coverage — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><main id="content"><p class="edition">Astrocrab 0.6.3</p><h1>Catalogue coverage</h1>
+<p>30 built-in sources. Coverage is the configured all-sky flag or CDS map identifier.
+    Unspecified means the definition makes no footprint claim. Coverage does not guarantee depth or uptime.
+    Inspect coverage_known and the status for your position. One answering member satisfies an essential group.</p>
+<p>Radius and error floor are in arcseconds. Seconds and rows are configured limits for ordinary requests.
+    Fields, moving objects and local protocols can use different limits. Select an id to inspect its full definition,
+    including class mappings, provenance and test positions. See <a href="operations.html#source-overrides">overrides</a>.</p>
+<div aria-label="Catalogue coverage table 1" class="scroll" role="region" tabindex="0"><table><thead><tr><th>Id</th><th>Catalogue</th><th>Protocol</th><th>Coverage</th><th>Essential</th>
+<th>Backup for</th><th>Radius</th><th>Floor</th><th>Seconds</th><th>Rows</th></tr></thead>
+<tbody><tr><th><a href="#2mass">2mass</a></th><td>2MASS (infrared)</td><td>vizier</td><td>All sky</td><td>—</td><td>—</td><td>15.0</td><td>0.2</td><td>30</td><td>500</td></tr><tr><th><a href="#akari">akari</a></th><td>AKARI/IRC (infrared)</td><td>vizier</td><td>All sky</td><td>—</td><td>—</td><td>15.0</td><td>1.5</td><td>30</td><td>500</td></tr><tr><th><a href="#alerce">alerce</a></th><td>ALeRCE (ZTF and Rubin alerts)</td><td>tap</td><td>Unspecified</td><td>—</td><td>—</td><td>5.0</td><td>0.3</td><td>30</td><td>500</td></tr><tr><th><a href="#allwise">allwise</a></th><td>AllWISE (infrared)</td><td>vizier</td><td>All sky</td><td>—</td><td>—</td><td>15.0</td><td>0.5</td><td>30</td><td>500</td></tr><tr><th><a href="#chandra">chandra</a></th><td>Chandra CSC 2 (X-ray)</td><td>vizier</td><td>CDS/IX/57/csc2master</td><td>—</td><td>—</td><td>10.0</td><td>0.5</td><td>30</td><td>500</td></tr><tr><th><a href="#delve">delve</a></th><td>DELVE DR2 (southern sky)</td><td>cone</td><td>Unspecified</td><td>—</td><td>—</td><td>5.0</td><td>0.2</td><td>55</td><td>500</td></tr><tr><th><a href="#erosita">erosita</a></th><td>eROSITA eRASS1 (X-ray)</td><td>vizier</td><td>CDS/J/A+A/682/A34/erass1-m</td><td>—</td><td>—</td><td>30.0</td><td>3.0</td><td>30</td><td>500</td></tr><tr><th><a href="#euclid">euclid</a></th><td>Euclid DR1 (wide survey)</td><td>cone</td><td>Unspecified</td><td>—</td><td>—</td><td>5.0</td><td>0.1</td><td>40</td><td>500</td></tr><tr><th><a href="#exoplanets">exoplanets</a></th><td>NASA Exoplanet Archive (local copy)</td><td>exoplanets</td><td>All sky</td><td>—</td><td>—</td><td>30.0</td><td>2.0</td><td>30</td><td>500</td></tr><tr><th><a href="#gaia">gaia</a></th><td>Gaia DR4</td><td>tap</td><td>All sky</td><td>gaia</td><td>—</td><td>15.0</td><td>0.05</td><td>55</td><td>2000</td></tr><tr><th><a href="#gaia_vizier">gaia_vizier</a></th><td>Gaia DR3 (second route)</td><td>vizier</td><td>All sky</td><td>gaia</td><td>—</td><td>15.0</td><td>0.05</td><td>30</td><td>2000</td></tr><tr><th><a href="#gcvs">gcvs</a></th><td>GCVS (variable stars)</td><td>vizier</td><td>All sky</td><td>—</td><td>—</td><td>15.0</td><td>1.0</td><td>30</td><td>500</td></tr><tr><th><a href="#glade">glade</a></th><td>GLADE+ (galaxies)</td><td>vizier</td><td>All sky</td><td>—</td><td>—</td><td>600.0</td><td>1.0</td><td>30</td><td>2000</td></tr><tr><th><a href="#jpl">jpl</a></th><td>JPL Small-Body Identification</td><td>jpl</td><td>All sky</td><td>skybot</td><td>skybot</td><td>60.0</td><td>1.0</td><td>240</td><td>500</td></tr><tr><th><a href="#lamost">lamost</a></th><td>LAMOST DR5 (spectra)</td><td>vizier</td><td>CDS/V/164/dr5</td><td>—</td><td>—</td><td>10.0</td><td>1.0</td><td>30</td><td>500</td></tr><tr><th><a href="#legacy">legacy</a></th><td>DESI Legacy Imaging Surveys DR10</td><td>cone</td><td>Unspecified</td><td>—</td><td>—</td><td>30.0</td><td>0.2</td><td>55</td><td>500</td></tr><tr><th><a href="#milliquas">milliquas</a></th><td>Milliquas (quasars and active nuclei)</td><td>vizier</td><td>All sky</td><td>—</td><td>—</td><td>10.0</td><td>1.0</td><td>30</td><td>500</td></tr><tr><th><a href="#ned">ned</a></th><td>NED (extragalactic)</td><td>tap</td><td>All sky</td><td>ned</td><td>—</td><td>30.0</td><td>0.3</td><td>30</td><td>500</td></tr><tr><th><a href="#panstarrs">panstarrs</a></th><td>Pan-STARRS1 DR1</td><td>vizier</td><td>CDS/II/349/ps1</td><td>—</td><td>—</td><td>10.0</td><td>0.1</td><td>30</td><td>500</td></tr><tr><th><a href="#pgc">pgc</a></th><td>PGC/HyperLEDA (galaxies with their size)</td><td>vizier</td><td>All sky</td><td>—</td><td>—</td><td>5400.0</td><td>2.0</td><td>30</td><td>5000</td></tr><tr><th><a href="#racs">racs</a></th><td>RACS-mid (ASKAP, radio)</td><td>tap</td><td>Unspecified</td><td>—</td><td>—</td><td>15.0</td><td>2.0</td><td>40</td><td>500</td></tr><tr><th><a href="#sdss">sdss</a></th><td>SDSS DR16</td><td>vizier</td><td>CDS/V/154/sdss16</td><td>—</td><td>—</td><td>10.0</td><td>0.1</td><td>30</td><td>500</td></tr><tr><th><a href="#sga">sga</a></th><td>Siena Galaxy Atlas 2020 (large galaxies and their shape)</td><td>vizier</td><td>CDS/J/ApJS/269/3/sga2020</td><td>—</td><td>—</td><td>5400.0</td><td>1.0</td><td>30</td><td>5000</td></tr><tr><th><a href="#simbad">simbad</a></th><td>SIMBAD</td><td>tap</td><td>All sky</td><td>simbad</td><td>—</td><td>30.0</td><td>0.3</td><td>18</td><td>500</td></tr><tr><th><a href="#skybot">skybot</a></th><td>SkyBoT (asteroids and comets)</td><td>skybot</td><td>All sky</td><td>skybot</td><td>—</td><td>60.0</td><td>1.0</td><td>90</td><td>500</td></tr><tr><th><a href="#skymapper">skymapper</a></th><td>SkyMapper DR4</td><td>vizier</td><td>CDS/II/379/smssdr4</td><td>—</td><td>—</td><td>10.0</td><td>0.2</td><td>30</td><td>500</td></tr><tr><th><a href="#tns">tns</a></th><td>Transient Name Server (local copy, hourly)</td><td>tns</td><td>All sky</td><td>tns</td><td>—</td><td>30.0</td><td>0.5</td><td>30</td><td>500</td></tr><tr><th><a href="#vsx">vsx</a></th><td>VSX (variable stars, AAVSO)</td><td>vizier</td><td>All sky</td><td>vsx</td><td>—</td><td>15.0</td><td>1.0</td><td>30</td><td>500</td></tr><tr><th><a href="#xmm">xmm</a></th><td>XMM-Newton EPIC (X-ray)</td><td>tap</td><td>Unspecified</td><td>—</td><td>—</td><td>10.0</td><td>1.0</td><td>40</td><td>2000</td></tr><tr><th><a href="#ztf">ztf</a></th><td>ZTF DR24 (objects seen repeatedly)</td><td>cone</td><td>Unspecified</td><td>—</td><td>—</td><td>5.0</td><td>0.3</td><td>40</td><td>500</td></tr></tbody></table></div><h2 id="definitions">Source definitions</h2><details id="2mass"><summary>2mass · 2MASS (infrared)</summary><pre><code class="language-toml">id = "2mass"
+title = "2MASS (infrared)"
+country = "USA"
+protocol = "vizier"
+urls = ["https://vizier.cds.unistra.fr/viz-bin/votable", "https://vizier.cfa.harvard.edu/viz-bin/votable", "https://vizier.idia.ac.za/viz-bin/votable"]
+table = "II/246/out"
+radius = 15.0
+max_rows = 500
+error_floor = 0.2
+all_sky = true
+
+[columns]
+name = "2MASS"
+ra = "RAJ2000"
+dec = "DEJ2000"
+magnitude = { column = "Jmag", band = "J" }
+
+[[canaries]]
+kind = "known"
+ra = 187.277897
+dec = 2.052387
+name = "12290669+0203085"
+tolerance = 1.0
+
+[[canaries]]
+kind = "empty"
+ra = 187.3
+dec = 2.06
+radius = 2.0
+</code></pre></details><details id="akari"><summary>akari · AKARI/IRC (infrared)</summary><pre><code class="language-toml">id = "akari"
+title = "AKARI/IRC (infrared)"
+country = "Japan"
+protocol = "vizier"
+urls = ["https://vizier.cds.unistra.fr/viz-bin/votable", "https://vizier.cfa.harvard.edu/viz-bin/votable", "https://vizier.idia.ac.za/viz-bin/votable"]
+table = "II/297/irc"
+radius = 15.0
+max_rows = 500
+error_floor = 1.5
+sparse = true
+all_sky = true
+
+[columns]
+name = "objName"
+ra = "RAJ2000"
+dec = "DEJ2000"
+
+[[canaries]]
+kind = "known"
+ra = 10.68393
+dec = 41.26868
+name = "0042441+411607"
+tolerance = 1.0
+
+[[canaries]]
+kind = "empty"
+ra = 187.3
+dec = 2.06
+radius = 2.0
+</code></pre></details><details id="alerce"><summary>alerce · ALeRCE (ZTF and Rubin alerts)</summary><pre><code class="language-toml">id = "alerce"
+title = "ALeRCE (ZTF and Rubin alerts)"
+country = "Chile"
+protocol = "tap"
+urls = ["https://tap.alerce.online/tap/sync"]
+table = "alerce_tap.object"
+format = "votable/td"
+radius = 5.0
+error_floor = 0.3
+
+[columns]
+name = "oid"
+ra = "meanra"
+dec = "meandec"
+
+[[canaries]]
+kind = "known"
+ra = 210.910685508
+dec = 54.311667311
+name = "36028981755372312"
+tolerance = 0.3
+
+[[canaries]]
+kind = "empty"
+ra = 0.5
+dec = 89.9
+radius = 2.0
+</code></pre></details><details id="allwise"><summary>allwise · AllWISE (infrared)</summary><pre><code class="language-toml">id = "allwise"
+title = "AllWISE (infrared)"
+country = "USA"
+protocol = "vizier"
+urls = ["https://vizier.cds.unistra.fr/viz-bin/votable", "https://vizier.cfa.harvard.edu/viz-bin/votable", "https://vizier.idia.ac.za/viz-bin/votable"]
+table = "II/328/allwise"
+radius = 15.0
+max_rows = 500
+error_floor = 0.5
+all_sky = true
+
+[columns]
+name = "AllWISE"
+ra = "RAJ2000"
+dec = "DEJ2000"
+magnitude = { column = "W1mag", band = "W1" }
+
+[[canaries]]
+kind = "known"
+ra = 187.2779067
+dec = 2.052393
+name = "J122906.69+020308.6"
+tolerance = 1.0
+
+[[canaries]]
+kind = "empty"
+ra = 187.3
+dec = 2.06
+radius = 2.0
+</code></pre></details><details id="chandra"><summary>chandra · Chandra CSC 2 (X-ray)</summary><pre><code class="language-toml">id = "chandra"
+title = "Chandra CSC 2 (X-ray)"
+country = "USA"
+protocol = "vizier"
+urls = ["https://vizier.cds.unistra.fr/viz-bin/votable", "https://vizier.cfa.harvard.edu/viz-bin/votable", "https://vizier.idia.ac.za/viz-bin/votable"]
+table = "IX/57/csc2master"
+radius = 10.0
+max_rows = 500
+error_floor = 0.5
+sparse = true
+moc = "CDS/IX/57/csc2master"
+
+[columns]
+name = "2CXO"
+ra = "RAICRS"
+dec = "DEICRS"
+error = ["r0"]
+
+[[canaries]]
+kind = "known"
+ra = 187.2778939
+dec = 2.0524331
+name = "J122906.6+020308"
+tolerance = 1.0
+
+[[canaries]]
+kind = "empty"
+ra = 187.3
+dec = 2.06
+radius = 2.0
+</code></pre></details><details id="delve"><summary>delve · DELVE DR2 (southern sky)</summary><pre><code class="language-toml">id = "delve"
+title = "DELVE DR2 (southern sky)"
+country = "USA"
+protocol = "cone"
+urls = ["https://datalab.noirlab.edu/scs/delve_dr2/objects"]
+seconds = 55
+radius = 5.0
+error_floor = 0.2
+
+[columns]
+name = "quick_object_id"
+ra = "ra"
+dec = "dec"
+
+[[canaries]]
+kind = "known"
+ra = 41.598851
+dec = -43.2021
+name = "11031800381965"
+tolerance = 0.5
+
+[[canaries]]
+kind = "empty"
+ra = 41.6
+dec = -43.2
+radius = 1.5
+</code></pre></details><details id="erosita"><summary>erosita · eROSITA eRASS1 (X-ray)</summary><pre><code class="language-toml">id = "erosita"
+title = "eROSITA eRASS1 (X-ray)"
+country = "Germany"
+protocol = "vizier"
+urls = ["https://vizier.cds.unistra.fr/viz-bin/votable", "https://vizier.cfa.harvard.edu/viz-bin/votable", "https://vizier.idia.ac.za/viz-bin/votable"]
+table = "J/A+A/682/A34/erass1-m"
+radius = 30.0
+max_rows = 500
+error_floor = 3.0
+sparse = true
+moc = "CDS/J/A+A/682/A34/erass1-m"
+
+[columns]
+name = "IAUName"
+ra = "RA_ICRS"
+dec = "DE_ICRS"
+
+[[canaries]]
+kind = "known"
+ra = 201.36550894
+dec = -43.02015693
+name = "1eRASS J132527.7-430112"
+tolerance = 1.0
+
+[[canaries]]
+kind = "empty"
+ra = 201.0
+dec = -42.0
+radius = 2.0
+</code></pre></details><details id="euclid"><summary>euclid · Euclid DR1 (wide survey)</summary><pre><code class="language-toml"># The same query through TAP takes 20 to 60 seconds; here, one.
+id = "euclid"
+title = "Euclid DR1 (wide survey)"
+country = "Europe"
+protocol = "cone"
+one_by_one = true
+urls = ["https://irsa.ipac.caltech.edu/SCS?table=euclid_dr1_mer_catalogue_wide_survey"]
+seconds = 40
+radius = 5.0
+error_floor = 0.1
+
+[columns]
+name = "object_id"
+ra = "ra"
+dec = "dec"
+
+
+[[canaries]]
+kind = "known"
+ra = 41.61660124
+dec = -43.21019741
+name = "-416166012432101974"
+tolerance = 0.5
+
+[[canaries]]
+kind = "empty"
+ra = 187.3
+dec = 2.06
+radius = 1.5
+</code></pre></details><details id="exoplanets"><summary>exoplanets · NASA Exoplanet Archive (local copy)</summary><pre><code class="language-toml">id = "exoplanets"
+title = "NASA Exoplanet Archive (local copy)"
+country = "USA"
+protocol = "exoplanets"
+urls = ["https://exoplanetarchive.ipac.caltech.edu/TAP/sync?query=select+pl_name,ra,dec,discoverymethod,disc_year+from+pscomppars&amp;format=csv"]
+radius = 30.0
+error_floor = 2.0
+all_sky = true
+default_kind = "exoplanet"
+
+[[canaries]]
+kind = "known"
+ra = 344.3667
+dec = 20.7689
+name = "51 Peg b"
+tolerance = 5.0
+
+[[canaries]]
+kind = "empty"
+ra = 0.5
+dec = 89.9
+radius = 2.0
+</code></pre></details><details id="gaia"><summary>gaia · Gaia DR4</summary><pre><code class="language-toml"># It takes 7 to 30 s depending on the moment.
+id = "gaia"
+title = "Gaia DR4"
+country = "Europe (ESA)"
+protocol = "tap"
+seconds = 55
+urls = ["https://gea.esac.esa.int/tap-server/tap/sync"]
+essential = "gaia"
+table = "gaiadr4.gaia_source"
+format = "votable_plain"
+radius = 15.0
+fast_star_radius = 300.0
+max_rows = 2000
+error_floor = 0.05
+all_sky = true
+
+[columns]
+name = "source_id"
+ra = "ra"
+dec = "dec"
+error = ["ra_error", "dec_error"]
+pmra = "pmra"
+pmdec = "pmdec"
+epoch = "ref_epoch"
+parallax = ["parallax", "parallax_error"]
+pm_error = ["pmra_error", "pmdec_error"]
+magnitude = { column = "phot_g_mean_mag", band = "G" }
+
+[[canaries]]
+kind = "known"
+ra = 269.448167362794
+dec = 4.743738144628498
+name = "4472832822427129472"
+tolerance = 0.05
+
+[[canaries]]
+kind = "empty"
+ra = 187.3
+dec = 2.06
+radius = 2.0
+</code></pre></details><details id="gaia_vizier"><summary>gaia_vizier · Gaia DR3 (second route)</summary><pre><code class="language-toml">id = "gaia_vizier"
+title = "Gaia DR3 (second route)"
+country = "Europe (ESA)"
+protocol = "vizier"
+urls = ["https://vizier.cds.unistra.fr/viz-bin/votable", "https://vizier.cfa.harvard.edu/viz-bin/votable", "https://vizier.idia.ac.za/viz-bin/votable"]
+table = "I/355/gaiadr3"
+radius = 15.0
+max_rows = 2000
+error_floor = 0.05
+epoch = 2016.0
+all_sky = true
+essential = "gaia"
+
+[columns]
+name = "Source"
+ra = "RA_ICRS"
+dec = "DE_ICRS"
+error = ["e_RA_ICRS"]
+pmra = "pmRA"
+pmdec = "pmDE"
+parallax = ["Plx", "e_Plx"]
+pm_error = ["e_pmRA", "e_pmDE"]
+magnitude = { column = "Gmag", band = "G" }
+
+[[canaries]]
+kind = "known"
+ra = 187.2779154
+dec = 2.0523883
+name = "3700386905605055360"
+tolerance = 0.1
+
+[[canaries]]
+kind = "empty"
+ra = 187.3
+dec = 2.06
+radius = 2.0
+</code></pre></details><details id="gcvs"><summary>gcvs · GCVS (variable stars)</summary><pre><code class="language-toml">id = "gcvs"
+title = "GCVS (variable stars)"
+country = "Russia"
+protocol = "vizier"
+urls = ["https://vizier.cds.unistra.fr/viz-bin/votable", "https://vizier.cfa.harvard.edu/viz-bin/votable", "https://vizier.idia.ac.za/viz-bin/votable"]
+table = "B/gcvs/gcvs_cat"
+radius = 15.0
+max_rows = 500
+error_floor = 1.0
+sparse = true
+all_sky = true
+default_kind = "variable"
+
+[columns]
+name = "GCVS"
+ra = "_RAJ2000"
+dec = "_DEJ2000"
+class = "VarType"
+
+[[canaries]]
+kind = "known"
+ra = 291.3662917
+dec = 42.7843611
+name = "RR Lyr"
+class = "RRAB"
+tolerance = 1.0
+
+[[canaries]]
+kind = "empty"
+ra = 187.3
+dec = 2.06
+radius = 2.0
+</code></pre></details><details id="glade"><summary>glade · GLADE+ (galaxies)</summary><pre><code class="language-toml">id = "glade"
+title = "GLADE+ (galaxies)"
+country = "International"
+protocol = "vizier"
+urls = ["https://vizier.cds.unistra.fr/viz-bin/votable", "https://vizier.cfa.harvard.edu/viz-bin/votable", "https://vizier.idia.ac.za/viz-bin/votable"]
+table = "VII/291/gladep"
+radius = 600.0
+max_rows = 2000
+error_floor = 1.0
+sparse = true
+all_sky = true
+
+[columns]
+name = "HyperLEDA"
+ra = "RAJ2000"
+dec = "DEJ2000"
+class = "Type"
+redshift = "zhelio"
+
+[classes]
+galaxy = ["G", "C"]
+active-nucleus = ["Q"]
+
+[[canaries]]
+kind = "known"
+ra = 10.68471
+dec = 41.268749
+name = "NGC0224"
+class = "G"
+tolerance = 1.0
+
+[[canaries]]
+kind = "empty"
+ra = 187.3
+dec = 2.06
+radius = 2.0
+</code></pre></details><details id="jpl"><summary>jpl · JPL Small-Body Identification</summary><pre><code class="language-toml"># It takes 40 to 100 s, so it is only asked when SkyBoT fails or is late.
+id = "jpl"
+title = "JPL Small-Body Identification"
+country = "USA"
+protocol = "jpl"
+backup_of = "skybot"
+seconds = 240
+urls = ["https://ssd-api.jpl.nasa.gov/sb_ident.api"]
+essential = "skybot"
+radius = 60.0
+error_floor = 1.0
+sparse = true
+all_sky = true
+default_kind = "solar-system"
+
+[[canaries]]
+kind = "known"
+ra = 187.2697225
+dec = 2.0463
+radius = 30.0
+date = "2023-02-25T00:00:00Z"
+name = "894387 (2017 SU190)"
+tolerance = 2.0
+
+[[canaries]]
+kind = "empty"
+ra = 187.27
+dec = 85.0
+radius = 3.6
+date = "2023-02-25T00:00:00Z"
+</code></pre></details><details id="lamost"><summary>lamost · LAMOST DR5 (spectra)</summary><pre><code class="language-toml">id = "lamost"
+title = "LAMOST DR5 (spectra)"
+country = "China"
+protocol = "vizier"
+urls = ["https://vizier.cds.unistra.fr/viz-bin/votable", "https://vizier.cfa.harvard.edu/viz-bin/votable", "https://vizier.idia.ac.za/viz-bin/votable"]
+table = "V/164/dr5"
+radius = 10.0
+max_rows = 500
+error_floor = 1.0
+sparse = true
+moc = "CDS/V/164/dr5"
+
+[columns]
+name = "ObsID"
+ra = "RAJ2000"
+dec = "DEJ2000"
+
+[[canaries]]
+kind = "known"
+ra = 150.161
+dec = 40.662194
+name = "31710005"
+tolerance = 1.0
+
+[[canaries]]
+kind = "empty"
+ra = 187.3
+dec = 2.06
+radius = 2.0
+</code></pre></details><details id="legacy"><summary>legacy · DESI Legacy Imaging Surveys DR10</summary><pre><code class="language-toml">id = "legacy"
+title = "DESI Legacy Imaging Surveys DR10"
+country = "USA"
+protocol = "cone"
+urls = ["https://datalab.noirlab.edu/scs/ls_dr10/tractor"]
+seconds = 55
+radius = 30.0
+# The classes only say what the image looks like.
+reliable = false
+# In the Coma cluster, over 8 MB for 10 arcminutes.
+heavy = true
+ignore = ["DUP"]
+error_floor = 0.2
+
+[columns]
+name = "ls_id"
+ra = "ra"
+dec = "dec"
+class = "type"
+
+[columns.shape]
+half_light_radius = "shape_r"
+ellipticity = ["shape_e1", "shape_e2"]
+
+[classes]
+star = ["PSF"]
+galaxy = ["REX", "EXP", "DEV", "SER"]
+
+[[canaries]]
+kind = "known"
+ra = 187.2779158
+dec = 2.0523887
+name = "10995475558695725"
+tolerance = 0.5
+
+[[canaries]]
+kind = "empty"
+ra = 187.3
+dec = 2.06
+radius = 1.5
+</code></pre></details><details id="milliquas"><summary>milliquas · Milliquas (quasars and active nuclei)</summary><pre><code class="language-toml">id = "milliquas"
+title = "Milliquas (quasars and active nuclei)"
+country = "International"
+protocol = "vizier"
+urls = ["https://vizier.cds.unistra.fr/viz-bin/votable", "https://vizier.cfa.harvard.edu/viz-bin/votable", "https://vizier.idia.ac.za/viz-bin/votable"]
+table = "VII/294/catalog"
+radius = 10.0
+max_rows = 500
+error_floor = 1.0
+sparse = true
+all_sky = true
+default_kind = "active-nucleus"
+
+[columns]
+name = "Name"
+ra = "RAJ2000"
+dec = "DEJ2000"
+class = "Type"
+
+[[canaries]]
+kind = "known"
+ra = 187.2779154
+dec = 2.0523883
+name = "3C 273"
+class = "QRX"
+tolerance = 1.0
+
+[[canaries]]
+kind = "empty"
+ra = 187.3
+dec = 2.06
+radius = 2.0
+</code></pre></details><details id="ned"><summary>ned · NED (extragalactic)</summary><pre><code class="language-toml"># Absorption lines in the spectrum of another object are not objects.
+id = "ned"
+title = "NED (extragalactic)"
+country = "USA"
+protocol = "tap"
+urls = ["https://ned.ipac.caltech.edu/tap/sync"]
+essential = "ned"
+table = "NEDTAP.objdir"
+format = "votable/td"
+frame = "J2000"
+radius = 30.0
+error_floor = 0.3
+all_sky = true
+ignore = ["AbLS"]
+
+[columns]
+name = "prefname"
+ra = "ra"
+dec = "dec"
+error = ["uncmaja"]
+class = "prefphytype"
+redshift = "z"
+
+[classes]
+star = ["*", "**", "WD*", "C*", "WR*", "Blue*", "Red*", "exG*", "!*", "!**", "!C*", "!WR*", "!Red*", "!Blue*"]
+variable = ["V*", "Flare*", "Psr", "!V*", "!Flar*", "!Psr"]
+galaxy = ["G", "GPair", "GTrpl", "PofG", "G_Lens"]
+active-nucleus = ["QSO", "Q_Lens"]
+transient = ["Nova", "!Nova"]
+other = ["GGroup", "GClstr", "QGroup", "*Cl", "*Ass", "HII", "PN", "SNR", "RfN", "EmLS", "EmObj", "MCld", "Neb", "!HII", "!PN", "!SNR", "!Neb", "!*Cl"]
+supernova = ["SN", "!SN"]
+
+[[canaries]]
+kind = "known"
+ra = 187.2779154
+dec = 2.0523883
+name = "3C 273"
+class = "QSO"
+tolerance = 1.0
+
+[[canaries]]
+kind = "empty"
+ra = 187.3
+dec = 2.06
+radius = 2.0
+</code></pre></details><details id="panstarrs"><summary>panstarrs · Pan-STARRS1 DR1</summary><pre><code class="language-toml">id = "panstarrs"
+title = "Pan-STARRS1 DR1"
+country = "USA"
+protocol = "vizier"
+urls = ["https://vizier.cds.unistra.fr/viz-bin/votable", "https://vizier.cfa.harvard.edu/viz-bin/votable", "https://vizier.idia.ac.za/viz-bin/votable"]
+table = "II/349/ps1"
+radius = 10.0
+max_rows = 500
+error_floor = 0.1
+moc = "CDS/II/349/ps1"
+
+[columns]
+name = "objID"
+ra = "RAJ2000"
+dec = "DEJ2000"
+error = ["e_RAJ2000", "e_DEJ2000"]
+magnitude = { column = "rmag", band = "r" }
+
+[[canaries]]
+kind = "known"
+ra = 187.27792423
+dec = 2.05238436
+name = "110461872779253351"
+tolerance = 1.0
+
+[[canaries]]
+kind = "empty"
+ra = 187.3
+dec = 2.06
+radius = 2.0
+</code></pre></details><details id="pgc"><summary>pgc · PGC/HyperLEDA (galaxies with their size)</summary><pre><code class="language-toml">id = "pgc"
+title = "PGC/HyperLEDA (galaxies with their size)"
+country = "France"
+protocol = "vizier"
+urls = ["https://vizier.cds.unistra.fr/viz-bin/votable", "https://vizier.cfa.harvard.edu/viz-bin/votable", "https://vizier.idia.ac.za/viz-bin/votable"]
+table = "VII/237/pgc"
+radius = 5400.0
+max_rows = 5000
+error_floor = 2.0
+sparse = true
+all_sky = true
+default_kind = "galaxy"
+
+[columns]
+name = "ANames"
+ra = "_RAJ2000"
+dec = "_DEJ2000"
+
+[columns.shape]
+log_diameter = "logD25"
+log_axis_ratio = "logR25"
+angle = "PA"
+
+[[canaries]]
+kind = "known"
+ra = 210.801667
+dec = 54.348056
+radius = 60.0
+name = "NGC5457"
+tolerance = 2.0
+
+[[canaries]]
+kind = "empty"
+ra = 187.3
+dec = 2.06
+radius = 5.0
+</code></pre></details><details id="racs"><summary>racs · RACS-mid (ASKAP, radio)</summary><pre><code class="language-toml">id = "racs"
+title = "RACS-mid (ASKAP, radio)"
+country = "Australia"
+protocol = "tap"
+urls = ["https://casda.csiro.au/casda_vo_tools/tap/sync"]
+seconds = 40
+table = "AS110.racs_mid_sources_v01"
+format = "votable"
+radius = 15.0
+error_floor = 2.0
+sparse = true
+
+[columns]
+name = "name"
+ra = "ra"
+dec = "dec"
+error = ["e_ra", "e_dec"]
+
+[[canaries]]
+kind = "known"
+ra = 187.2768073
+dec = 2.0512441
+name = "RACS-MID1 J122906.4+020304"
+tolerance = 1.0
+
+[[canaries]]
+kind = "empty"
+ra = 187.3
+dec = 2.06
+radius = 1.5
+</code></pre></details><details id="sdss"><summary>sdss · SDSS DR16</summary><pre><code class="language-toml"># 3 and 6 come from the shape in the image: a hint, not an identification.
+id = "sdss"
+title = "SDSS DR16"
+country = "USA"
+protocol = "vizier"
+urls = ["https://vizier.cds.unistra.fr/viz-bin/votable", "https://vizier.cfa.harvard.edu/viz-bin/votable", "https://vizier.idia.ac.za/viz-bin/votable"]
+table = "V/154/sdss16"
+radius = 10.0
+max_rows = 500
+error_floor = 0.1
+moc = "CDS/V/154/sdss16"
+reliable = false
+
+[columns]
+name = "objID"
+ra = "RA_ICRS"
+dec = "DE_ICRS"
+error = ["e_RA_ICRS", "e_DE_ICRS"]
+class = "class"
+magnitude = { column = "rmag", band = "r" }
+
+[classes]
+galaxy = ["3"]
+star = ["6"]
+
+[[canaries]]
+kind = "known"
+ra = 187.277928
+dec = 2.052396
+name = "1237651735760142393"
+class = "6"
+tolerance = 1.0
+
+[[canaries]]
+kind = "empty"
+ra = 187.3
+dec = 2.06
+radius = 2.0
+</code></pre></details><details id="sga"><summary>sga · Siena Galaxy Atlas 2020 (large galaxies and their shape)</summary><pre><code class="language-toml">id = "sga"
+title = "Siena Galaxy Atlas 2020 (large galaxies and their shape)"
+country = "USA"
+protocol = "vizier"
+urls = ["https://vizier.cds.unistra.fr/viz-bin/votable", "https://vizier.cfa.harvard.edu/viz-bin/votable", "https://vizier.idia.ac.za/viz-bin/votable"]
+table = "J/ApJS/269/3/sga2020"
+radius = 5400.0
+max_rows = 5000
+error_floor = 1.0
+sparse = true
+moc = "CDS/J/ApJS/269/3/sga2020"
+default_kind = "galaxy"
+
+[columns]
+name = "Name"
+ra = "RAJ2000"
+dec = "DEJ2000"
+redshift = "z-LEDA"
+
+[columns.shape]
+diameter = "D26"
+axis_ratio = "b/a"
+angle = "PA"
+
+[[canaries]]
+kind = "known"
+ra = 210.8023
+dec = 54.3489
+radius = 60.0
+name = "NGC5457"
+tolerance = 5.0
+
+[[canaries]]
+kind = "empty"
+ra = 187.3
+dec = 2.06
+radius = 5.0
+</code></pre></details><details id="simbad"><summary>simbad · SIMBAD</summary><pre><code class="language-toml"># CDS took its own server offline after a security incident (its notice of December 2026), and the Harvard mirror goes
+# silent at times.
+# The three are official; the South African one answers in a second.
+id = "simbad"
+title = "SIMBAD"
+country = "France"
+protocol = "tap"
+seconds = 18
+urls = ["https://simbad.idia.ac.za/simbad/sim-tap/sync", "https://simbad.harvard.edu/simbad/sim-tap/sync", "https://simbad.cds.unistra.fr/simbad/sim-tap/sync"]
+essential = "simbad"
+table = "basic"
+format = "votable/td"
+radius = 30.0
+fast_star_radius = 300.0
+error_floor = 0.3
+sparse = true
+epoch = 2000.0
+all_sky = true
+
+[columns]
+name = "main_id"
+ra = "ra"
+dec = "dec"
+error = ["coo_err_maj"]
+class = "otype"
+pmra = "pmra"
+pmdec = "pmdec"
+
+[classes]
+star = ["*", "**", "PM*", "HB*", "AB*", "RG*", "RB*", "sg*", "s*r", "s*y", "s*b", "BS*", "WD*", "LM*", "BD*", "C*", "S*", "Pe*", "SB*", "HV*", "MS*", "TT*", "Or*", "pA*", "post-AGB*", "Ae*", "Be*", "Em*", "WR*", "Ma*", "cC*"]
+variable = ["V*", "RR*", "Ce*", "dS*", "LP*", "Mi*", "sr*", "Pu*", "Ro*", "RS*", "BY*", "a2*", "bC*", "gD*", "El*", "EB*", "Er*", "Ir*", "RV*", "WV*", "SX*", "CV*", "No*", "Sy*", "XB*", "LXB", "HXB", "Psr", "Ev*", "Fl*", "RCB*", "RC*", "cv*"]
+galaxy = ["G", "LSB", "bCG", "SBG", "H2G", "EmG", "rG", "GiC", "BiC", "GiG", "GiP", "IG", "PaG", "LeG", "LeI"]
+active-nucleus = ["AGN", "QSO", "Sy1", "Sy2", "SyG", "LIN", "Bla", "BLL", "LeQ"]
+transient = ["gB", "ev"]
+other = ["Cl*", "GlC", "OpC", "HII", "PN", "SNR", "ISM", "Neb", "DNe", "RNe", "MoC", "Cld", "GrG", "ClG", "PCG"]
+supernova = ["SN*"]
+
+[[canaries]]
+kind = "known"
+ra = 187.2779154
+dec = 2.0523883
+name = "3C 273"
+class = "BLL"
+tolerance = 1.0
+
+[[canaries]]
+kind = "empty"
+ra = 187.3
+dec = 2.06
+radius = 2.0
+</code></pre></details><details id="skybot"><summary>skybot · SkyBoT (asteroids and comets)</summary><pre><code class="language-toml"># It takes 2 to 50 s depending on the moment.
+id = "skybot"
+title = "SkyBoT (asteroids and comets)"
+country = "France"
+protocol = "skybot"
+seconds = 90
+urls = ["https://ssp.imcce.fr/webservices/skybot/api/conesearch.php"]
+essential = "skybot"
+radius = 60.0
+error_floor = 1.0
+sparse = true
+all_sky = true
+default_kind = "solar-system"
+
+[[canaries]]
+kind = "known"
+ra = 187.2697225
+dec = 2.0463
+radius = 30.0
+date = "2023-02-25T00:00:00Z"
+name = "2017 SU190"
+class = "MB&gt;Middle"
+tolerance = 2.0
+
+[[canaries]]
+kind = "empty"
+ra = 187.27
+dec = 85.0
+radius = 3.6
+date = "2023-02-25T00:00:00Z"
+</code></pre></details><details id="skymapper"><summary>skymapper · SkyMapper DR4</summary><pre><code class="language-toml">id = "skymapper"
+title = "SkyMapper DR4"
+country = "Australia"
+protocol = "vizier"
+urls = ["https://vizier.cds.unistra.fr/viz-bin/votable", "https://vizier.cfa.harvard.edu/viz-bin/votable", "https://vizier.idia.ac.za/viz-bin/votable"]
+table = "II/379/smssdr4"
+radius = 10.0
+max_rows = 500
+error_floor = 0.2
+moc = "CDS/II/379/smssdr4"
+
+[columns]
+name = "ObjectId"
+ra = "RAICRS"
+dec = "DEICRS"
+error = ["e_RAICRS", "e_DEICRS"]
+magnitude = { column = "rPSF", band = "r" }
+
+[[canaries]]
+kind = "known"
+ra = 187.277929
+dec = 2.052397
+name = "1139651204"
+tolerance = 1.0
+
+[[canaries]]
+kind = "empty"
+ra = 187.3
+dec = 2.06
+radius = 2.0
+</code></pre></details><details id="tns"><summary>tns · Transient Name Server (local copy, hourly)</summary><pre><code class="language-toml">id = "tns"
+title = "Transient Name Server (local copy, hourly)"
+country = "International"
+protocol = "tns"
+urls = ["https://www.wis-tns.org/sites/default/files/tns_public_objects/tns_public_objects.csv.zip"]
+essential = "tns"
+radius = 30.0
+error_floor = 0.5
+all_sky = true
+
+[classes]
+supernova = []
+transient = []
+variable = []
+active-nucleus = []
+
+[[canaries]]
+kind = "known"
+ra = 210.910674637
+dec = 54.3116510708
+name = "SN 2023ixf"
+class = "SN II"
+
+[[canaries]]
+kind = "empty"
+ra = 0.5
+dec = 89.9
+radius = 2.0
+</code></pre></details><details id="vsx"><summary>vsx · VSX (variable stars, AAVSO)</summary><pre><code class="language-toml">id = "vsx"
+title = "VSX (variable stars, AAVSO)"
+country = "USA"
+protocol = "vizier"
+urls = ["https://vizier.cds.unistra.fr/viz-bin/votable", "https://vizier.cfa.harvard.edu/viz-bin/votable", "https://vizier.idia.ac.za/viz-bin/votable"]
+table = "B/vsx/vsx"
+radius = 15.0
+max_rows = 500
+error_floor = 1.0
+sparse = true
+all_sky = true
+essential = "vsx"
+default_kind = "variable"
+
+[columns]
+name = "Name"
+ra = "RAJ2000"
+dec = "DEJ2000"
+class = "Type"
+
+[classes]
+active-nucleus = ["AGN~", "QSO~", "BLLAC~"]
+supernova = ["SN~", "SLSN~"]
+
+[[canaries]]
+kind = "known"
+ra = 291.3663
+dec = 42.78436
+name = "RR Lyr"
+class = "RRAB/BL"
+tolerance = 1.0
+
+[[canaries]]
+kind = "empty"
+ra = 187.3
+dec = 2.06
+radius = 2.0
+</code></pre></details><details id="xmm"><summary>xmm · XMM-Newton EPIC (X-ray)</summary><pre><code class="language-toml">id = "xmm"
+title = "XMM-Newton EPIC (X-ray)"
+country = "Europe"
+protocol = "tap"
+urls = ["https://nxsa.esac.esa.int/tap-server/tap/sync"]
+seconds = 40
+table = "xsa.v_epic_source_cat"
+# The classes come from an automatic classifier.
+reliable = false
+max_rows = 2000
+format = "votable"
+radius = 10.0
+error_floor = 1.0
+sparse = true
+
+[columns]
+name = "iauname"
+ra = "ra"
+dec = "dec"
+error = ["radec_err"]
+class = "classx_class"
+
+[classes]
+active-nucleus = ["AGN", "Bkg_AGN"]
+star = ["Star"]
+
+[[canaries]]
+kind = "known"
+ra = 187.2778419
+dec = 2.0524199
+name = "5XMM J122906.6+020308"
+tolerance = 1.0
+
+[[canaries]]
+kind = "empty"
+ra = 187.3
+dec = 2.06
+radius = 1.5
+</code></pre></details><details id="ztf"><summary>ztf · ZTF DR24 (objects seen repeatedly)</summary><pre><code class="language-toml"># The same query through TAP takes 20 to 60 seconds; here, one.
+id = "ztf"
+title = "ZTF DR24 (objects seen repeatedly)"
+country = "USA"
+protocol = "cone"
+one_by_one = true
+urls = ["https://irsa.ipac.caltech.edu/SCS?table=ztf_objects_dr24"]
+seconds = 40
+radius = 5.0
+error_floor = 0.3
+
+[columns]
+name = "oid"
+ra = "ra"
+dec = "dec"
+
+
+[[canaries]]
+kind = "known"
+ra = 187.2779245
+dec = 2.0524254
+name = "473201200005489"
+tolerance = 0.5
+
+[[canaries]]
+kind = "empty"
+ra = 187.3
+dec = 2.06
+radius = 1.5
+</code></pre></details>
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

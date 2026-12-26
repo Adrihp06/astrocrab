@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Benchmarks — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><aside><strong>On this page</strong><a href="#empty-places">Empty places</a><a href="#is-chance-right">Is chance right?</a><a href="#host-galaxies">Host galaxies</a><a href="#speed">Speed</a><a href="#what-this-does-not-show">What this does not show</a></aside><main id="content"><p class="edition">Astrocrab 0.6.3</p><h1>Benchmarks</h1>
+<p>Measured on 24 December 2026 with version 0.6.0 (just before its failure log was added, which does not touch the matching) and
+340 positions drawn at random from published lists, each moved by a random error of 0.5" per axis, like that of a real
+detection. <code>scripts/benchmark.py</code> draws the sample and scores the answers. No rule was changed after seeing these results, except that of the
+host galaxy, which has its own measurement below.</p>
+<div aria-label="Benchmarks table 1" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Object</th>
+<th>Taken from</th>
+<th>Tested</th>
+<th>Right type</th>
+<th>At least found</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Supernovae since 1995</td>
+<td>Asiago</td>
+<td>80</td>
+<td>80</td>
+<td>80</td>
+</tr>
+<tr>
+<td>Galaxies</td>
+<td>2MASS Redshift Survey</td>
+<td>30</td>
+<td>30</td>
+<td>30</td>
+</tr>
+<tr>
+<td>Quasars</td>
+<td>Véron-Cetty &amp; Véron 13</td>
+<td>30</td>
+<td>30</td>
+<td>30</td>
+</tr>
+<tr>
+<td>Variable stars</td>
+<td>ASAS-SN</td>
+<td>30</td>
+<td>26</td>
+<td>29</td>
+</tr>
+<tr>
+<td>Cataclysmic variables</td>
+<td>Ritter &amp; Kolb</td>
+<td>20</td>
+<td>20</td>
+<td>20</td>
+</tr>
+<tr>
+<td>Asteroids, at a past date</td>
+<td>JPL Horizons</td>
+<td>30</td>
+<td>30</td>
+<td>30</td>
+</tr>
+<tr>
+<td>White dwarfs</td>
+<td>Gentile Fusillo et al. 2021</td>
+<td>20</td>
+<td>17</td>
+<td>20</td>
+</tr>
+</tbody>
+</table></div>
+<p>"Right type" needs a source that says what the object is, within 3 sigma. "Found" is any record within 3 sigma.</p>
+<p>Some archives failed during the test, and it still counts as it came out: the ESA Gaia archive in 87 of 340 questions, SkyBoT in 43,
+ALeRCE in 31 and SIMBAD in 8. Gaia in VizieR and JPL, the backups, answered every time.</p>
+<ul>
+<li><strong>Asteroids:</strong> 30 new ones, not those used in 0.5.0 to find faults. JPL covered for SkyBoT when it failed.</li>
+<li><strong>Variable stars:</strong> the four misses came out as <code>uncertain</code> or <code>listed</code>, never as <code>not_found</code>.</li>
+<li><strong>White dwarfs:</strong> only "star" is asked for. the three others came out as <code>uncertain</code> or <code>listed</code>: SIMBAD only has them as candidates.</li>
+</ul>
+<h2 id="empty-places">Empty places</h2>
+<p>Of 100 random points, 43 were <code>not_found</code>, 31 <code>uncertain</code>, 22 <code>listed</code>, 3 <code>inconclusive</code> and 1 <code>identified</code>. The surveys are so
+deep that a third of the points have something faint within 3 sigma by chance (error of 0.7"). None had a match that could
+have explained a transient.</p>
+<h2 id="is-chance-right">Is <code>chance</code> right?</h2>
+<p>At 300 random points in 12 fields, a source should give a chance below 5% at 5% of them at most. They gave from 0 to 3%, except NED (6.0%)
+and the Legacy Surveys (7.7%). NED takes the best of several types, and that adds up. Points of the same field share neighbours, so
+these figures are rough: read it as the size of the risk, not as a figure with decimals.</p>
+<h2 id="host-galaxies">Host galaxies</h2>
+<p>Measured again on 25 December 2026, with more supernovae and a new rule (<a href="design.html#host-galaxy">design</a>). The rule was chosen on 265
+supernovae, frozen in a commit, and only then scored, once, on 300 others in other galaxies. The list of those 300 was written down
+before asking any archive about them (<a href="hosts.html">lists</a>). Old and new rule read the same recorded answers. In brackets, 95% intervals.</p>
+<div aria-label="Benchmarks table 2" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>300 supernovae of the test</th>
+<th>Rule of 0.6.1</th>
+<th>New rule</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Most likely host is right</td>
+<td>270: 90.0% (86.1 to 92.9)</td>
+<td>281: 93.7% (90.3 to 95.9)</td>
+</tr>
+<tr>
+<td>Right when it says it is sure</td>
+<td>255 of 267: 95.5% (92.3 to 97.4)</td>
+<td>269 of 272: 98.9% (96.8 to 99.6)</td>
+</tr>
+<tr>
+<td>It is sure in</td>
+<td>89%</td>
+<td>91%</td>
+</tr>
+</tbody>
+</table></div>
+<div aria-label="Benchmarks table 3" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>265 supernovae of development</th>
+<th>Rule of 0.6.1</th>
+<th>New rule</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Most likely host is right</td>
+<td>239: 90.2% (86.0 to 93.2)</td>
+<td>246: 92.8% (89.1 to 95.4)</td>
+</tr>
+<tr>
+<td>Right when it says it is sure</td>
+<td>223 of 236: 94.5% (90.8 to 96.8)</td>
+<td>231 of 234: 98.7% (96.3 to 99.6)</td>
+</tr>
+<tr>
+<td>It is sure in</td>
+<td>89%</td>
+<td>88%</td>
+</tr>
+</tbody>
+</table></div>
+<p>In the test, the new rule fixed the most likely host of 12 and broke 1. Of the sure answers it dropped 7 wrong ones and 2 right
+ones, and gained 14, all right.</p>
+<ul>
+<li><strong>Fixed:</strong> the host of SN 2008ct is UGC 11878, and before it was a piece 1.2" away that only image surveys list.</li>
+<li><strong>Broken:</strong> SN 2011dt, in UGC 9233. DESI took a spectrum 0.5" from the supernova, so that piece has a redshift and a size in
+  three sources, and passes for a companion.</li>
+<li><strong>Still sure and wrong:</strong> that one, SN 1999bo and SN 1996Y. In the last two, the answer is 0.5" to 1.4" from the supernova and Asiago
+  puts the galaxy 8" and 15" away: the reference may be wrong. They count as errors.</li>
+</ul>
+<p>The reference is the galaxy named by Asiago, by name or by position; the position comes from the offset of the supernova and, for galaxies
+with a name, also from SIMBAD. Earlier versions used only the offset, and gave 68 of 80, and 66 of 73 when sure. In 5 of the 300 the
+name and the offset are over 10" apart (SN 1997T, 1999gw, 2001en, 2003kw, 2009kn). Without them: 277 of 295, and 266 of 269 when sure.</p>
+<h3 id="entries-that-a-supernova-brought-to-the-archives">Entries that a supernova brought to the archives</h3>
+<p>A new light has none of these: "SN 2012S HOST" in NED, "Anon J120749-2000" in SIMBAD, and numbers such as 5068138 in GLADE+, which are the
+supernova itself. In the test, 48 of 300 positions have one within 60". Without them:</p>
+<div aria-label="Benchmarks table 4" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>300 supernovae of the test</th>
+<th>Rule of 0.6.1</th>
+<th>New rule</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Most likely host is right</td>
+<td>271: 90.3% (86.5 to 93.2)</td>
+<td>282: 94.0% (90.7 to 96.2)</td>
+</tr>
+<tr>
+<td>Right when it says it is sure</td>
+<td>255 of 264: 96.6% (93.6 to 98.2)</td>
+<td>269 of 272: 98.9% (96.8 to 99.6)</td>
+</tr>
+</tbody>
+</table></div>
+<p>So the result does not rest on them. Only those that show in the name can be found: a redshift measured because of the supernova cannot.</p>
+<h3 id="which-hosts">Which hosts</h3>
+<div aria-label="Benchmarks table 5" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Test</th>
+<th>Number</th>
+<th>Most likely, old</th>
+<th>Most likely, new</th>
+<th>When sure, old</th>
+<th>When sure, new</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Without a diameter in Asiago</td>
+<td>48</td>
+<td>30</td>
+<td>36: 75.0% (61.2 to 85.1)</td>
+<td>29 of 38</td>
+<td>33 of 35: 94.3% (81.4 to 98.4)</td>
+</tr>
+<tr>
+<td>Diameter under 60"</td>
+<td>62</td>
+<td>58</td>
+<td>60: 96.8% (89.0 to 99.1)</td>
+<td>55 of 57</td>
+<td>57 of 57 (over 93.7%)</td>
+</tr>
+<tr>
+<td>60" to 120"</td>
+<td>138</td>
+<td>132</td>
+<td>135: 97.8% (93.8 to 99.3)</td>
+<td>121 of 122</td>
+<td>129 of 130: 99.2% (95.8 to 99.9)</td>
+</tr>
+<tr>
+<td>Over 120"</td>
+<td>52</td>
+<td>50</td>
+<td>50: 96.2% (87.0 to 98.9)</td>
+<td>50 of 50</td>
+<td>50 of 50 (over 92.9%)</td>
+</tr>
+<tr>
+<td>z under 0.02</td>
+<td>136</td>
+<td>130</td>
+<td>132: 97.1% (92.7 to 98.9)</td>
+<td>124 of 125</td>
+<td>127 of 127 (over 97.1%)</td>
+</tr>
+<tr>
+<td>z from 0.02 to 0.05</td>
+<td>123</td>
+<td>112</td>
+<td>117: 95.1% (89.8 to 97.7)</td>
+<td>105 of 111</td>
+<td>113 of 114: 99.1% (95.2 to 99.8)</td>
+</tr>
+<tr>
+<td>z over 0.05</td>
+<td>15</td>
+<td>11</td>
+<td>13: 86.7% (62.1 to 96.3)</td>
+<td>10 of 13</td>
+<td>13 of 14: 92.9% (68.5 to 98.7)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Small and faint hosts are where it fails most, and Asiago has few.</strong> ZTF and Rubin find many more of them. This does not show how
+often it is right there, and expect fewer sure answers: a host that only image surveys list is never sure. The rule prefers a
+known galaxy to an unknown entry at its edge, so a faint host seen behind the outskirts of a large galaxy will be missed. Supernovae
+less than 3" from the centre were left out, and so are the ones that have no host in any archive.</p>
+<h3 id="when-a-source-fails">When a source fails</h3>
+<p>The rule of 0.6.1 was as sure as ever. On the development set, leaving sources out:</p>
+<div aria-label="Benchmarks table 6" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Without</th>
+<th>Right when sure, 0.6.1</th>
+<th>New rule</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>nothing</td>
+<td>223 of 236</td>
+<td>231 of 234</td>
+</tr>
+<tr>
+<td>PGC</td>
+<td>183 of 200</td>
+<td>never sure</td>
+</tr>
+<tr>
+<td>SGA</td>
+<td>196 of 219</td>
+<td>never sure</td>
+</tr>
+<tr>
+<td>everything from VizieR</td>
+<td>153 of 179</td>
+<td>never sure</td>
+</tr>
+<tr>
+<td>SIMBAD and NED</td>
+<td>222 of 234</td>
+<td>227 of 230</td>
+</tr>
+<tr>
+<td>Legacy</td>
+<td>228 of 238</td>
+<td>217 of 220</td>
+</tr>
+<tr>
+<td>GLADE+</td>
+<td>218 of 231</td>
+<td>221 of 224</td>
+</tr>
+</tbody>
+</table></div>
+<p>During the recording, 13 positions of the test had a failed source. They were asked once more, and two were left without Legacy.</p>
+<h3 id="repeat-it">Repeat it</h3>
+<pre><code class="language-sh">python3 scripts/benchmark.py hosts dev.json dev.csv 1054 600
+python3 scripts/benchmark.py hosts test.json test.csv 1987 720 dev.json
+cargo run <span class="flag">--release</span> <span class="flag">--example</span> galaxies record test.csv galaxies.jsonl   # asks the archives, 30 to 40 minutes
+cargo run <span class="flag">--release</span> <span class="flag">--example</span> galaxies rank test.csv galaxies.jsonl &gt; new.jsonl   # add `leaks` or names of sources to leave them out
+python3 scripts/benchmark.py compare test.json old.jsonl new.jsonl
+</code></pre>
+<p><code>old.jsonl</code> comes from the same <code>rank</code> in commit <code>7962c4e</code>, which has the rule of 0.6.1 (its <code>leaks</code> does not know the numbers of GLADE+ yet). Any new rule needs a new test set: this one has been seen.</p>
+<h2 id="speed">Speed</h2>
+<p>A single lookup took 8 to 9 s in two tries; when SkyBoT fails and JPL has to answer, several minutes. The batch of 340, eight at a
+time, took about an hour: JPL covered for SkyBoT, and it only takes one question at a time. Many positions of one image go faster: 40 in 45 to 99 s. The archives set the pace: only a few requests at a time go to each.</p>
+<h2 id="what-this-does-not-show">What this does not show</h2>
+<ul>
+<li>The objects are well known, and some of the sources took them from these same lists. It proves that Astrocrab asks, reads
+  and decides well; it does not prove that the archives know everything.</li>
+<li>Except for the hosts, the samples are small: 30 of 30 still allows an error rate of up to 10%.</li>
+<li>There is no comparison with <a href="https://github.com/thespacedoctor/sherlock">Sherlock</a>, whose public service needs an account.</li>
+</ul>
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

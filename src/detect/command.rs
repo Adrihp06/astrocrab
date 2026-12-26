@@ -38,26 +38,26 @@ fn width(s: &str) -> Result<f64, String> {
 }
 
 /// What the header says about the numbers of the pixels.
-struct Units {
-    gain: Option<f64>,
-    saturation: Option<f32>,
+pub(crate) struct Units {
+    pub(crate) gain: Option<f64>,
+    pub(crate) saturation: Option<f32>,
     /// Magnitude of a flux of 1, and where it comes from
-    zero: Option<(f64, &'static str)>,
+    pub(crate) zero: Option<(f64, &'static str)>,
     /// Pan-STARRS keeps the pixels of its stacks as hyperbolic arcsines: offset and softening
-    arcsine: Option<(f64, f64)>,
+    pub(crate) arcsine: Option<(f64, f64)>,
 }
 
-struct Image {
-    part: usize,
-    width: usize,
-    height: usize,
-    pixels: Vec<f32>,
-    units: Units,
-    sky: Result<Sky, String>,
-    notes: Vec<String>,
+pub(crate) struct Image {
+    pub(crate) part: usize,
+    pub(crate) width: usize,
+    pub(crate) height: usize,
+    pub(crate) pixels: Vec<f32>,
+    pub(crate) units: Units,
+    pub(crate) sky: Result<Sky, String>,
+    pub(crate) notes: Vec<String>,
 }
 
-fn units(h: &Header) -> crabfits::Result<Units> {
+pub(crate) fn units(h: &Header) -> crabfits::Result<Units> {
     let positive = |k: &str| Ok::<_, crabfits::Error>(h.float(k)?.filter(|v| *v > 0.0));
     let unit = h.text("BUNIT").unwrap_or_default().to_lowercase();
     let counts = !unit.contains("/s") && !unit.contains("s-1") && !unit.contains("s^-1") && !unit.contains("nanomagg");
@@ -80,11 +80,34 @@ fn units(h: &Header) -> crabfits::Result<Units> {
     Ok(Units { gain: gain.filter(|_| counts), saturation, zero, arcsine })
 }
 
+/// Counts from a pixel kept as a hyperbolic arcsine.
+pub(crate) fn from_arcsine(v: f32, offset: f64, soft: f64) -> f32 {
+    let e = (v as f64 * 0.4 * std::f64::consts::LN_10).exp();
+    (offset + soft * (e - 1.0 / e)) as f32
+}
+
 fn read(o: &Options, threads: usize) -> Result<Image, String> {
+    read_file(&o.file, o.part, threads)
+}
+
+/// The pixels of one part of a file, as `detect` reads them.
+pub(crate) fn read_file(file: &str, part_wanted: Option<usize>, threads: usize) -> Result<Image, String> {
+    read_file_into(file, part_wanted, threads, Vec::new())
+}
+
+/// The same, but if `spare` already has exactly the pixels of the image it is filled and reused instead of asking the
+/// system for a new vector (a new one costs a page fault for each 4 KiB; see docs/reader-optimisation.md). The values
+/// are those of a new vector: every pixel is written. Anything else in `spare` is dropped.
+pub(crate) fn read_file_into(
+    file: &str,
+    part_wanted: Option<usize>,
+    threads: usize,
+    mut spare: Vec<f32>,
+) -> Result<Image, String> {
     let text = |e: crabfits::Error| e.to_string();
-    let f = crabfits::open(&o.file).map_err(text)?.threads(threads);
+    let f = crabfits::open(file).map_err(text)?.threads(threads);
     let images: Vec<usize> = (0..f.parts().len()).filter(|i| f.parts()[*i].content() == Content::Image).collect();
-    let part = match o.part {
+    let part = match part_wanted {
         Some(p) => p,
         // Some files begin with a list of numbers.
         None => {
@@ -104,7 +127,7 @@ fn read(o: &Options, threads: usize) -> Result<Image, String> {
         return Err("the image is too large".into());
     }
     let mut notes = vec![];
-    if o.part.is_none() && images.len() > 1 {
+    if part_wanted.is_none() && images.len() > 1 {
         notes.push(format!("the file has {} images: this is part {part}. For another, use --part", images.len()));
     }
     let count: usize = planes.iter().product();
@@ -113,7 +136,13 @@ fn read(o: &Options, threads: usize) -> Result<Image, String> {
     }
     let mut ranges = vec![0..width, 0..height];
     ranges.extend(planes.iter().map(|_| 0..1));
-    let mut pixels: Vec<f32> = image.region(&ranges).map_err(text)?;
+    let mut pixels: Vec<f32> = if !spare.is_empty() && spare.len() == width * height {
+        image.region_into(&ranges, &mut spare).map_err(text)?;
+        spare
+    } else {
+        drop(spare);
+        image.region(&ranges).map_err(text)?
+    };
     let parts = f.parts();
     let header = if part == 0 { parts[0].header.clone() } else { parts[part].header.with(&parts[0].header) };
     let units = units(&header).map_err(text)?;
@@ -125,8 +154,7 @@ fn read(o: &Options, threads: usize) -> Result<Image, String> {
             || (),
             |(), row: &mut [f32]| {
                 for v in row {
-                    let e = (*v as f64 * 0.4 * std::f64::consts::LN_10).exp();
-                    *v = (offset + soft * (e - 1.0 / e)) as f32;
+                    *v = from_arcsine(*v, offset, soft);
                 }
             },
         );

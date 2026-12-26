@@ -1,0 +1,14 @@
+case,op,regime,config,base_mib,peak_mib,cpu_s,extra_mib
+s_f32_gzip2_lossless.fits.fz,full,one,cfitsio,3.8,68.3,0.376,64.5
+s_f32_gzip2_lossless.fits.fz,full,one,cfitsio-debian,10.6,74.8,0.387,64.2
+s_f32_gzip2_lossless.fits.fz,full,one,gnuastro-lib,15.1,79.4,0.409,64.3
+s_f32_gzip2_lossless.fits.fz,full,one,astropy,51.4,161.6,2.132,110.2
+s_f32_gzip2_lossless.fits.fz,full,one,astropy-nomemmap,51.4,161.7,2.265,110.3
+s_f32_gzip2_lossless.fits.fz,full,one,fitsio-py,36.8,126.0,1.835,89.2
+s_f32_gzip2_lossless.fits.fz,full,one,fitsio-pure,48.7,113.5,0.487,64.8
+s_f32_gzip2_lossless.fits.fz,full,one,fitsrs,3.2,3.4,0.003,0.2
+s_f32_gzip2_lossless.fits.fz,full,one,nom-tam-fits,339.9,380.4,2.005,40.5
+s_f32_gzip2_lossless.fits.fz,full,one,wcstools,1.9,2.0,0.002,0.1
+s_f32_gzip2_lossless.fits.fz,full,one,astrogo-fitsio,48.5,48.5,0.044,0.0
+s_f32_gzip2_lossless.fits.fz,full,one,crabfits-api-1t,3.2,70.4,0.273,67.2
+s_f32_gzip2_lossless.fits.fz,full,one,fits-well-rayon-1,3.2,117.5,0.348,114.3

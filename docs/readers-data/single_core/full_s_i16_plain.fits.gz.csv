@@ -1,0 +1,14 @@
+case,op,regime,config,validated,n,median_ms,p95_ms,min_ms,mad_ms,load1,note
+s_i16_plain.fits.gz,full,one,cfitsio,exact,32,139.02,179.4,124.88,13.52,8.67,
+s_i16_plain.fits.gz,full,one,cfitsio-debian,exact,32,136.78,159.92,129.61,3.32,8.67,
+s_i16_plain.fits.gz,full,one,gnuastro-lib,exact,32,148.28,159.93,133.73,5.2,8.67,
+s_i16_plain.fits.gz,full,one,astropy,exact,32,286.5,374.42,266.05,11.36,8.67,
+s_i16_plain.fits.gz,full,one,astropy-nomemmap,exact,32,285.64,371.95,264.1,18.8,8.67,
+s_i16_plain.fits.gz,full,one,fitsio-py,exact,32,405.11,710.64,351.05,46.54,8.67,
+s_i16_plain.fits.gz,full,one,fitsio-pure,exact,32,150.76,177.98,137.29,8.61,8.67,
+s_i16_plain.fits.gz,full,one,fitsrs,unsupported,,,,,,8.67,unsupported: no .fits.gz in the API used (the gz module exists but the plain reader needs a seekable file)
+s_i16_plain.fits.gz,full,one,nom-tam-fits,exact,32,366.72,588.84,294.18,55.62,8.67,
+s_i16_plain.fits.gz,full,one,wcstools,error,,,,,,8.67,fitsrhead failed
+s_i16_plain.fits.gz,full,one,astrogo-fitsio,unsupported,,,,,,8.67,unsupported: no .fits.gz
+s_i16_plain.fits.gz,full,one,crabfits-api-1t,exact,32,136.38,172.41,113.57,16.43,8.67,
+s_i16_plain.fits.gz,full,one,fits-well-rayon-1,unsupported,,,,,,8.67,unsupported: the library reads no .fits.gz (its documentation says to inflate first)

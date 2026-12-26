@@ -1,0 +1,5 @@
+case,op,regime,config,validated,n,median_ms,p95_ms,min_ms,mad_ms,load1,note
+s_i16_plain_8192.fits,full,one,cfitsio,exact,24,59.81,63.03,57.61,1.24,8.98,
+s_i16_plain_8192.fits,full,one,gnuastro-lib,exact,24,106.91,117.09,102.69,0.9,8.98,
+s_i16_plain_8192.fits,full,one,crabfits-api-1t,exact,24,54.48,59.33,52.17,1.51,8.98,
+s_i16_plain_8192.fits,full,one,fits-well-rayon-1,exact,24,56.54,63.85,53.15,2.08,8.98,

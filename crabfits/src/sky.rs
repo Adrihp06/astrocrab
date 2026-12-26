@@ -1,7 +1,8 @@
 use crate::error::{Error, Result, damaged, unsupported};
 use crate::header::Header;
 
-/// From pixels to the sky and back: tangent projection, with SIP or TPV distortion if there is any.
+/// From pixels to the sky and back: tangent (or, for WISE and others, orthographic SIN) projection, with SIP or TPV
+/// distortion if there is any.
 ///
 /// Other projections and frames are refused, never approximated.
 #[derive(Debug, Clone)]
@@ -13,6 +14,8 @@ pub struct Sky {
     /// Coefficients (power of u, power of v, value) of each axis
     sip: [Vec<(i32, i32, f64)>; 2],
     tpv: Option<[[f64; 17]; 2]>,
+    /// Orthographic (SIN) instead of tangent projection, without the slant terms of the standard
+    orthographic: bool,
 }
 
 impl Sky {
@@ -28,9 +31,14 @@ impl Sky {
         let swapped = types[0].starts_with("DEC-");
         let (ra, dec) = if swapped { (&types[1], &types[0]) } else { (&types[0], &types[1]) };
         let kind = ra.strip_prefix("RA---").filter(|k| dec.strip_prefix("DEC--") == Some(*k));
-        let Some(kind @ ("TAN" | "TAN-SIP" | "TPV")) = kind else {
-            return unsupported(format!("projection {:?} (only TAN, TAN-SIP and TPV)", types[0]));
+        let Some(kind @ ("TAN" | "TAN-SIP" | "TPV" | "SIN" | "SIN-SIP")) = kind else {
+            return unsupported(format!("projection {:?} (only TAN, TAN-SIP, TPV, SIN and SIN-SIP)", types[0]));
         };
+        let orthographic = kind.starts_with("SIN");
+        // The slant of the orthographic projection is another projection: not approximated.
+        if orthographic && (1..=2).any(|k| n(&format!("PV2_{k}")).is_ok_and(|v| v.is_some_and(|v| v != 0.0))) {
+            return unsupported("slant orthographic projection (PV2_1, PV2_2)");
+        }
         let frame = h.text("RADESYS").or(h.text("RADECSYS")).unwrap_or_default();
         let year = n("EQUINOX")?.or(n("EPOCH")?).unwrap_or(2000.0);
         if !matches!(frame.trim(), "" | "ICRS" | "FK5") || (frame.trim() != "ICRS" && year != 2000.0) {
@@ -111,7 +119,7 @@ impl Sky {
         if centre[1].abs() > 90.0 {
             return damaged("a declination beyond the pole");
         }
-        Ok(Self { centre: [centre[0].rem_euclid(360.0), centre[1]], pixel, matrix, sip, tpv })
+        Ok(Self { centre: [centre[0].rem_euclid(360.0), centre[1]], pixel, matrix, sip, tpv, orthographic })
     }
 
     /// Right ascension and declination, in degrees, of a pixel.
@@ -123,6 +131,12 @@ impl Sky {
         // Back from the tangent plane.
         let (e, n) = (e.to_radians(), n.to_radians());
         let (s0, c0) = self.centre[1].to_radians().sin_cos();
+        if self.orthographic {
+            // On the sphere of the projection; a point outside it (beyond 90 degrees) is put on its edge.
+            let w = (1.0 - e * e - n * n).max(0.0).sqrt();
+            let ra = (self.centre[0] + e.atan2(w * c0 - n * s0).to_degrees()).rem_euclid(360.0);
+            return (ra, (w * s0 + n * c0).clamp(-1.0, 1.0).asin().to_degrees());
+        }
         let down = c0 - n * s0;
         let ra = (self.centre[0] + e.atan2(down).to_degrees()).rem_euclid(360.0);
         (ra, (s0 + n * c0).atan2(e.hypot(down)).to_degrees())
@@ -138,7 +152,11 @@ impl Sky {
         if near.is_nan() || near <= 1e-9 {
             return None;
         }
-        let (e, n) = ((c * sa / near).to_degrees(), ((s * c0 - c * s0 * ca) / near).to_degrees());
+        let (e, n) = if self.orthographic {
+            ((c * sa).to_degrees(), (s * c0 - c * s0 * ca).to_degrees())
+        } else {
+            ((c * sa / near).to_degrees(), ((s * c0 - c * s0 * ca) / near).to_degrees())
+        };
         // First without distortion, and then Newton's method.
         let m = &self.matrix;
         let determinant = m[0][0] * m[1][1] - m[0][1] * m[1][0];

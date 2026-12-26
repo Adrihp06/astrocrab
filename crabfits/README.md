@@ -23,7 +23,7 @@ let (ra0, dec0) = fits.sky(0)?.to_sky(1024.0, 1024.0);
 - **Compressed images** with all the codecs of the standard: Rice, GZIP 1 and 2, HCOMPRESS (smoothing included), PLIO and none,
   with both kinds of dithering.
 - **Tables**, binary (every type, cells of variable length) and ASCII.
-- **Positions**, from pixel to sky and back, for TAN, SIP and TPV. Other projections are refused.
+- **Positions**, from pixel to sky and back, for TAN, SIN (WISE), SIP and TPV. Other projections are refused.
 - **Checksums**, `HIERARCH` and `CONTINUE` keywords, files that come through a pipe, and your own source of bytes
   (an object store, for instance) with the `ReadAt` trait.
 

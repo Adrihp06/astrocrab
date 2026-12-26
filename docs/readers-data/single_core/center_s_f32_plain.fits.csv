@@ -1,0 +1,9 @@
+case,op,regime,config,validated,n,median_ms,p95_ms,min_ms,mad_ms,load1,note
+s_f32_plain.fits,center,one,cfitsio,exact,32,0.78,1.02,0.55,0.07,14.15,
+s_f32_plain.fits,center,one,gnuastro-lib,exact,32,51.84,66.68,37.26,4.39,14.15,
+s_f32_plain.fits,center,one,astropy,exact,32,3.62,3.99,3.06,0.17,14.15,
+s_f32_plain.fits,center,one,astropy-nomemmap,exact,32,4.97,5.88,4.59,0.21,14.15,
+s_f32_plain.fits,center,one,fitsio-py,exact,32,0.91,1.16,0.64,0.09,14.15,
+s_f32_plain.fits,center,one,fitsio-pure,exact,32,53.47,72.68,42.86,7.89,14.15,
+s_f32_plain.fits,center,one,crabfits-api-1t,exact,32,0.29,0.35,0.26,0.01,14.15,
+s_f32_plain.fits,center,one,fits-well-rayon-1,exact,32,0.32,0.45,0.24,0.06,14.15,

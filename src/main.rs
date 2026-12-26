@@ -8,7 +8,10 @@ use astrocrab::sources::{self, Source};
 use astrocrab::table::{self, Given, List};
 use astrocrab::trace::{self, Attempt, Failure};
 use astrocrab::unknown::{self, Writer};
-use astrocrab::{archive, bulk, check, detect, local, past, registry, store, transits};
+use astrocrab::{
+    annotate, archive, bulk, check, compare, cutout, detect, doctor, identify, local, moving, past, registry, report,
+    samp, store, transits, view,
+};
 use chrono::{DateTime, Utc};
 use clap::{Args, Parser, Subcommand};
 use std::process::ExitCode;
@@ -57,6 +60,10 @@ struct LookArgs {
     partial: Option<u64>,
     #[arg(long)]
     json: bool,
+    /// Write a report of the answer (.html, .md or .json, by the name; it can be repeated). It does not change the
+    /// output. See docs/identify.md
+    #[arg(long, value_name = "PATH")]
+    report: Vec<std::path::PathBuf>,
 }
 
 #[derive(Subcommand)]
@@ -138,6 +145,55 @@ enum Command {
     /// Find the sources of a FITS image and measure them: place, flux, size, shape and what may be wrong with each one.
     /// No network. Writes a table (CSV) that `batch` can read. Made for stars and small galaxies. See docs/detect.md
     Detect(detect::Options),
+    /// Show a place of a FITS image next to the same place in a public survey, with the same scale and north up, in one
+    /// PNG picture. Exits with 3 if the surveys could not be asked. See docs/cutout.md
+    #[command(allow_negative_numbers = true)]
+    Cutout(cutout::Options),
+    /// Say what is at one pixel of a FITS image: measure the source there and ask the services about it, with a report.
+    /// Exits with 3 if some services could not answer. See docs/identify.md
+    #[command(allow_negative_numbers = true)]
+    Identify(identify::Options),
+    /// Mark an image: what is detected in it, what only a catalogue lists there, and what cannot be told apart.
+    /// PNG, SVG, CSV for Siril and regions for DS9. Exits with 3 if some catalogue did not answer. See docs/annotate.md
+    #[command(allow_negative_numbers = true)]
+    Annotate(annotate::Options),
+    /// Look at a FITS image: pick a source or click a pixel, and see its place in the sky, what is measured there and what saved
+    /// catalogues list near it. This build has no window: it writes one local HTML page and opens it in your browser (it is
+    /// only written on a server or in CI). Nothing is asked when it is made unless you give --online. See docs/view.md
+    #[cfg_attr(
+        feature = "desktop",
+        command(
+            about = "Look at a FITS image in a native window, or as an HTML page: zoom, pan, click a source or a pixel and press Query (Q) to ask the catalogues",
+            long_about = "Look at a FITS image in a native window (this build) or as a local HTML page.\n\nWindow: wheel zoom, drag pan, click a source or any pixel for its measures and sky position, then press Query (Q) to ask the catalogue services about that selection. Nothing is asked when it opens or while you move, and --offline forbids any query. With --html, -o or --no-open, or when there is no screen (or CI), it writes the HTML page instead; --window asks for the window and fails with the reason if it cannot open. See docs/view-native.md"
+        )
+    )]
+    #[command(allow_negative_numbers = true)]
+    View(view::Options),
+    /// Check an image before trusting it: the FITS file, date, scale, WCS, stars, saturation and empty zones, and whether the
+    /// WCS puts the stars where a reference catalogue does. Nothing is written and, without --online, nothing is asked.
+    /// Exits with 0 if every check is ok, 2 for warnings, 3 if nothing is wrong but a check could not be evaluated, 4 for
+    /// failures. See docs/doctor.md
+    #[command(allow_negative_numbers = true)]
+    Doctor(doctor::Options),
+    /// Find what moves between exposures of the same sky, with dates: tracks with rate and direction, sensor defects told from
+    /// motion, a comparison with ephemerides (minor bodies, satellites) and optionally with SkyBoT and JPL, a CSV of pending
+    /// candidates and a check animation. Works without any catalogue or network. Exits with 0, 2 if something could not be
+    /// used or completed, 4 if fewer than 3 exposures have a date. See docs/moving.md
+    #[command(allow_negative_numbers = true)]
+    Moving(moving::Options),
+    /// Subtract a reference from an image of the same sky and say what is left: a FITS file or a public survey (--survey) as
+    /// the reference, aligned by the WCS and the stars, matched in flux, background and PSF, with the significance of every
+    /// positive and negative residual calibrated against its own noise, checks on bands and references, a negative control,
+    /// optional catalogue associations, injections to measure what is found, a difference image and cutouts. A residual is a
+    /// measurement, never a discovery. Exits with 0, 2 if the comparison is degraded, 3 if a survey or service could not be
+    /// asked, 4 if the pair was rejected. See docs/compare.md
+    #[command(allow_negative_numbers = true)]
+    Compare(compare::Options),
+    /// Send a table, an image or a position to the programs connected to a SAMP hub on this computer (TOPCAT, Aladin, DS9...).
+    /// Needs a hub that is already running, and sends the address of a local file, not the data. Exits with 3 if there is
+    /// no hub or no application listens, 2 if one refused. See docs/interchange.md
+    #[command(allow_negative_numbers = true)]
+    Samp(samp::Options),
     /// List the objects of some kinds in an area
     #[command(allow_negative_numbers = true)]
     Region {
@@ -266,6 +322,16 @@ fn main() -> ExitCode {
         Command::Local(Local::Transits { need, limits }) => local_transits(&need, limits),
         Command::Local(Local::LoadTns { file }) => load_tns(&file),
         Command::Detect(options) => detect::run(&options, cli.verbose).map(|()| ExitCode::SUCCESS),
+        // Cutout starts its own runtime only when a survey is requested.
+        Command::Cutout(options) => cutout::run(&options, cli.verbose),
+        // Same: it asks the services with a runtime of its own, or none at all with --offline.
+        Command::Identify(options) => identify::run(&options, cli.verbose),
+        Command::Annotate(options) => annotate::run(&options, cli.verbose),
+        Command::View(options) => view::run(&options, cli.verbose),
+        Command::Doctor(options) => doctor::run(&options, cli.verbose),
+        Command::Moving(options) => moving::run(&options, cli.verbose),
+        Command::Compare(options) => compare::run(&options, cli.verbose),
+        Command::Samp(options) => samp::run(&options, cli.verbose),
         command => tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -347,8 +413,30 @@ fn json(v: &impl serde::Serialize) -> Result<(), String> {
     Ok(())
 }
 
+fn write_reports(r: &Outcome, a: &LookArgs, pos: Position) -> Result<(), String> {
+    if a.report.is_empty() {
+        return Ok(());
+    }
+    let value = serde_json::to_value(r).map_err(|e| e.to_string())?;
+    let ctx = report::Context {
+        sky: report::Sky::Asked,
+        why: None,
+        solar_system_asked: true,
+        query: Some(pos),
+        clicked: None,
+        measured: None,
+    };
+    let doc = report::document("look", vec![], Some(value), &ctx);
+    report::write(&doc, &a.report)?;
+    for p in &a.report {
+        eprintln!("report written: {}", p.display());
+    }
+    Ok(())
+}
+
 async fn look(engine: Arc<Engine>, all: Vec<Source>, pos: Position, a: LookArgs) -> Result<(), String> {
     check_error(a.error)?;
+    report::check_paths(&a.report)?;
     let q = Question { pos, error: a.error, date: a.date.unwrap_or_else(Utc::now), observatory: a.observatory };
     engine.recall_down();
     let sweep = async { if a.all { Some(engine.clone().sweep(&all, q, decimal_year(q.date)).await) } else { None } };
@@ -373,6 +461,7 @@ async fn look(engine: Arc<Engine>, all: Vec<Source>, pos: Position, a: LookArgs)
     let (reports, sweep) = tokio::join!(look, sweep);
     engine.save_down();
     let r = outcome(reports, sweep);
+    write_reports(&r, &a, pos)?;
     if a.json && partial > 0 {
         out!("{}", serde_json::to_string(&r).map_err(|e| e.to_string())?);
         return Ok(());
@@ -706,7 +795,17 @@ async fn run(command: Command, verbose: bool) -> Result<ExitCode, String> {
             Ok(ExitCode::SUCCESS)
         }
         // The others never get here: `main` runs them without an engine.
-        Command::Detect(_) => unreachable!("it has its own way in, without network"),
+        Command::Detect(_)
+        | Command::Cutout(_)
+        | Command::Identify(_)
+        | Command::Annotate(_)
+        | Command::View(_)
+        | Command::Doctor(_)
+        | Command::Moving(_)
+        | Command::Compare(_)
+        | Command::Samp(_) => {
+            unreachable!("handled before starting the shared runtime")
+        }
         Command::Local(_) => Ok(local_update(&engine, &all).await),
         Command::Sources { update, json: j } => {
             if update {

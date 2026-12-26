@@ -1,0 +1,21 @@
+# Harness of the readers study (docs/readers.md). It is NOT part of the Astrocrab workspace and nothing in the product
+# depends on it: build it on its own with `cargo build --release` from this folder.
+[package]
+name = "readers-harness"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+crabfits = { path = "../../../crabfits" }
+fitsio-pure = "=0.31.3"
+fitsrs = "=0.4.1"
+fits-well = "=0.5.0"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+debug = false

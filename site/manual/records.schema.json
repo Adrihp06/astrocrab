@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Astrocrab output records",
+  "description": "Structural checks for one document or one JSONL record. Extensions are permitted. Stream ordering, units and scientific validity require separate checks.",
+  "type": "object",
+  "anyOf": [
+    {"$ref": "#/$defs/outcome"},
+    {"$ref": "#/$defs/region"},
+    {"$ref": "#/$defs/image"},
+    {"$ref": "#/$defs/detection"},
+    {"$ref": "#/$defs/local"},
+    {"$ref": "#/$defs/unknown"},
+    {"$ref": "#/$defs/health"},
+    {"$ref": "#/$defs/rejectedRow"}
+  ],
+  "$defs": {
+    "position": {
+      "type": "object",
+      "required": ["ra", "dec"],
+      "properties": {
+        "ra": {"type": "number", "minimum": 0, "maximum": 360},
+        "dec": {"type": "number", "minimum": -90, "maximum": 90}
+      }
+    },
+    "strings": {"type": "array", "items": {"type": "string"}},
+    "verdict": {"enum": ["identified", "listed", "uncertain", "not_found", "inconclusive"]},
+    "match": {
+      "type": "object",
+      "required": ["source", "name", "class", "kind", "reliable", "position", "epoch", "date", "separation_arcsec", "separation_sigma", "compatible", "error_arcsec", "chance"],
+      "properties": {
+        "position": {"$ref": "#/$defs/position"},
+        "reliable": {"type": "boolean"},
+        "compatible": {"type": "boolean"},
+        "chance": {"type": ["number", "null"], "minimum": 0, "maximum": 1}
+      }
+    },
+    "outcome": {
+      "type": "object",
+      "required": ["schema_version", "position", "error_arcsec", "date", "verdict", "reason", "explanations", "counts", "essential_unanswered", "warning", "complete", "pending", "filter", "matches", "host", "possible_hosts", "sources", "sweep"],
+      "properties": {
+        "schema_version": {"const": 4},
+        "position": {"$ref": "#/$defs/position"},
+        "error_arcsec": {"type": "number"},
+        "verdict": {"$ref": "#/$defs/verdict"},
+        "complete": {"type": "boolean"},
+        "pending": {"$ref": "#/$defs/strings"},
+        "essential_unanswered": {"$ref": "#/$defs/strings"},
+        "matches": {"type": "array", "items": {"$ref": "#/$defs/match"}},
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["source", "title", "country", "essential", "status", "detail", "coverage_known", "last_good_check", "ms"],
+            "properties": {"status": {"enum": ["match", "empty", "not_covered", "failed", "quarantined", "pending"]}}
+          }
+        }
+      }
+    },
+    "rejectedRow": {
+      "type": "object",
+      "required": ["name", "row", "error"],
+      "properties": {"name": {"type": "string"}, "row": {"type": "integer"}, "error": {"type": "string"}}
+    },
+    "region": {
+      "type": "object",
+      "required": ["schema_version", "position", "radius_arcsec", "filter", "asked", "failed", "failures", "replaced", "objects"],
+      "properties": {
+        "schema_version": {"const": 4},
+        "position": {"$ref": "#/$defs/position"},
+        "asked": {"$ref": "#/$defs/strings"},
+        "objects": {"type": "array", "items": {"type": "object", "required": ["name", "class", "kind", "position", "date", "separation_arcsec", "sources"]}}
+      }
+    },
+    "image": {
+      "type": "object",
+      "required": ["centre", "width_pixels", "height_pixels", "arcsec_per_pixel", "radius_arcsec", "date"],
+      "properties": {"centre": {"$ref": "#/$defs/position"}, "date": {"type": ["string", "null"]}}
+    },
+    "detection": {
+      "type": "object",
+      "required": ["ra", "dec", "name", "error_arcsec", "x", "y", "error_pixels", "flux", "flux_error", "mag", "mag_error", "snr", "fwhm_pixels", "ellipticity", "angle", "flags"],
+      "properties": {"flags": {"$ref": "#/$defs/strings"}, "x": {"type": "number"}, "y": {"type": "number"}}
+    },
+    "local": {
+      "type": "object",
+      "required": ["schema", "version", "type", "snapshot", "sources"],
+      "properties": {
+        "schema": {"enum": ["astrocrab.local-match", "astrocrab.local-transits"]},
+        "version": {"const": 1},
+        "sources": {"type": "object"}
+      },
+      "oneOf": [
+        {"properties": {"type": {"const": "header"}}, "required": ["astrocrab", "utc", "scope"]},
+        {"properties": {"type": {"const": "result"}}, "required": ["line", "id", "error"]}
+      ]
+    },
+    "unknown": {
+      "type": "object",
+      "required": ["schema", "version", "type"],
+      "properties": {
+        "schema": {"const": "astrocrab.unknown"},
+        "version": {"const": 1},
+        "outcome": {"$ref": "#/$defs/outcome"},
+        "verdict": {"$ref": "#/$defs/verdict"}
+      },
+      "oneOf": [
+        {"properties": {"type": {"const": "header"}}, "required": ["utc", "astrocrab", "date", "observatory", "detections", "not_asked", "requests_expected", "caution"]},
+        {"properties": {"type": {"const": "detection"}}, "required": ["row", "name", "x", "y", "ra", "dec", "error_arcsec", "flags", "group", "verdict", "reason", "kind"]},
+        {"properties": {"type": {"const": "summary"}}, "required": ["detections", "groups", "explained_as", "not_asked", "nobody_has_it_with_flags", "nobody_has_it_unheard", "essential_unanswered", "requests", "seconds"]}
+      ]
+    },
+    "health": {
+      "type": "object",
+      "required": ["sources"],
+      "properties": {"sources": {"type": "array"}},
+      "anyOf": [{"required": ["registry"]}, {"required": ["days", "events"]}]
+    }
+  }
+}

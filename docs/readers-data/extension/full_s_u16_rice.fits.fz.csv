@@ -1,0 +1,5 @@
+case,op,regime,config,validated,n,median_ms,p95_ms,min_ms,mad_ms,load1,note
+s_u16_rice.fits.fz,full,one,cfitsio,exact,24,108.72,125.94,104.76,2.99,9.59,
+s_u16_rice.fits.fz,full,one,gnuastro-lib,exact,24,124.25,159.48,118.11,4.57,9.59,
+s_u16_rice.fits.fz,full,one,crabfits-api-1t,exact,24,65.15,71.94,58.67,2.81,9.59,
+s_u16_rice.fits.fz,full,one,fits-well-rayon-1,exact,24,147.75,153.52,141.21,3.5,9.59,

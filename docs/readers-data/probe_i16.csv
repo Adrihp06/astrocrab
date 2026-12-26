@@ -1,0 +1,47 @@
+case,regime,config,status,cpus_allowed,n_allowed,threads_seen_distinct,max_tasks_at_once,threads_with_cpu_work,max_running_at_once,mean_running,cpu_over_wall,distinct_cpus_running_on,comm_workers,window_s,load1
+s_i16_plain.fits,one,cfitsio,ok,8,1,1,1,1,1,1,1.0,1,cfitsio_runner x1,3.0,8.84716796875
+s_i16_plain.fits,one,cfitsio-debian,ok,8,1,1,1,1,1,1,1.0,1,cfitsio_debian_ x1,3.0,9.26025390625
+s_i16_plain.fits,one,gnuastro-lib,ok,8,1,1,1,1,1,1,1.0,1,gnuastro_runner x1,3.0,9.1591796875
+s_i16_plain.fits,one,astropy,ok,8,1,1,1,1,1,1,0.99,1,python x1,3.0,8.82568359375
+s_i16_plain.fits,one,astropy-nomemmap,ok,8,1,1,1,1,1,1,1.0,1,python x1,3.0,8.5576171875
+s_i16_plain.fits,one,fitsio-py,ok,8,1,1,1,1,1,1,1.0,1,python x1,3.0,8.1923828125
+s_i16_plain.fits,one,fitsio-pure,ok,8,1,1,1,1,1,1,1.0,1,readers-harness x1,3.0,7.7763671875
+s_i16_plain.fits,one,fitsrs,ok,8,1,1,1,1,1,1,1.0,1,readers-harness x1,3.0,7.3134765625
+s_i16_plain.fits,one,nom-tam-fits,ok,8,1,13,13,4,3,1.34,1.0,1,C1 CompilerThre x1; C2 CompilerThre x1; VM Thread x1; java x1,3.0,7.0478515625
+s_i16_plain.fits,one,wcstools,ok,8,1,1,1,1,1,1,1.0,1,wcstools_runner x1,3.0,6.11767578125
+s_i16_plain.fits,one,astrogo-fitsio,ok,8,1,4,4,2,2,1.04,1.0,1,gorunner x2,3.0,6.6689453125
+s_i16_plain.fits,one,crabfits-default,ok,8,1,1,1,1,1,1,0.91,1,readers-harness x1,3.0,8.85791015625
+s_i16_plain.fits,one,crabfits-api-1t,ok,8,1,1,1,1,1,1,1.0,1,readers-harness x1,3.0,8.548828125
+s_i16_plain.fits,one,fits-well-default,ok,8,1,1,1,1,1,1,1.0,1,readers-harness x1,3.0,8.10400390625
+s_i16_plain.fits,one,fits-well-rayon-1,ok,8,1,1,1,1,1,1,1.0,1,readers-harness x1,3.0,7.47900390625
+s_i16_plain.fits,four,cfitsio,ok,"8,10,12,14",4,1,1,1,1,1,1.0,4,cfitsio_runner x1,3.0,7.0400390625
+s_i16_plain.fits,four,cfitsio-debian,ok,"8,10,12,14",4,1,1,1,1,1,1.0,4,cfitsio_debian_ x1,3.0,6.63623046875
+s_i16_plain.fits,four,gnuastro-lib,ok,"8,10,12,14",4,1,1,1,1,1,1.0,4,gnuastro_runner x1,3.0,6.1845703125
+s_i16_plain.fits,four,astropy,ok,"8,10,12,14",4,4,4,1,1,1,1.0,4,python x1,3.0,6.41015625
+s_i16_plain.fits,four,astropy-nomemmap,ok,"8,10,12,14",4,4,4,1,1,1,1.0,4,python x1,3.0,5.80517578125
+s_i16_plain.fits,four,fitsio-py,ok,"8,10,12,14",4,4,4,1,1,1,1.0,4,python x1,3.0,5.419921875
+s_i16_plain.fits,four,fitsio-pure,ok,"8,10,12,14",4,1,1,1,1,1,1.0,1,readers-harness x1,3.0,5.06591796875
+s_i16_plain.fits,four,fitsrs,ok,"8,10,12,14",4,1,1,1,1,1,1.0,3,readers-harness x1,3.0,4.8203125
+s_i16_plain.fits,four,nom-tam-fits,ok,"8,10,12,14",4,13,13,5,3,1.05,1.05,4,C1 CompilerThre x1; C2 CompilerThre x1; VM Periodic Tas x1; VM Thread x1; java x1,3.0,4.67431640625
+s_i16_plain.fits,four,wcstools,ok,"8,10,12,14",4,1,1,1,1,1,1.0,4,wcstools_runner x1,3.0,6.220703125
+s_i16_plain.fits,four,astrogo-fitsio,ok,"8,10,12,14",4,7,7,6,5,1.22,0.98,4,gorunner x6,3.0,6.603515625
+s_i16_plain.fits,four,crabfits-default,ok,"8,10,12,14",4,475,4,474,4,2.65,2.44,4,readers-harness x474,3.0,6.47509765625
+s_i16_plain.fits,four,crabfits-api-1t,ok,"8,10,12,14",4,1,1,1,1,1,1.0,4,readers-harness x1,3.0,6.35693359375
+s_i16_plain.fits,four,crabfits-api-4t,ok,"8,10,12,14",4,475,4,472,4,2.76,2.5,4,readers-harness x472,3.0,6.88916015625
+s_i16_plain.fits,four,fits-well-default,ok,"8,10,12,14",4,1,1,1,1,1,1.0,4,readers-harness x1,3.0,6.52490234375
+s_i16_plain.fits,four,fits-well-rayon-1,ok,"8,10,12,14",4,1,1,1,1,1,1.0,4,readers-harness x1,3.0,6.322265625
+s_i16_plain.fits,normal,cfitsio,ok,"0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15",16,1,1,1,1,1,1.0,11,cfitsio_runner x1,3.0,5.97607421875
+s_i16_plain.fits,normal,cfitsio-debian,ok,"0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15",16,1,1,1,1,1,1.0,9,cfitsio_debian_ x1,3.0,5.8974609375
+s_i16_plain.fits,normal,gnuastro-lib,ok,"0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15",16,1,1,1,1,1,1.0,12,gnuastro_runner x1,3.0,5.90576171875
+s_i16_plain.fits,normal,astropy,ok,"0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15",16,16,16,1,1,1,1.0,1,python x1,3.0,5.37841796875
+s_i16_plain.fits,normal,astropy-nomemmap,ok,"0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15",16,16,16,1,1,1,1.0,1,python x1,3.0,5.267578125
+s_i16_plain.fits,normal,fitsio-py,ok,"0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15",16,16,16,1,1,1,1.0,4,python x1,3.0,5.24609375
+s_i16_plain.fits,normal,fitsio-pure,ok,"0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15",16,1,1,1,1,1,1.0,3,readers-harness x1,3.0,5.14599609375
+s_i16_plain.fits,normal,fitsrs,ok,"0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15",16,1,1,1,1,1,1.0,9,readers-harness x1,3.0,4.81396484375
+s_i16_plain.fits,normal,nom-tam-fits,ok,"0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15",16,33,33,21,14,1.12,1.4,16,C1 CompilerThre x4; C2 CompilerThre x1; GC Thread#0 x1; GC Thread#1 x1; GC Thread#10 x1; GC Thread#11 x1; GC Thread#12 x1; GC Thread#2 x1; GC Thread#3 x1; GC Thread#4 x1; GC Thread#5 x1; GC Thread#6 x1; GC Thread#7 x1; GC Thread#8 x1; GC Thread#9 x1; VM Periodic Tas x1; VM Thread x1; java x1,3.0,5.00341796875
+s_i16_plain.fits,normal,wcstools,ok,"0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15",16,1,1,1,1,1.0,0.99,10,wcstools_runner x1,3.0,5.40380859375
+s_i16_plain.fits,normal,astrogo-fitsio,ok,"0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15",16,9,9,9,5,1.03,1.02,15,gorunner x9,3.0,5.2109375
+s_i16_plain.fits,normal,crabfits-default,ok,"0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15",16,2657,16,1883,16,2.97,6.14,16,readers-harness x1883,3.0,6.0751953125
+s_i16_plain.fits,normal,crabfits-api-1t,ok,"0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15",16,1,1,1,1,1,1.0,1,readers-harness x1,3.0,5.90869140625
+s_i16_plain.fits,normal,fits-well-default,ok,"0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15",16,1,1,1,1,1,1.0,12,readers-harness x1,3.0,5.541015625
+s_i16_plain.fits,normal,fits-well-rayon-1,ok,"0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15",16,1,1,1,1,1,1.0,11,readers-harness x1,3.0,6.05859375

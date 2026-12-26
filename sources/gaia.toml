@@ -24,6 +24,7 @@ pmdec = "pmdec"
 epoch = "ref_epoch"
 parallax = ["parallax", "parallax_error"]
 pm_error = ["pmra_error", "pmdec_error"]
+magnitude = { column = "phot_g_mean_mag", band = "G" }
 
 [[canaries]]
 kind = "known"

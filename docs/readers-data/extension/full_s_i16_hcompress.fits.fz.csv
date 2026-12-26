@@ -1,0 +1,5 @@
+case,op,regime,config,validated,n,median_ms,p95_ms,min_ms,mad_ms,load1,note
+s_i16_hcompress.fits.fz,full,one,cfitsio,exact,24,409.83,426.77,401.58,4.08,6.89,
+s_i16_hcompress.fits.fz,full,one,gnuastro-lib,exact,24,441.57,469.84,424.79,12.82,6.89,
+s_i16_hcompress.fits.fz,full,one,crabfits-api-1t,exact,24,157.8,181.61,153.14,3.92,6.89,
+s_i16_hcompress.fits.fz,full,one,fits-well-rayon-1,exact,24,267.12,296.6,260.82,4.85,6.89,

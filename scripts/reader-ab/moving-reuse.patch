@@ -1,0 +1,104 @@
+diff --git a/src/detect/command.rs b/src/detect/command.rs
+index 6f20b21..3f1cc41 100644
+--- a/src/detect/command.rs
++++ b/src/detect/command.rs
+@@ -92,6 +92,18 @@ fn read(o: &Options, threads: usize) -> Result<Image, String> {
+ 
+ /// The pixels of one part of a file, as `detect` reads them.
+ pub(crate) fn read_file(file: &str, part_wanted: Option<usize>, threads: usize) -> Result<Image, String> {
++    read_file_into(file, part_wanted, threads, Vec::new())
++}
++
++/// The same, but if `spare` already has exactly the pixels of the image it is filled and reused instead of asking the
++/// system for a new vector (a new one costs a page fault for each 4 KiB; see docs/reader-optimisation.md). The values
++/// are those of a new vector: every pixel is written. Anything else in `spare` is dropped.
++pub(crate) fn read_file_into(
++    file: &str,
++    part_wanted: Option<usize>,
++    threads: usize,
++    mut spare: Vec<f32>,
++) -> Result<Image, String> {
+     let text = |e: crabfits::Error| e.to_string();
+     let f = crabfits::open(file).map_err(text)?.threads(threads);
+     let images: Vec<usize> = (0..f.parts().len()).filter(|i| f.parts()[*i].content() == Content::Image).collect();
+@@ -124,7 +136,13 @@ pub(crate) fn read_file(file: &str, part_wanted: Option<usize>, threads: usize)
+     }
+     let mut ranges = vec![0..width, 0..height];
+     ranges.extend(planes.iter().map(|_| 0..1));
+-    let mut pixels: Vec<f32> = image.region(&ranges).map_err(text)?;
++    let mut pixels: Vec<f32> = if !spare.is_empty() && spare.len() == width * height {
++        image.region_into(&ranges, &mut spare).map_err(text)?;
++        spare
++    } else {
++        drop(spare);
++        image.region(&ranges).map_err(text)?
++    };
+     let parts = f.parts();
+     let header = if part == 0 { parts[0].header.clone() } else { parts[part].header.with(&parts[0].header) };
+     let units = units(&header).map_err(text)?;
+diff --git a/src/detect/mod.rs b/src/detect/mod.rs
+index f51f03c..1bd1c81 100644
+--- a/src/detect/mod.rs
++++ b/src/detect/mod.rs
+@@ -9,7 +9,7 @@ mod segment;
+ 
+ pub use border::Margins;
+ pub use command::{Options, run};
+-pub(crate) use command::{from_arcsine, read_file, units};
++pub(crate) use command::{from_arcsine, read_file, read_file_into, units};
+ use measure::{Bench, Raw, Shape, Stamp, Tools, axes};
+ use mesh::Mesh;
+ use noise::Noise;
+diff --git a/src/moving/frames.rs b/src/moving/frames.rs
+index f549db2..18c9155 100644
+--- a/src/moving/frames.rs
++++ b/src/moving/frames.rs
+@@ -230,6 +230,8 @@ pub struct Load<'a> {
+     pub threads: usize,
+     pub part: Option<usize>,
+     pub supplied: Option<&'a Supplied>,
++    /// The pixels of the last exposure, kept for the next one of the same size (see `detect::read_file_into`).
++    pub spare: std::cell::Cell<Vec<f32>>,
+ }
+ 
+ /// Reads one exposure and finds its sources. Errors are about the file; a missing date is not an error here.
+@@ -249,7 +251,8 @@ pub fn load(path: &str, index: usize, o: &Load) -> Result<Exposure, String> {
+             ctype.trim()
+         ));
+     }
+-    let frame = detect::read_file(path, Some(image.part), o.threads).map_err(|e| format!("{path}: {e}"))?;
++    let frame = detect::read_file_into(path, Some(image.part), o.threads, o.spare.take())
++        .map_err(|e| format!("{path}: {e}"))?;
+     let mut notes = frame.notes.clone();
+     let mut pixels = frame.pixels;
+     let saturation = frame.units.saturation;
+@@ -257,6 +260,8 @@ pub fn load(path: &str, index: usize, o: &Load) -> Result<Exposure, String> {
+         Pixels { width: frame.width, height: frame.height, pixels: &mut pixels, gain: frame.units.gain, saturation };
+     let s = Settings { threshold: o.threshold, pixels: o.min_size, fwhm: None, threads: o.threads };
+     let found = detect::detect(&mut p, &s).map_err(|e| format!("{path}: no sources could be measured: {e}"))?;
++    // The next exposure of the same size reads into these same pixels.
++    o.spare.set(pixels);
+     let (cx, cy) = ((image.width + 1.0) / 2.0, (image.height + 1.0) / 2.0);
+     let scale = crate::identify::scale(image.sky(), cx, cy);
+     let centre = image.sky().to_sky(cx, cy);
+diff --git a/src/moving/mod.rs b/src/moving/mod.rs
+index 7ae66f5..1a252ca 100644
+--- a/src/moving/mod.rs
++++ b/src/moving/mod.rs
+@@ -253,6 +253,7 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
+         threads,
+         part: None,
+         supplied: supplied.as_ref(),
++        spare: Default::default(),
+     };
+     let (mut exposures, mut unusable) = (vec![], vec![]);
+     for f in &o.files {
+@@ -261,6 +262,8 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
+             Err(why) => unusable.push((f.clone(), why)),
+         }
+     }
++    // The pixels kept for the next exposure are not needed any more: free them before linking, queries and the animation.
++    drop(load);
+     step("exposures and sources", &mut steps);
+     let mut notes: Vec<String> = vec![];
+     let mut incomplete: Vec<String> = vec![];

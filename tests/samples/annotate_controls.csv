@@ -1,0 +1,4 @@
+ra,dec,name,kind,mag,band,z,diameter,axis_ratio,angle,source
+150.1056981,2.1931705,"Galaxy QA",galaxy,18,r,0.12,0.12,0.7,30,controls
+150.1,2.2,NoDetection,galaxy,19,r,0.35,0.35,0.45,140,controls
+150.1011266,2.1907410,StarQA,star,20,G,,,,,controls

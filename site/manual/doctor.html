@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Image doctor — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><aside><strong>On this page</strong><a href="#statuses-and-exit-codes">Statuses and exit codes</a><a href="#the-checks">The checks</a><a href="#astrometry-against-catalogued-stars">Astrometry against catalogued stars</a><a href="#limits-stated">Limits, stated</a><a href="#json">JSON</a><a href="#how-it-was-checked">How it was checked</a><a href="#gnuastro">Gnuastro</a></aside><main id="content"><p class="edition">Astrocrab 0.6.3</p><h1>Image doctor</h1>
+<pre><code class="language-sh">astrocrab doctor m101.fits                           # the checks that need no reference; nothing is asked
+astrocrab doctor m101.fits <span class="flag">--catalogue</span> stars.csv     # also compare the WCS with these catalogued stars
+astrocrab doctor m101.fits <span class="flag">--online</span>                  # also ask the public services for the stars of the field
+astrocrab doctor m101.fits <span class="flag">--catalogue</span> stars.csv <span class="flag">--json</span> <span class="flag">--report</span> doctor.json
+</code></pre>
+<p><code>doctor</code> reads the image and never writes it. It is local by default: without <code>--catalogue</code> or <code>--online</code> no file but
+the image is read and the network is not touched. It runs eight checks and gives each one a status, the numbers behind it,
+what to do about it and what the check cannot tell.</p>
+<h2 id="statuses-and-exit-codes">Statuses and exit codes</h2>
+<div aria-label="Image doctor table 1" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Status</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ok</code></td>
+<td>Measured, and nothing wrong was found</td>
+</tr>
+<tr>
+<td><code>warning</code></td>
+<td>Measured, and something is degraded or could not be confirmed</td>
+</tr>
+<tr>
+<td><code>fail</code></td>
+<td>Measured, and something is wrong</td>
+</tr>
+<tr>
+<td><code>not_evaluable</code></td>
+<td>The data needed to decide are not there. Nothing is said in either direction, and it is never counted as <code>ok</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Exit code: <code>0</code> every check ok, <code>2</code> a warning and no failure, <code>3</code> nothing wrong was found but some check was not
+evaluable, <code>4</code> a failure (a warning or failure wins over a check that was not evaluable). <code>1</code> is for a command that cannot
+run: a file that does not exist, a bad option, a catalogue that cannot be read, a <code>--report</code> that is refused. A damaged or
+truncated image is a finding (<code>4</code>), not an error of the command.</p>
+<h2 id="the-checks">The checks</h2>
+<div aria-label="Image doctor table 2" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Check</th>
+<th>What is checked</th>
+<th>Fails when</th>
+<th>Warns when</th>
+<th>Not evaluable when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>fits</code></td>
+<td>The file opens, has an image, the pixels can be read, <code>DATASUM</code> and <code>CHECKSUM</code> if the file has them</td>
+<td>Not FITS, header or data truncated, no image, <code>DATASUM</code> disagrees with the data</td>
+<td><code>CHECKSUM</code> disagrees but the data are right (the header was edited)</td>
+<td></td>
+</tr>
+<tr>
+<td><code>date</code></td>
+<td><code>DATE-OBS</code> (with a time of day) and <code>MJD-OBS</code>, read as the other commands read them</td>
+<td>No date, a date that is not one, one before 1950 or in the future</td>
+<td>A day without a time, <code>MJD-OBS</code> and <code>DATE-OBS</code> further apart than the exposure</td>
+<td></td>
+</tr>
+<tr>
+<td><code>wcs</code></td>
+<td>The WCS is there, complete, inverts at the centre and the corners; pixel shape; keywords that contradict each other; the pointing keywords of the header against the WCS</td>
+<td>No WCS, an incomplete one, one that does not invert</td>
+<td>A pixel 1% longer on one axis, axes 0.5 degrees from square, a scale outside 0.01 to 100 arcseconds per pixel, CD and CDELT that disagree, SIP terms without <code>-SIP</code>, a pointing farther than the field is wide</td>
+<td>A projection or frame this program does not read (only TAN, TAN-SIP, TPV, SIN and SIN-SIP in ICRS or J2000)</td>
+</tr>
+<tr>
+<td><code>scale</code></td>
+<td>The scale of the WCS, the one the optics in the header give (<code>XPIXSZ</code>, <code>FOCALLEN</code>, <code>XBINNING</code>), and the one the catalogued stars give</td>
+<td>No scale at all, the optics disagree by more than 10%, the catalogued stars give another scale</td>
+<td>The WCS is 2, 3 or 4 times the optical scale and the header does not state that binning; only the optics give a scale</td>
+<td></td>
+</tr>
+<tr>
+<td><code>stars</code></td>
+<td>Compact sources found by the same code as <code>detect</code>, and how many are usable</td>
+<td>None usable, or the image cannot be measured (blank)</td>
+<td>Fewer than 10 usable</td>
+<td></td>
+</tr>
+<tr>
+<td><code>saturation</code></td>
+<td>Where saturation begins and how many pixels are at or above it</td>
+<td>At least 1% of the pixels</td>
+<td>Any pixel</td>
+<td>No level in the header, no flat top, and no integer full scale</td>
+</tr>
+<tr>
+<td><code>nodata</code></td>
+<td>NaN or infinite pixels, and zones filled with one value</td>
+<td>At least 50% empty</td>
+<td>At least 1% empty</td>
+<td></td>
+</tr>
+<tr>
+<td><code>astrometry</code></td>
+<td>Where the WCS puts the compact sources against where catalogued stars are</td>
+<td>The WCS is displaced (anywhere in the image) by more than the tolerance</td>
+<td>More than half the tolerance, or the sources scatter more than the tolerance about the fit, or a consistent shift was not found</td>
+<td>No reference given, no service answered, too few sources, or too few catalogued stars in the frame</td>
+</tr>
+</tbody>
+</table></div>
+<p>Every remedy is tied to a finding of its own check and is written as a condition ("if the acquisition log has it, add ..."):
+none is general advice, and none invents a value. The one that comes with numbers (a <code>CRPIX</code> that would remove a pure shift)
+is computed from the data, comes with its uncertainty, and is only offered when the correction found is a shift and not a
+change of scale or turn. <code>doctor</code> never applies it: apply it to a copy and run <code>doctor</code> on the copy.</p>
+<h3 id="date">Date</h3>
+<p><code>date</code> reads the date the way <code>identify</code> and <code>annotate</code> do (so a date <code>doctor</code> accepts is a date they use). Both keywords are
+shown. If they disagree by more than the exposure time, that is a warning. A date in the header is the file's own claim: it
+cannot be checked against the sky here.</p>
+<p>The old form <code>dd/mm/yy</code> of old archives (HST FOS, FOC, HRS, UIT...) is read only as FITS 4.0 (4.4.2.2) defines it: day, month and a
+year of 1900 to 1999, with the hour of <code>TIME-OBS</code>, <code>UT</code> or <code>UTC-OBS</code>. Nothing else is guessed: not <code>mm/dd/yy</code>, not a 4-digit year, not
+<code>22/04/93 GMT</code>. It is shown as written (<code>utc</code> of the keyword, <code>form</code> says it is the old one) and it is a <strong>warning</strong>: the standard
+does not say whether it is the start, the middle or the end of the exposure, and without <code>TIMESYS</code> the time scale is not declared. So no
+half exposure is added, <code>used_utc</code> stays empty, and <code>identify</code> and the other commands do not use it (give <code>--date</code> if the archive
+documents the instant). Without an hour, only the day is shown.</p>
+<h3 id="scale">Scale</h3>
+<p>The scale is the square root of the area of a pixel at the centre, from the WCS. The optics give <code>206.265 * pixel size (um) /
+focal length (mm)</code> arcseconds per pixel. Only reliable optics are used: a pixel of 0.5 to 50 micrometres, square, a focal length
+of 10 to 30000 mm and a binning of 1 to 16, equal on both axes. Programs differ in whether <code>XPIXSZ</code> is the pixel of the sensor
+or the binned one, so the WCS is compared with both readings (with and without the binning) and agrees if it matches either to
+10% (a nominal focal length is not better than that). A scale that is a whole 2, 3 or 4 times the optical one, with no binning in
+the header, is reported as consistent with that binning and not as an error. Nothing is guessed when <code>XPIXSZ</code> or <code>FOCALLEN</code>
+are missing: the check says that compatibility with the optics is not evaluable and gives what is missing.</p>
+<p>If the catalogued stars were compared, their scale is also reported (true pixel over WCS pixel, with its uncertainty), and
+when the stars agree with the WCS and the optics do not, the check says that the suspect is the optics in the header.</p>
+<h3 id="saturation">Saturation</h3>
+<p>The level comes from the first of these that exist, and the lowest is used when more than one does:</p>
+<ol>
+<li><code>SATURATE</code> in the header (given by the file, with no uncertainty; it is ignored for Pan-STARRS stacks stored as arcsines);</li>
+<li>a flat top: the highest value is shared by at least 3 pixels, 2 of which touch another, and is more than 8 sigma above the
+   typical level (an exact value);</li>
+<li>the full scale of an integer pixel type (255 for 8 bits; 65535 for unsigned 16 bits; 32767 for signed 16 bits) if any pixel
+   reaches it.</li>
+</ol>
+<p>The report gives the level and which of these it is, the pixels at or above it, the number of groups (stars) they form, and
+the pixels at 95% of the level. Stars flatten a little below the nominal level, so the second number is the sensitivity of
+the first to where the level really is. If the header level and the flat top differ by more than 2%, that is said. For float or
+calibrated images without <code>SATURATE</code> and without a flat top the check is not evaluable: it is not "no saturation". Saturated
+sources are flagged by the detection and left out of the astrometry check.</p>
+<h3 id="compact-sources-and-catalogued-stars">Compact sources and catalogued stars</h3>
+<p>What <code>detect</code> measures are <strong>compact sources</strong>: a source is not shown to be a star, only to be compact and unflagged. A
+<strong>catalogued star</strong> is an entry of a reference catalogue of a star kind. The messages keep the two names apart, and the
+astrometry check is the only place where the two meet. When the image has too few bright sources to measure their width,
+<code>detect</code> has to guess it and flags real stars as extended; <code>doctor</code> then uses the median width of the sources it found and says so.</p>
+<h2 id="astrometry-against-catalogued-stars">Astrometry against catalogued stars</h2>
+<p>The reference is <code>--catalogue FILE</code> (a CSV with <code>ra</code> and <code>dec</code> in degrees and, if there are, <code>name</code>, <code>kind</code>, <code>mag</code>,
+<code>error_arcsec</code>; or the JSON of <code>region --json</code> or <code>annotate --report</code>), and/or <code>--online</code> (the same services as <code>annotate</code>, asked
+once for the field, stars only). Only objects of a star kind, or with no kind, are used. A catalogue that is a list of galaxies
+is not a reference for the stars: galaxies and other kinds are left out and counted. Without either option the check says it is not
+evaluable.</p>
+<p>The WCS in the header is not trusted and is not the thing measured: the reference is projected into pixels <em>with</em> it, and
+the compact sources are compared with it.</p>
+<ol>
+<li>The offsets from every compact source to every catalogued star within <code>--search</code> (default 100 pixels, or a quarter of the
+   image) are counted in 2 pixel bins. A real shift makes many pairs agree on one offset; chance pairs spread out. The peak is
+   accepted only if the Poisson probability of that many pairs in a window of 6 x 6 pixels, given how many pairs there are in all,
+   times the number of places looked at, is below 1e-4, and it has at least 6 pairs.</li>
+<li>If there is no such peak, the compact sources are scaled about the centre by 0.75 to 1.33 in steps of 2 pixels at the edge, and the
+   best peak of all those tries is judged with the probability multiplied by the number of tries. This finds a wrong scale. A
+   turn is not searched: a turn of the WCS is found if the shift peak is found at all, which in the controls was up to 2 degrees
+   in a 512 pixel image, and not at 5 degrees.</li>
+<li>From the peak, compact sources and catalogued stars are associated one to one (the nearest first, within 3 pixels at first and
+   then within 4 sigma of the fit, between 1 and 4 pixels), an affine correction is fitted (a shift only, if there are fewer than 12
+   associations) with the pairs 3.5 sigma from the fit left out, and the association is made again with the fitted correction until
+   it does not change.</li>
+<li>Offsets are measured on the sky, in the tangent plane of each star, so that nothing depends on where right ascension wraps
+   (checked across RA = 0).</li>
+</ol>
+<p>What is reported: the number of associations out of how many compact sources and catalogued stars, and how many would be chance
+(density times area); the peak, with its chance probability; the <strong>offsets WCS minus reference</strong> east and north, in arcseconds,
+their median, the uncertainty of the median (1.2533 sigma / sqrt(N)) and their scatter (1.4826 MAD); the median and largest
+separation; the correction that fits, as a shift of the centre with its uncertainty, the scale (true pixel over WCS pixel) and the
+turn with theirs, and the largest displacement over the centre and the four corners with its uncertainty; the rms residual after
+the fit in pixels and arcseconds; and every association in <code>pairs</code> (up to 1000: pixel, WCS position, reference position, offsets and
+residual), so that anyone can recompute the medians. A positive east offset means that the WCS puts the star east of the
+reference. A shift of the header by <code>CRPIX + d</code> gives a recovered shift <code>+d</code>.</p>
+<p>The verdict uses the lower bound of the largest displacement (the estimate minus 3 sigma): it is <code>fail</code> above the tolerance
+(<code>--tolerance</code>, default 1 pixel) and <code>warning</code> above half of it. The scatter about the fit is also compared with the tolerance.</p>
+<h3 id="what-the-distinct-no-answers-mean">What the distinct "no" answers mean</h3>
+<div aria-label="Image doctor table 3" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Result</th>
+<th>Meaning</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Enough on both sides, a consistent shift, within tolerance</td>
+<td>The WCS agrees with the catalogued stars</td>
+<td><code>ok</code></td>
+</tr>
+<tr>
+<td>Enough on both sides, a consistent shift, beyond tolerance</td>
+<td>The WCS is displaced, or has another scale or turn</td>
+<td><code>warning</code> / <code>fail</code></td>
+</tr>
+<tr>
+<td>Enough on both sides, no significant peak</td>
+<td><strong>Not confirmed.</strong> The WCS may be off by more than <code>--search</code>, be turned, or the catalogue may not belong to this field or epoch. It does not say which</td>
+<td><code>warning</code></td>
+</tr>
+<tr>
+<td>Too few compact sources (fewer than 6)</td>
+<td>The image does not give enough to compare</td>
+<td><code>not_evaluable</code></td>
+</tr>
+<tr>
+<td>Too few catalogued stars in the frame (fewer than 6)</td>
+<td><strong>The reference is too sparse here, or does not cover the field.</strong> This says nothing about the WCS and nothing about the sky</td>
+<td><code>not_evaluable</code></td>
+</tr>
+<tr>
+<td>No reference given, or no service answered</td>
+<td>No reference. A service that does not answer is never taken for an empty sky</td>
+<td><code>not_evaluable</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="limits-stated">Limits, stated</h2>
+<ul>
+<li><strong>The reference is not the truth.</strong> Where the WCS and a catalogue disagree this check cannot say which one is wrong. It measures
+  agreement between two independent lists of positions, one from the image and one from a catalogue.</li>
+<li><strong>Proper motion is not applied.</strong> Catalogue positions are used at their own epoch. Over a few years most stars move less than a
+  tenth of an arcsecond, and the few that move more are removed as outliers by the clipping; if the image and the catalogue are
+  decades apart, the offsets contain that motion.</li>
+<li><strong>Detection centroids</strong> are those of <code>detect</code>. A bias of its centroid (blends, bright neighbours) is not separated from an offset
+  of the WCS. The positional error of the catalogue is read only if the file gives <code>error_arcsec</code>, and it is not added to the
+  uncertainty: the scatter of the associations already contains it.</li>
+<li><strong>Distortion.</strong> Only a shift, scale and turn are fitted. A WCS with distortion that the header does not describe leaves a
+  scatter, which is reported and can raise a warning; it is not fitted away.</li>
+<li><strong>A turn beyond a few degrees, a flipped image and a WCS off by more than <code>--search</code></strong> are not found by the method; the answer is
+  "not confirmed", never an invented correction.</li>
+<li><strong>No residual or absence is a discovery.</strong> A compact source with no catalogued star, or a catalogued star with no source, says
+  nothing here: doctor does not look for new objects, and the incompleteness of a catalogue or of an image never means that something
+  is new.</li>
+<li><strong>The pointing keywords</strong> (<code>RA</code>, <code>DEC</code>, <code>OBJCTRA</code>) are compared with the WCS only as a header against header consistency check
+  that can flag a contradiction; they never confirm a WCS.</li>
+<li><strong>No machine learning</strong> and no classifier of the nature of an object is used anywhere.</li>
+</ul>
+<h2 id="json">JSON</h2>
+<p><code>--json</code> writes schema <code>astrocrab.doctor</code> version 1:</p>
+<pre><code class="language-text">schema, version, file, part
+overall:  verdict (healthy | warnings | incomplete | failures), exit_code, counts
+reference: mode (none | file | services | file and services), what was read, used and left out; services asked and failed
+checks:   [ {id, title, status, summary, measurements, evidence, remedies, limits} x 8 ]
+notes, exit_codes
+</code></pre>
+<p>New fields may be added to <code>measurements</code>; the existing ones keep their names and meaning. Numbers carry their units in the key
+(<code>_arcsec</code>, <code>_pixels</code>, <code>_degrees</code>).</p>
+<h2 id="how-it-was-checked">How it was checked</h2>
+<p><code>tests/doctor.rs</code> (21 tests) builds fields with a WCS of its own and a catalogue made from the true positions, so the reference is
+independent of the header under test. A healthy frame (all ok, 120 of 120 stars associated, displacement &lt; 0.2 pixels) and damaged
+copies: a header shifted by 1 to 52 pixels (recovered within 0.25 pixels in the tests, and within 0.0006 pixels in the script for 0.2 to 60), by CRVAL in arcseconds
+east and north, a wrong scale (0.88 and 1.15 times: found by the optics and by the stars), a turned WCS, no date, a date that is not
+one, a day without a time, a future date, no WCS, an incomplete WCS, a projection that is not read, saturated frames with and without
+<code>SATURATE</code>, saturated stars left out of the comparison, NaN zones, a truncated file in four places, a text file, a bad <code>DATASUM</code>, a
+field with too few stars and a reference with too few, a rough reference (0.3 pixel jitter and 12% displaced stars), a catalogue
+with galaxies and duplicates, a field across RA = 0, a WCS further off than the search, an unrelated catalogue 12 times, counts in
+the singular, and a report that must not write over an image. <code>scripts/doctor_controls.py</code> repeats this in numbers (shift, scale, turn,
+density, faint stars, rough reference, 60 unrelated catalogues, timing) and compares the integrity verdicts with <code>astfits --verify</code>
+of Gnuastro 0.23; <code>scripts/doctor_fuzz.py</code> damages real files 600 times and checks that nothing panics. The results are in
+docs/community-plan.md.</p>
+<h2 id="gnuastro">Gnuastro</h2>
+<p>There is no equivalent of <code>doctor</code> in Gnuastro 0.23. The integrity check (<code>DATASUM</code>, <code>CHECKSUM</code>) has one: <code>astfits --verify</code>, and
+the verdicts of both were compared on the same three files (intact, a pixel changed, a header byte changed) and are the same. No
+speed is compared: that check is a small part of one <code>doctor</code> run and cannot be timed apart, and nothing else in <code>doctor</code> has a
+Gnuastro counterpart, so no other comparison was made or invented.</p>
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

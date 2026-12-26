@@ -1,0 +1,5 @@
+# Region file format: DS9 version 4.1
+image
+circle(35.995,43.014,8) # text={d1}
+circle(154.025,56.042,8) # text={d2}
+circle(115.998,99.011,8) # text={d3}

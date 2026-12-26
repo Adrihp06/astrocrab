@@ -1,0 +1,5 @@
+case,engine,op,n,wall_median_ms,wall_p95_ms,wall_min_ms,cpu_median_ms,rss_median_mb
+r_wise_int1b.fits,cfitsio,full,15,6.38,7.3,5.97,5.5,7.9
+r_wise_int1b.fits,crabfits-1t,full,15,5.18,5.69,4.74,4.24,7.5
+r_wise_int1b.fits,fits-well-1t,full,15,5.75,6.87,5.19,4.69,8.3
+r_wise_int1b.fits,gnuastro-lib,full,15,16.79,18.32,16.02,15.78,19.2

@@ -41,6 +41,15 @@ fn pixels_land_where_astropy_says_and_come_back() {
                 (100.25, 777.5, 0.315503529, -72.293908486),
             ],
         ),
+        // WISE: orthographic (SIN) with SIP; header of 02659r140-w2-int-1b.fits from IRSA, values from Astropy
+        (
+            "wise",
+            [
+                (1.0, 1.0, 63.251721417, 22.754276632),
+                (1016.0, 1016.0, 64.230724467, 22.130749013),
+                (100.25, 777.5, 63.447461512, 22.185673799),
+            ],
+        ),
         (
             "cdelt",
             [
@@ -75,6 +84,20 @@ fn what_it_does_not_understand_is_refused() {
         (0..f.parts().len()).all(|i| f.sky(i).is_err())
     };
     assert!(changed("ps1", "RA---TAN", "RA---ZPN"));
+    assert!(changed("ps1", "RA---TAN", "RA---ARC"));
     assert!(changed("sip", "RA---TAN-SIP", "GLON-TAN-SIP"));
     assert!(changed("ztf", "'ICRS    '", "'FK4     '"));
+}
+
+/// A slanted orthographic projection (PV2_1, PV2_2) is another projection: it is refused, not read as SIN.
+#[test]
+fn a_slanted_sin_is_refused() {
+    let text = String::from_utf8(std::fs::read(sample("wise")).unwrap()).unwrap();
+    let at = text.find("END     ").unwrap();
+    let card = format!("{:<80}", "PV2_1   =                  0.1");
+    let end = &text[at..at + 80];
+    let slanted = format!("{}{}{}{}", &text[..at], card, end, &text[at + 80 + 80..]);
+    assert_eq!(slanted.len(), text.len());
+    let f = crabfits::Fits::new(slanted.into_bytes()).unwrap();
+    assert!(f.sky(0).is_err());
 }

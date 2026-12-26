@@ -9,6 +9,7 @@ mod segment;
 
 pub use border::Margins;
 pub use command::{Options, run};
+pub(crate) use command::{from_arcsine, read_file, read_file_into, units};
 use measure::{Bench, Raw, Shape, Stamp, Tools, axes};
 use mesh::Mesh;
 use noise::Noise;

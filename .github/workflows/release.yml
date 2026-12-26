@@ -1,57 +1,110 @@
 name: Release
+# A push to main or to a release/** branch builds and checks everything and publishes
+# nothing (a dry run). Only a pushed v* tag publishes.
 on:
   push:
+    branches: [main, "release/**"]
     tags: ["v*"]
   workflow_dispatch:
 permissions:
   contents: read
+# A tag run is never cancelled; a newer push to the same branch replaces the older dry run.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 jobs:
   build:
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { target: x86_64-unknown-linux-musl, os: ubuntu-latest }
-          - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm }
-          - { target: aarch64-apple-darwin, os: macos-latest }
-          - { target: x86_64-apple-darwin, os: macos-latest }
-          - { target: x86_64-pc-windows-msvc, os: windows-latest }
+          # Server builds: no graphics, static, run anywhere.
+          - { target: x86_64-unknown-linux-musl, os: ubuntu-latest, kind: server }
+          - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm, kind: server }
+          # Desktop builds (--features desktop): the same CLI plus the native viewer.
+          # Linux GNU is built on the oldest runner so it loads on older glibc.
+          - { target: x86_64-unknown-linux-gnu, os: ubuntu-22.04, kind: desktop }
+          - { target: aarch64-unknown-linux-gnu, os: ubuntu-22.04-arm, kind: desktop }
+          - { target: aarch64-apple-darwin, os: macos-latest, kind: desktop }
+          - { target: x86_64-apple-darwin, os: macos-latest, kind: desktop }
+          - { target: x86_64-pc-windows-msvc, os: windows-latest, kind: desktop }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
     env:
       TARGET: ${{ matrix.target }}
+      FEATURES: ${{ matrix.kind == 'desktop' && '--features desktop' || '' }}
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install stable --profile minimal --target "$TARGET" && rustup default stable
       - if: contains(matrix.target, 'musl')
         run: sudo apt-get update -q && sudo apt-get install -yq musl-tools
-      - run: cargo test --locked --target "$TARGET"
-      - run: cargo build --release --locked --target "$TARGET"
-      - name: Try the program
-        run: |
-          bin="target/$TARGET/release/astrocrab"
-          "$bin" --version
-          "$bin" sources --json | grep -q '"simbad"'
+      - if: contains(matrix.target, 'linux-gnu')
+        run: sudo apt-get update -q && sudo apt-get install -yq pkg-config libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev libxi-dev libxrandr-dev libgl1-mesa-dev libegl1-mesa-dev
+      - run: cargo test --locked --target "$TARGET" $FEATURES
+      - run: cargo build --release --locked --target "$TARGET" $FEATURES
       - name: Pack
         run: |
-          name="astrocrab-$TARGET"
-          mkdir "$name" && cp README.md LICENSE "$name"
-          if [[ $TARGET == *windows* ]]; then
-            cp "target/$TARGET/release/astrocrab.exe" "$name" && 7z a "$name.zip" "$name"
-          else
-            cp "target/$TARGET/release/astrocrab" "$name" && tar czf "$name.tar.gz" "$name"
-          fi
+          ext=tar.gz; [[ $TARGET == *windows* ]] && ext=zip
+          scripts/package.sh "$TARGET" "target/$TARGET/release" dist
+          ls dist
+          test -f "dist/astrocrab-$TARGET.$ext"
+      - name: Check the archive as a user gets it
+        run: scripts/check-package.sh dist/astrocrab-*.* "${{ matrix.kind }}"
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.target }}
-          path: astrocrab-*.*
+          path: dist/astrocrab-*.*
           if-no-files-found: error
-  publish:
-    if: startsWith(github.ref, 'refs/tags/v')
+  # A real window, on its own: only the Linux desktop archives, under a virtual display.
+  window:
     needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-unknown-linux-gnu, os: ubuntu-22.04 }
+          - { target: aarch64-unknown-linux-gnu, os: ubuntu-22.04-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      # Arguments that open the native viewer on the sample image; @SKY@ is that image.
+      ASTROCRAB_WINDOW_ARGS: view @SKY@ --window
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update -q && sudo apt-get install -yq xvfb xauth x11-utils x11-apps python3 libx11-6 libxkbcommon0 libxkbcommon-x11-0 libgl1 libegl1 libgl1-mesa-dri
+      - uses: actions/download-artifact@v8
+        with: { name: "${{ matrix.target }}", path: dist }
+      - run: scripts/check-package.sh dist/astrocrab-${{ matrix.target }}.tar.gz desktop
+  # Cargo users get both flavours, and each is built, run and checked.
+  cargo-install:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - name: The tag is the version in Cargo.toml
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          [[ "$GITHUB_REF_NAME" == "v$v" ]] || { echo "tag $GITHUB_REF_NAME, Cargo.toml $v" >&2; exit 1; }
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: sudo apt-get update -q && sudo apt-get install -yq pkg-config libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev libxi-dev libxrandr-dev libgl1-mesa-dev libegl1-mesa-dev
+      - name: Server flavour
+        run: |
+          cargo install --path . --locked --root "$RUNNER_TEMP/server"
+          "$RUNNER_TEMP/server/bin/astrocrab" --version
+          "$RUNNER_TEMP/server/bin/astrocrab" --help | grep -q view
+      - name: Desktop flavour
+        run: |
+          cargo install --path . --locked --features desktop --root "$RUNNER_TEMP/desktop"
+          "$RUNNER_TEMP/desktop/bin/astrocrab" --version
+          "$RUNNER_TEMP/desktop/bin/astrocrab" --help | grep -q view
+  publish:
+    # Only a pushed tag publishes, and only when every build, window and install check passed.
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [build, window, cargo-install]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -59,8 +112,15 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
-        with: { merge-multiple: true }
+        with: { path: dist, merge-multiple: true }
+      - name: Exactly the published files, with their sums
+        run: scripts/check-release.sh dist && cat dist/SHA256SUMS
       - run: |
-          sha256sum astrocrab-* > SHA256SUMS && cat SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" --generate-notes astrocrab-* SHA256SUMS
+          cat > notes.md <<'NOTES'
+          Desktop (native viewer + the same CLI): `*-linux-gnu`, `*-apple-darwin`, `*-windows-msvc`.
+          Server (no graphics, static): `*-linux-musl`.
+          Verify with `SHA256SUMS`. See docs/manual/install.md.
+          NOTES
+          cd dist && gh release create "$GITHUB_REF_NAME" --generate-notes --notes-file ../notes.md astrocrab-* SHA256SUMS

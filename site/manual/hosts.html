@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Host samples — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><main id="content"><p class="edition">Astrocrab 0.6.3</p><h1>Host samples</h1>
+<p>RA, Dec, name and error (degrees and arcseconds) of supernovae from the Asiago catalogue, one for each galaxy, moved by a random
+error of 0.5" per axis. No galaxy is in both lists.</p>
+<ul>
+<li><code>development.csv</code>: 265, seed 1054, all that serve out of 600 random rows. The 80 of earlier versions come from the same draw.
+  Rules are chosen here.</li>
+<li><code>test.csv</code>: 300, seed 1987, out of 720 rows, without the galaxies of the first list. Written down before asking any archive
+  about it, and scored only once, with the rule already fixed (25 December 2026). It is spent: a new rule needs new ones.</li>
+</ul>
+<pre><code class="language-sh">python3 scripts/benchmark.py hosts dev.json dev.csv 1054 600
+python3 scripts/benchmark.py hosts test.json test.csv 1987 720 dev.json
+</code></pre>
+<p>265 and 300 are enough to tell 90% from 95%: that takes some 240.</p><p><a download="" href="hosts-development.csv">development.csv</a></p><p><a download="" href="hosts-test.csv">test.csv</a></p>
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

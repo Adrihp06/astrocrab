@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FITS reader — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><aside><strong>On this page</strong><a href="#what-it-reads">What it reads</a><a href="#is-it-right">Is it right?</a><a href="#is-it-fast-earlier-table-kept-as-history">Is it fast? Earlier table, kept as history</a><a href="#credits">Credits</a></aside><main id="content"><p class="edition">Astrocrab 0.6.3</p><h1>FITS reader</h1>
+<p class="notice">For measured reading times against other readers, with the exact files, cache state, pixel equivalence and limits, see the <a href="readers.html">reader comparison</a>. The table in the section below is historical.</p><p>A fast reader of <a href="https://fits.gsfc.nasa.gov/">FITS</a>, the file format of astronomy, in safe Rust. It only reads.</p>
+<pre><code class="language-rust"># fn main() -&gt; crabfits::Result&lt;()&gt; {
+let fits = crabfits::open("image.fits.fz")?;            // .fits, .fits.fz, .fits.gz
+let image = fits.first_image()?;
+let pixels: Vec&lt;f32&gt; = image.read()?;                   // scale applied, NaN where there is no data
+let corner: Vec&lt;f32&gt; = image.region(&amp;[0..100, 0..50])?; // reads and unpacks only what it needs
+
+let table = fits.table(fits.find("CATALOG").unwrap_or(1))?;
+let ra: Vec&lt;f64&gt; = table.read("RA")?;
+
+let (ra0, dec0) = fits.sky(0)?.to_sky(1024.0, 1024.0);
+# Ok(()) }
+</code></pre>
+<h2 id="what-it-reads">What it reads</h2>
+<ul>
+<li><strong>Images</strong> of every type and number of axes, whole or in part, into the type you ask for. An integer type is refused if a
+  number does not fit: nothing is cut in silence.</li>
+<li><strong>Compressed images</strong> with all the codecs of the standard: Rice, GZIP 1 and 2, HCOMPRESS (smoothing included), PLIO and none,
+  with both kinds of dithering.</li>
+<li><strong>Tables</strong>, binary (every type, cells of variable length) and ASCII.</li>
+<li><strong>Positions</strong>, from pixel to sky and back, for TAN, SIN (WISE), SIP and TPV. Other projections are refused.</li>
+<li><strong>Checksums</strong>, <code>HIERARCH</code> and <code>CONTINUE</code> keywords, files that come through a pipe, and your own source of bytes
+  (an object store, for instance) with the <code>ReadAt</code> trait.</li>
+</ul>
+<p>It does not write, and it does not read tables compressed with <code>fpack</code>, <code>NULL_PIXEL_MASK</code> or random groups. If you need
+to write, or more projections, look at <a href="https://docs.rs/fits-well">fits-well</a>, which covers much more of the standard.</p>
+<h2 id="is-it-right">Is it right?</h2>
+<p>939 files with every mix of codec, type, tile shape and dithering were written with CFITSIO 4.6 and Astropy 8, and read
+whole and in random parts: 1,878 reads. In 1,870 every pixel is the same, to the last bit, as in CFITSIO (or in Astropy, for
+the few files that CFITSIO cannot read). The other 8 are known:</p>
+<ul>
+<li>6, in four 8-bit images packed with losses: a pixel comes out as 256. Here it is 255; Astropy gives 0, and CFITSIO an error.</li>
+<li>2, in images with <code>BLANK</code> and a scale: here the pixel is NaN, and CFITSIO only does that if asked.</li>
+</ul>
+<p>Damaged files give an error, never a crash: more than 350,000 files broken on purpose were read, part of them with overflow
+checks on. A small set of these samples runs with the tests.</p>
+<h2 id="is-it-fast-earlier-table-kept-as-history">Is it fast? Earlier table, kept as history</h2>
+<p><strong>Historical.</strong> The table below mixes image sizes, and compares a Rust reader with CFITSIO reached through a Python link and with C called directly. It is kept so the earlier numbers can be traced. The reference for reader performance is the <a href="readers.html">reader comparison</a>, with its method, files, versions and downloadable results.</p>
+<p>Milliseconds to open and read an image of 8192 × 8192 into a new vector. Best of several, files already in memory, on a laptop
+processor (Ryzen 7 7735U) that was also doing other work, on 24 December 2026. In bold, the best of each row and number of threads.</p>
+<div aria-label="FITS reader table 1" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th style="text-align: right;">crabfits, 1 thread</th>
+<th style="text-align: right;">fits-well 0.5, 1 thread</th>
+<th style="text-align: right;">CFITSIO</th>
+<th style="text-align: right;">Astropy</th>
+<th style="text-align: right;">crabfits, 8 threads</th>
+<th style="text-align: right;">fits-well, 8 threads</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>16-bit, plain</td>
+<td style="text-align: right;"><strong>87</strong></td>
+<td style="text-align: right;">91</td>
+<td style="text-align: right;">356</td>
+<td style="text-align: right;">328</td>
+<td style="text-align: right;"><strong>32</strong></td>
+<td style="text-align: right;">96</td>
+</tr>
+<tr>
+<td>32-bit real, plain</td>
+<td style="text-align: right;">172</td>
+<td style="text-align: right;"><strong>166</strong></td>
+<td style="text-align: right;">783</td>
+<td style="text-align: right;">615</td>
+<td style="text-align: right;"><strong>54</strong></td>
+<td style="text-align: right;">173</td>
+</tr>
+<tr>
+<td>Rice, 16-bit</td>
+<td style="text-align: right;"><strong>298</strong></td>
+<td style="text-align: right;">431</td>
+<td style="text-align: right;">1750</td>
+<td style="text-align: right;">1342</td>
+<td style="text-align: right;"><strong>63</strong></td>
+<td style="text-align: right;">158</td>
+</tr>
+<tr>
+<td>Rice, real with dithering</td>
+<td style="text-align: right;"><strong>352</strong></td>
+<td style="text-align: right;">627</td>
+<td style="text-align: right;">1860</td>
+<td style="text-align: right;">1779</td>
+<td style="text-align: right;"><strong>92</strong></td>
+<td style="text-align: right;">240</td>
+</tr>
+<tr>
+<td>GZIP 1, 16-bit</td>
+<td style="text-align: right;"><strong>429</strong></td>
+<td style="text-align: right;">596</td>
+<td style="text-align: right;">1724</td>
+<td style="text-align: right;">1047</td>
+<td style="text-align: right;"><strong>98</strong></td>
+<td style="text-align: right;">205</td>
+</tr>
+<tr>
+<td>GZIP 2, real without loss</td>
+<td style="text-align: right;"><strong>1006</strong></td>
+<td style="text-align: right;">1321</td>
+<td style="text-align: right;">4623</td>
+<td style="text-align: right;">3603</td>
+<td style="text-align: right;"><strong>218</strong></td>
+<td style="text-align: right;">557</td>
+</tr>
+<tr>
+<td>HCOMPRESS, 16-bit</td>
+<td style="text-align: right;"><strong>979</strong></td>
+<td style="text-align: right;">1384</td>
+<td style="text-align: right;">4241</td>
+<td style="text-align: right;">2664</td>
+<td style="text-align: right;"><strong>179</strong></td>
+<td style="text-align: right;">366</td>
+</tr>
+<tr>
+<td>PLIO, mask</td>
+<td style="text-align: right;">121</td>
+<td style="text-align: right;"><strong>104</strong></td>
+<td style="text-align: right;">460</td>
+<td style="text-align: right;">1031</td>
+<td style="text-align: right;"><strong>29</strong></td>
+<td style="text-align: right;">74</td>
+</tr>
+<tr>
+<td>100 × 100 pixels of a Rice image</td>
+<td style="text-align: right;"><strong>1.5</strong></td>
+<td style="text-align: right;">5.8</td>
+<td style="text-align: right;">17</td>
+<td style="text-align: right;">14</td>
+<td style="text-align: right;"><strong>0.5</strong></td>
+<td style="text-align: right;">1.7</td>
+</tr>
+<tr>
+<td>3 columns of 3 million rows</td>
+<td style="text-align: right;"><strong>126</strong></td>
+<td style="text-align: right;">219</td>
+<td style="text-align: right;">522</td>
+<td style="text-align: right;">197</td>
+<td style="text-align: right;"><strong>45</strong></td>
+<td style="text-align: right;">220</td>
+</tr>
+</tbody>
+</table></div>
+<p>CFITSIO (through the Python package fitsio 1.4) and Astropy were used from Python and with their usual settings. <code>fits-well</code> was
+used with its default features. Part of the advantage in GZIP is the choice of <code>zlib-rs</code>, which other readers could use too.
+With <code>read_into</code> and the same vector for many images, a plain one takes less than half.</p>
+<p>Where the speed comes from: bits are taken eight bytes at a time and several numbers per refill; HCOMPRESS levels are undone row by row
+instead of in place; tiles are shared out among threads as they finish; and Rice and PLIO tiles stop at the last pixel you want.</p>
+<h2 id="credits">Credits</h2>
+<p>The formats of the codecs follow CFITSIO (NASA/HEASARC) and the FITS standard: Rice and HCOMPRESS come from R. White (STScI), and PLIO from
+D. Tody (NOAO). MIT license. It was made for <a href="https://github.com/Adrihp06/astrocrab">Astrocrab</a>.</p>
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

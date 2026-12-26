@@ -1,0 +1,16 @@
+# Own A/B harness for the single-thread read (docs/reader-optimisation.md). NOT part of the Astrocrab workspace.
+[package]
+name = "reader-ab"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+crabfits = { path = "../../crabfits" }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

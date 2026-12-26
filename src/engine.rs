@@ -179,6 +179,7 @@ fn wanted_columns(f: &Source) -> Vec<String> {
             c.epoch.as_ref(),
             c.redshift.as_ref(),
         ]);
+        let all = all.chain(c.magnitude.iter().map(|m| Some(&m.column)));
         let all = all.chain(c.shape.names().chain(c.parallax.iter().chain(&c.pm_error).flatten()).map(Some));
         for n in all.flatten() {
             if !v.contains(n) {
@@ -232,6 +233,12 @@ pub fn interpret(f: &Source, t: &votable::Table) -> Result<Vec<Row>, Error> {
     let motion = ["mas/yr", "mas.yr**-1", "mas.yr-1"];
     let (class, pmra, pmdec) = (optional(&c.class, &[])?, optional(&c.pmra, &motion)?, optional(&c.pmdec, &motion)?);
     let (epoch, redshift) = (optional(&c.epoch, &["yr"])?, optional(&c.redshift, &[""])?);
+    // The brightness is an extra: an answer that does not have the column (a copy kept before it was asked for) or that
+    // gives it in a unit that is not a magnitude is read all the same, with no magnitude.
+    let magnitude = c.magnitude.as_ref().and_then(|m| {
+        let i = t.column(&m.column).ok()?;
+        ["mag", ""].contains(&unit(i)).then(|| (i, m.band.clone()))
+    });
     let pair = |v: &Option<[String; 2]>, units: &[&str]| -> Result<Option<(usize, usize)>, Error> {
         let Some([a, b]) = v else { return Ok(None) };
         let (a, b) = (t.column(a)?, t.column(b)?);
@@ -292,8 +299,15 @@ pub fn interpret(f: &Source, t: &votable::Table) -> Result<Vec<Row>, Error> {
             .or(maybe(log_diameter)?.map(|l| 10f64.powf(l) * 3.0))
             .or(maybe(half_light)?.map(|r| r * HALF_LIGHT_TO_EDGE))
             .filter(|r| *r > 0.0);
+        let published_ratio =
+            maybe(ratio)?.or(maybe(log_ratio)?.map(|l| 10f64.powf(-l))).filter(|q| *q > 0.0 && *q <= 1.0);
+        let published_angle = maybe(angle)?;
+        let outline = maybe(diameter)?
+            .or(maybe(log_diameter)?.map(|l| 10f64.powf(l) * 0.1))
+            .filter(|d| *d > 0.0)
+            .map(|d| Outline { diameter_arcmin: Some(d), axis_ratio: published_ratio, angle: published_angle });
         let mut axes = maybe(ratio)?.or(maybe(log_ratio)?.map(|l| 10f64.powf(-l))).unwrap_or(1.0);
-        let mut towards = maybe(angle)?;
+        let mut towards = published_angle;
         if let Some((e1, e2)) = ellipticity
             && let (Some(x), Some(y)) = (value(e1)?, value(e2)?)
         {
@@ -314,6 +328,11 @@ pub fn interpret(f: &Source, t: &votable::Table) -> Result<Vec<Row>, Error> {
             epoch: maybe(epoch)?.or(f.epoch),
             shape: radius.map(|radius_arcsec| Shape { radius_arcsec, axis_ratio: axes, angle: towards }),
             redshift: maybe(redshift)?.filter(|z| *z > 0.0),
+            outline,
+            magnitude: match &magnitude {
+                Some((i, band)) => maybe(Some(*i))?.map(|value| Magnitude { value, band: band.clone() }),
+                None => None,
+            },
             class,
             ..Row::new(
                 if label.is_empty() { "(unnamed)".into() } else { clean(label) },

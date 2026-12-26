@@ -1,0 +1,13 @@
+op,dtype,engine,images,exact,"different, generator truth in doubt (all readers agree)",expected_reject,rejected,not_rejected,reject_detail,different,error,close (<=2^-22 of range),unsupported,within 1 ulp
+full,f32,crabfits-1t,46,45,1,5,5,0,rejected 5,0,0,0,0,0
+full,f32,cfitsio,46,43,1,5,5,0,rejected 5,1,1,0,0,0
+full,f32,fits-well-1t,46,43,1,5,4,1,rejected 4; unsupported 1,0,0,1,1,0
+full,f32,gnuastro-lib,46,41,1,5,5,0,rejected 5,3,1,0,0,0
+full,f64,crabfits-1t,46,42,1,5,5,0,rejected 5,0,0,2,0,1
+full,f64,cfitsio,46,40,1,5,5,0,rejected 5,1,0,2,0,2
+full,f64,fits-well-1t,46,43,1,5,4,1,rejected 4; unsupported 1,0,0,1,1,0
+full,f64,gnuastro-lib,46,37,1,5,5,0,rejected 5,3,1,3,0,1
+center,f32,crabfits-1t,46,45,1,5,5,0,rejected 5,0,0,0,0,0
+center,f32,cfitsio,46,43,1,5,5,0,rejected 5,1,1,0,0,0
+center,f32,fits-well-1t,46,43,1,5,4,1,rejected 4; unsupported 1,0,0,1,1,0
+center,f32,gnuastro-lib,46,41,1,5,5,0,rejected 5,3,1,0,0,0

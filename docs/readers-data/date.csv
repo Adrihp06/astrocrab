@@ -1,0 +1,55 @@
+file,date_obs_text,tool,understood,parsed,note
+EUVEngc4151imgx.fits,'30/04/97 GMT',CFITSIO ffs2dt,no,,status 420
+EUVEngc4151imgx.fits,'30/04/97 GMT',astropy Time(text),no,,Input values did not match any of the formats where the format keyword is optional:
+EUVEngc4151imgx.fits,'30/04/97 GMT',astropy.wcs (wcslib datfix),no,,fix report: 
+EUVEngc4151imgx.fits,'30/04/97 GMT',nom.tam.fits FitsDate,no,"ERROR FitsException: Bad FITS date string ""30/04/97 GMT""",
+EUVEngc4151imgx.fits,'30/04/97 GMT',fits-well Datetime,no,,
+EUVEngc4151imgx.fits,'30/04/97 GMT',astrocrab doctor (date check),no,the date in DATE-OBS is invalid: 30/04/97 GMT (it is not a date in the form YYYY-MM-DD or YYYY-MM-DD,status fail
+FOCx38i0101t_c0f.fits,' 2/07/96',CFITSIO ffs2dt,no,,status 420
+FOCx38i0101t_c0f.fits,' 2/07/96',astropy Time(text),no,,Input values did not match any of the formats where the format keyword is optional:
+FOCx38i0101t_c0f.fits,' 2/07/96',astropy.wcs (wcslib datfix),yes,1996-07-02,fix report: 
+FOCx38i0101t_c0f.fits,' 2/07/96',nom.tam.fits FitsDate,no,"ERROR FitsException: Bad FITS date string "" 2/07/96""",
+FOCx38i0101t_c0f.fits,' 2/07/96',fits-well Datetime,no,,
+FOCx38i0101t_c0f.fits,' 2/07/96',astrocrab doctor (date check),no,the date in DATE-OBS is invalid: 2/07/96 (it is not a date in the form YYYY-MM-DD or YYYY-MM-DDThh:m,status fail
+FOSy19g0309t_c2f.fits,'22/04/93',CFITSIO ffs2dt,yes,1993-04-22,status 0
+FOSy19g0309t_c2f.fits,'22/04/93',astropy Time(text),no,,Input values did not match any of the formats where the format keyword is optional:
+FOSy19g0309t_c2f.fits,'22/04/93',astropy.wcs (wcslib datfix),yes,1993-04-22,fix report: 
+FOSy19g0309t_c2f.fits,'22/04/93',nom.tam.fits FitsDate,yes,year Thu Apr 22 01:00:00 WEST 1993 | 1993-04-22,
+FOSy19g0309t_c2f.fits,'22/04/93',fits-well Datetime,yes,"Datetime { year: 1993, month: 4, day: 22, hour: 0, minute: 0, second: 0, fraction: 0.0 }",
+FOSy19g0309t_c2f.fits,'22/04/93',astrocrab doctor (date check),no,the date in DATE-OBS is invalid: 22/04/93 (it is not a date in the form YYYY-MM-DD or YYYY-MM-DDThh:,status fail
+HRSz0yd020fm_c2f.fits,' 4/07/92',CFITSIO ffs2dt,no,,status 420
+HRSz0yd020fm_c2f.fits,' 4/07/92',astropy Time(text),no,,Input values did not match any of the formats where the format keyword is optional:
+HRSz0yd020fm_c2f.fits,' 4/07/92',astropy.wcs (wcslib datfix),yes,1992-07-04,fix report: 
+HRSz0yd020fm_c2f.fits,' 4/07/92',nom.tam.fits FitsDate,no,"ERROR FitsException: Bad FITS date string "" 4/07/92""",
+HRSz0yd020fm_c2f.fits,' 4/07/92',fits-well Datetime,no,,
+HRSz0yd020fm_c2f.fits,' 4/07/92',astrocrab doctor (date check),no,the date in DATE-OBS is invalid: 4/07/92 (it is not a date in the form YYYY-MM-DD or YYYY-MM-DDThh:m,status fail
+UITfuv2582gc.fits,'13/03/95',CFITSIO ffs2dt,yes,1995-03-13,status 0
+UITfuv2582gc.fits,'13/03/95',astropy Time(text),no,,Input values did not match any of the formats where the format keyword is optional:
+UITfuv2582gc.fits,'13/03/95',astropy.wcs (wcslib datfix),yes,1995-03-13,fix report: 
+UITfuv2582gc.fits,'13/03/95',nom.tam.fits FitsDate,yes,year Mon Mar 13 00:00:00 WET 1995 | 1995-03-13,
+UITfuv2582gc.fits,'13/03/95',fits-well Datetime,yes,"Datetime { year: 1995, month: 3, day: 13, hour: 0, minute: 0, second: 0, fraction: 0.0 }",
+UITfuv2582gc.fits,'13/03/95',astrocrab doctor (date check),no,the date in DATE-OBS is invalid: 13/03/95 (it is not a date in the form YYYY-MM-DD or YYYY-MM-DDThh:,status fail
+FGSf64y0106m_a1f.fits,'2000-10-29',CFITSIO ffs2dt,yes,2000-10-29,status 0
+FGSf64y0106m_a1f.fits,'2000-10-29',astropy Time(text),yes,2000-10-29T00:00:00.000,
+FGSf64y0106m_a1f.fits,'2000-10-29',astropy.wcs (wcslib datfix),yes,2000-10-29,fix report: 
+FGSf64y0106m_a1f.fits,'2000-10-29',nom.tam.fits FitsDate,yes,year Sun Oct 29 01:00:00 WEST 2000 | 2000-10-29,
+FGSf64y0106m_a1f.fits,'2000-10-29',fits-well Datetime,yes,"Datetime { year: 2000, month: 10, day: 29, hour: 0, minute: 0, second: 0, fraction: 0.0 }",
+FGSf64y0106m_a1f.fits,'2000-10-29',astrocrab doctor (date check),yes,the exposure was at 2000-10-29T22:21:31.925+00:00 (UTC),status ok
+NICMOSn4hk12010_mos.fits,'1998-05-22',CFITSIO ffs2dt,yes,1998-05-22,status 0
+NICMOSn4hk12010_mos.fits,'1998-05-22',astropy Time(text),yes,1998-05-22T00:00:00.000,
+NICMOSn4hk12010_mos.fits,'1998-05-22',astropy.wcs (wcslib datfix),no,,fix report: 
+NICMOSn4hk12010_mos.fits,'1998-05-22',nom.tam.fits FitsDate,yes,year Fri May 22 01:00:00 WEST 1998 | 1998-05-22,
+NICMOSn4hk12010_mos.fits,'1998-05-22',fits-well Datetime,yes,"Datetime { year: 1998, month: 5, day: 22, hour: 0, minute: 0, second: 0, fraction: 0.0 }",
+NICMOSn4hk12010_mos.fits,'1998-05-22',astrocrab doctor (date check),yes,the exposure was at 1998-05-22T05:38:12.982+00:00 (UTC),status ok
+WFPC2ASSNu5780205bx.fits,'1999-02-20',CFITSIO ffs2dt,yes,1999-02-20,status 0
+WFPC2ASSNu5780205bx.fits,'1999-02-20',astropy Time(text),yes,1999-02-20T00:00:00.000,
+WFPC2ASSNu5780205bx.fits,'1999-02-20',astropy.wcs (wcslib datfix),yes,1999-02-20,fix report: 
+WFPC2ASSNu5780205bx.fits,'1999-02-20',nom.tam.fits FitsDate,yes,year Sat Feb 20 00:00:00 WET 1999 | 1999-02-20,
+WFPC2ASSNu5780205bx.fits,'1999-02-20',fits-well Datetime,yes,"Datetime { year: 1999, month: 2, day: 20, hour: 0, minute: 0, second: 0, fraction: 0.0 }",
+WFPC2ASSNu5780205bx.fits,'1999-02-20',astrocrab doctor (date check),yes,the exposure was at 1999-02-20T19:05:43+00:00 (UTC),status ok
+WFPC2u5780205r_c0fx.fits,'1999-02-20',CFITSIO ffs2dt,yes,1999-02-20,status 0
+WFPC2u5780205r_c0fx.fits,'1999-02-20',astropy Time(text),yes,1999-02-20T00:00:00.000,
+WFPC2u5780205r_c0fx.fits,'1999-02-20',astropy.wcs (wcslib datfix),yes,1999-02-20,fix report: 
+WFPC2u5780205r_c0fx.fits,'1999-02-20',nom.tam.fits FitsDate,yes,year Sat Feb 20 00:00:00 WET 1999 | 1999-02-20,
+WFPC2u5780205r_c0fx.fits,'1999-02-20',fits-well Datetime,yes,"Datetime { year: 1999, month: 2, day: 20, hour: 0, minute: 0, second: 0, fraction: 0.0 }",
+WFPC2u5780205r_c0fx.fits,'1999-02-20',astrocrab doctor (date check),yes,the exposure was at 1999-02-20T19:05:43+00:00 (UTC),status ok

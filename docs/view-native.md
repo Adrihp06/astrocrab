@@ -1,0 +1,131 @@
+# astrocrab view: the native window (V1)
+
+This page records the scope and the acceptance criteria of the native window **before** the code, and then how it works, how it
+was checked and what is still missing. The HTML page of `astrocrab view` is described in [view.md](view.md) and stays.
+
+## How to ask for the window or the page
+
+| You want | Command |
+|---|---|
+| The window (desktop build with a screen) | `astrocrab view photo.fits` or `astrocrab view photo.fits --window` |
+| An HTML page to keep or share | `astrocrab view photo.fits --html`, or `-o page.html`, or `--no-open` |
+| Nothing asked, whatever is pressed | add `--offline` |
+
+* `--window` opens the window or fails with the reason. It never writes an HTML page instead, and a declared `CI` does not stop it.
+* Without options, a desktop build with a screen opens the window. If there is no window (no `DISPLAY` or `WAYLAND_DISPLAY`, CI, or the
+  OpenGL context cannot be created), it says why on stderr and writes the HTML page instead, as `view` always did.
+* `--html`, `--output` and `--no-open` never need a graphical library, in any build, and never start a window.
+* A build without the `desktop` feature has no window: `--window` fails and says how to build one; without options it behaves as before.
+
+## Build
+
+The window is the optional Cargo feature `desktop`, off by default, so the CPU and server build has no graphical dependency:
+
+```sh
+cargo build --release                      # CLI for servers: no window, no graphical library
+cargo build --release --features desktop   # CLI with the window
+```
+
+Base: egui/eframe 0.38 (MIT or Apache-2.0) with the glow OpenGL backend only, X11 and Wayland on Linux, no second engine and no
+browser, webview or HTTP server. On Linux the window loads libX11/xkbcommon/OpenGL (or EGL) at run time, so the static musl binary
+cannot show windows: use a GNU build. Without a GPU, Mesa's llvmpipe gives software rendering.
+
+## Scope of V1 and acceptance criteria
+
+Scope: open a FITS (the reader of the CLI: `.fits`, `.fits.fz`, `.fits.gz`), see it, zoom and pan, pick a source or any pixel, read the
+local measurements, ask the catalogue services **only on an explicit action**, compare the answers per service, and take the evidence.
+
+Acceptance, on the test image `sky.fits` with the real engine:
+
+1. 72 detections with the default settings; d6 at X 50.263, Y 34.660 within 0.1 pixel; FITS origin (1,1) and the Y axis up kept through
+   zoom, pan and screen scale.
+2. The saved d6 answer shows both NED galaxies (0.15 and 1.42 arcsec) as separate rows, Legacy and DELVE apart, and SIMBAD with no answer.
+3. A click on the background, on several sources, near an edge and on an image without WCS are all handled and say what they are.
+4. Zero requests on opening and while moving the pointer. `--offline` wins over everything.
+5. The query runs in the background, can be cancelled, and a late or failed answer never lands on a newer selection.
+6. The result is the one of the CLI (`astrocrab identify`): the window runs it and joins it with the same code as the HTML page.
+7. The FITS file has the same SHA-256 before and after. The HTML export stays, headless.
+8. Opening time, query latency and memory are measured and reported (see the report below).
+
+Not in V1: projects and frames (V2), references, difference and movement (V3).
+
+## Using the window
+
+* **Open**: the image fills the stage with no marks. Detections, catalogue objects and labels are off until you turn them on
+  (Marks menu, `D`, `C`, `L`). A click selects a source even if its marks are hidden; the selected one is always drawn, in orange.
+* **Look**: wheel or trackpad zoom around the pointer, drag to pan, `0` or `F` to fit, `1` for one image pixel per screen pixel,
+  `+` and `-`, Stretch (auto as `annotate`, linear, log, asinh between the 1st and 99.5th percentile) and Invert. They change only what is drawn; the
+  values, positions and measures are always those of the file. FITS pixel (1,1) is the first pixel and Y goes up, at any zoom.
+* **Select**: a click on a source shows its measured centre and the distance of the click to it. If several sources are within
+  9 screen pixels, none is chosen for you: a list asks. A click on the background selects that exact position and says there is no
+  source. Without a sky position (no usable WCS) the window still works in pixels, and the Query button says why it is off.
+* **Panel**: RA and Dec, X and Y (centroid for a source, clicked position otherwise), pixel and value; tabs Catalogues and
+  Measurements (signal to noise, flux and its error, FWHM, ellipticity, centre error, flags).
+* **Query**: `Query services (Q)` asks the public catalogue services about the selection, once, in the background, by running the
+  CLI's own `astrocrab identify FILE --pixel X Y --json` and joining the report to the field with the code of the HTML page. "What will be
+  sent" lists what goes out: the position, a search radius and the exposure date if the header has one; never pixels, the file name or the
+  header. `Esc` cancels (the program is killed at once and nothing of it is kept). The answer is kept for that position only: select
+  something else and it is neither shown there nor lost, and an answer about another pixel than the one asked is refused. `--offline` switches
+  the button off and wins over everything.
+* **Answers**: one row per object and service (service, object, class, separation in arcsec and in sigma, whether it is compatible), with a
+  copy of the record link or, if the service has no record page, of a search by position, labelled as such. Services that did not answer are
+  named; a missing object then says nothing. Saved `--identify` reports are shown as saved, with the date they were answered.
+* **Take it with you**: Copy command (an `astrocrab identify` that repeats the query; run it in the folder of the original FITS, the
+  name is relative), Copy coordinates (degrees, sexagesimal and pixel, `Ctrl+C`), Save selection (`Ctrl+E`: `NAME.selection.json` in the
+  current folder, never over an existing file). Dropping a FITS on the window opens it in a new window.
+
+Keys: `0` `F` fit · `1` 1:1 · `+` `-` zoom · `Left` `Right` previous or next source · `D` `C` `L` marks · `I` invert · `Q` query ·
+`Esc` cancel the query or clear · `/` find by name · `Ctrl+C` coordinates · `Ctrl+E` save selection · `?` the key list.
+Keys are not taken while a text box has the focus.
+
+`--threads` sets the threads of the reading and the detection, as in `annotate`; the window itself is one thread plus one for the
+query. Everything that takes time (reading, detection) happens before the window opens, and the query never blocks it.
+
+## How it was checked
+
+Linux, Xvfb with Mesa llvmpipe (software OpenGL, no GPU), user-space packages unpacked into a private cache, a mount overlay in a user
+namespace for the server's `xkbcomp`, and `xdotool` for the pointer and the keyboard; nothing installed in the system. Scripts and screenshots
+stay with the task and not in the repository.
+
+| Check | Result |
+|---|---|
+| `sky.fits`, default settings | 72 detections |
+| d6 | X 50.263, Y 34.660 in the panel and in the saved selection, RA 150.1056981, Dec +2.1931705 |
+| Selection by name, by a click on the centre and by a click on the background | d6, d6, and a position with no source |
+| Zoom with the wheel, pan with the mouse, window resized | the same coordinates under the pointer (unit tests also pin the FITS position under the pointer while zooming) |
+| Opening, moving, zooming, clicking, `Esc`, with `HTTPS_PROXY` pointing at a counter | 0 connections |
+| Saved d6 report | NED rows at 0.15 and 1.42 arcsec apart, Legacy and DELVE apart, SIMBAD named as without answer |
+| Query that answers 8 s late, selection moved to a background pixel meanwhile | the pixel shows nothing from it; back on d6, the answer is there |
+| Cancel with `Esc` | the program is gone at once |
+| Failed query / `--offline` | the failure is shown and `Query` can be pressed again / the button is off, no program started |
+| Real services, asked by pressing Q for d6 of `sky.fits` | the same rows as the saved report (NED at 0.15 and 1.42 arcsec, Legacy, DELVE), 36.9 s because SIMBAD did not answer (its three mirrors time out) |
+| FITS file before and after | same SHA-256 |
+
+Tests of the window run without a screen (`cargo test --features desktop view`): the geometry, the origin (1,1), the sexagesimal form and
+the logo decoding. `cargo clippy --all-targets -- -D warnings` is clean without and with the feature, and the default tests pass.
+
+## Measures
+
+Software rendering (llvmpipe) on a server with the process on CPUs 0 to 5, three runs each, window up and drawn:
+
+| Image | Analysis before the window | Peak memory (VmHWM) |
+|---|---|---|
+| `sky.fits`, 256 x 256 px, with WCS | 0.01 s | 136 MB |
+| 4096 x 4096 px, 16 bits, no WCS, shown in blocks of 2 | 0.29 to 0.35 s | 238 MB |
+
+The window was on screen 0.1 s after the start for `sky.fits` and 0.3 to 0.45 s for the 4096 x 4096 image. These are one server, one image
+type and no laptop: they say nothing about 8192 x 8192, compressed files or a GPU. The query took 36.9 s with the real services; that is
+network time, not the window's. Pointer and zoom latency were not measured.
+
+## Not in this version
+
+HDU choice and FITS plane selection in the window (the reader opens the image it opens for the CLI), navigating a folder, histogram, a
+list of sources with sorting, filters by class, exporting the cutout, DS9 regions and Siril catalogue from the window (the CLI does them),
+opening a record link from the window (it is copied, so no browser is started), label size, a red night mode, and a stretch of an image shown
+in blocks (`--bin`). Image sizes above 16 megapixels are shown in blocks as in the page. The test hook `ASTROCRAB_VIEW_QUERY_PROGRAM` replaces the
+program that makes the query (used by the tests with a program that answers late or fails).
+
+## Requirements on Linux
+
+The window loads libX11 or Wayland, xkbcommon and OpenGL or EGL at run time. A GNU build is needed (the static musl one cannot load
+them). Without a GPU, Mesa llvmpipe gives software rendering. If no window can open, `--window` fails with the reason and the plain command writes the HTML page.

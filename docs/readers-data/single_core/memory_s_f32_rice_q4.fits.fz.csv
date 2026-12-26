@@ -1,0 +1,14 @@
+case,op,regime,config,base_mib,peak_mib,cpu_s,extra_mib
+s_f32_rice_q4.fits.fz,full,one,cfitsio,3.8,68.1,0.155,64.3
+s_f32_rice_q4.fits.fz,full,one,cfitsio-debian,10.5,74.8,0.173,64.3
+s_f32_rice_q4.fits.fz,full,one,gnuastro-lib,15.1,79.5,0.172,64.4
+s_f32_rice_q4.fits.fz,full,one,astropy,51.4,140.8,0.635,89.4
+s_f32_rice_q4.fits.fz,full,one,astropy-nomemmap,51.4,141.2,0.66,89.8
+s_f32_rice_q4.fits.fz,full,one,fitsio-py,36.7,126.0,0.598,89.3
+s_f32_rice_q4.fits.fz,full,one,fitsio-pure,12.6,77.5,0.163,64.9
+s_f32_rice_q4.fits.fz,full,one,fitsrs,3.2,3.2,0.002,0.0
+s_f32_rice_q4.fits.fz,full,one,nom-tam-fits,250.9,295.3,1.104,44.4
+s_f32_rice_q4.fits.fz,full,one,wcstools,2.1,2.0,0.001,-0.1
+s_f32_rice_q4.fits.fz,full,one,astrogo-fitsio,14.1,14.1,0.005,0.0
+s_f32_rice_q4.fits.fz,full,one,crabfits-api-1t,3.2,68.0,0.083,64.8
+s_f32_rice_q4.fits.fz,full,one,fits-well-rayon-1,3.5,81.6,0.153,78.1

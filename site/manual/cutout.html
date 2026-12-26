@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cutouts — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><aside><strong>On this page</strong><a href="#reading-the-picture">Reading the picture</a><a href="#sources-and-reuse">Sources and reuse</a><a href="#checks-on-public-images-2026-12-25">Checks on public images, 2026-12-25</a></aside><main id="content"><p class="edition">Astrocrab 0.6.3</p><h1>Cutouts</h1>
+<p>Compare a detection in a FITS image with the same patch of sky in a public survey.</p>
+<pre><code class="language-sh">astrocrab cutout ztf.fits 175.9574139 -0.0264322 <span class="flag">--size</span> 120 <span class="flag">-o</span> check.png
+</code></pre>
+<p>This example uses ZTF exposure 149837063, field 421, CCD 16, quadrant 4, r band. Both panels are 120 arcseconds across.
+The default is 60, the range 5 to 600. Give RA and Dec in degrees or as hours and degrees with colons.
+For a list, keep the JSON lines that <a href="unknown.html">unknown</a> writes.</p>
+<pre><code class="language-sh">astrocrab detect ztf.fits &gt; detections.csv
+astrocrab unknown detections.csv <span class="flag">--image</span> ztf.fits <span class="flag">--observatory</span> I41 <span class="flag">--json</span> &gt; unknown.jsonl
+astrocrab cutout ztf.fits <span class="flag">--list</span> unknown.jsonl <span class="flag">--limit</span> 10 <span class="flag">-o</span> checks
+</code></pre>
+<p>Use the observatory code of the image. Only <code>nobody_has_it</code> and <code>could_not_be_known</code> get pictures, in input order,
+named by row number. The terminal keeps the distinction. The default limit is 20. Use <code>--list -</code> to read standard input.
+Existing PNGs with the same names are replaced. Use <code>--no-survey</code> for the local panel alone, without network access.</p>
+<h2 id="reading-the-picture">Reading the picture</h2>
+<p>North is up, east left. The green marks surround the position. Each side has its own contrast. <strong>Red stripes mean missing
+data.</strong> A hole at the centre gets a warning, even when the rest of the survey is present. A position outside the local image
+is an error before any request. In a list the command reports that row and continues. It uses the first image part
+whose sky coordinates contain the point and the first plane there. It does not join adjacent chips.</p>
+<p>The survey may have data, lack coverage, or fail. A failure is reported even if a fallback works. Exit 3 means at least
+one comparison was unresolved because a service failed. Confirmed lack of coverage exits 0, as does a successful comparison.
+Exit 1 indicates an input, processing or output error. A gap or a masked pixel cannot tell us whether the telescope ever
+pointed there. The viewer sometimes returns HTTP 500 outside its footprint. Only an independent empty list of overlapping
+tiles lets us treat such a response as no coverage. A malformed image or tile list is a failure.</p>
+<p>The grid is tangent to the sky at the requested position. Every sixteenth display point is mapped through the full
+inverse FITS coordinates (TAN, SIP or TPV). Between them the coordinates are interpolated. Only the required rectangle of
+pixels is requested from crabfits. The left panel takes the nearest original value, with at least two samples per pixel
+at the centre, so a one-pixel cosmic ray stays sharp. If that would take over 2400 samples across, ask for a smaller field.
+The survey can be averaged when finer than the display. This is for inspection. Measure fluxes on the original data.
+Motion between epochs, poor astrometry, blends, saturation and different filters can all change the comparison.
+Missing pixels follow the FITS masks and non-finite values. Constant local regions are treated as blank. Blocks of zeros
+at least 3 by 3 in fractional floating-point data are assumed to be padding. Zeros in integer counts can be real.</p>
+<h2 id="sources-and-reuse">Sources and reuse</h2>
+<p>Checked 2026-12-25. The Legacy viewer and CDS hips2fits returned FITS images. The STScI filename service answered,
+but direct PS1 FITS cutouts returned “FITS file not found” in the trial. The order below is the fallback order.
+The nearest available broad band is tried first, defaulting to r for unknown filters. Other viewer bands may fill gaps.
+Requests contain numeric position and field geometry plus fixed service parameters including the chosen survey and band.
+No header strings, paths, observing dates, source labels or pixels are uploaded. Each request uses the normal network
+client, with a 40 second timeout and an 8 MB limit. Use <code>-v</code> for the trace.</p>
+<ul>
+<li><a href="https://www.legacysurvey.org/dr10/description/">Legacy Surveys DR10</a> and <a href="https://www.legacysurvey.org/viewer/?layer=decaps2">DECaPS DR2</a>
+  use the <a href="https://www.legacysurvey.org/viewer/">viewer</a>. Its <a href="https://www.legacysurvey.org/acknowledgment/">image terms</a>
+  specify <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> and visible credit “Legacy Surveys / D. Lang (Perimeter Institute)”.
+  Keep the credit, link the source and licence online, and indicate the crop, reprojection and contrast changes.</li>
+<li><a href="https://outerspace.stsci.edu/spaces/PANSTARRS/overview">Pan-STARRS DR1</a> is the second choice, before DECaPS.
+  Observations by the PS1 Science Consortium, archived at STScI. The <a href="https://alasky.cds.unistra.fr/Pan-STARRS/DR1/r/properties">CDS HiPS properties</a>
+  credit CNRS/Université de Strasbourg for the HiPS database under <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</a>.
+  That database licence does not grant separate rights to the underlying observations. Follow the archive acknowledgments for publications.</li>
+</ul>
+<p>The years on the right describe the survey, not an individual exposure. Stacks can include many nights.</p>
+<h2 id="checks-on-public-images-2026-12-25">Checks on public images, 2026-12-25</h2>
+<p>The right side in each case was the live DR10 r image. Positions in degrees, widths in arcseconds.
+The SDSS image exchanges the axes, PTF turns them nearly 180 degrees, and ZTF has north toward decreasing y.</p>
+<div aria-label="Cutouts table 1" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Image</th>
+<th>Centre</th>
+<th style="text-align: right;">Width</th>
+<th style="text-align: right;">Gaia DR3 sources</th>
+<th style="text-align: right;">Median / largest separation in PNG pixels</th>
+<th style="text-align: right;">Largest in input pixels</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SDSS run 756, camcol 2, frame 427, r, TAN</td>
+<td>179.6997774 −0.4836064</td>
+<td style="text-align: right;">90</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">0.59 / 1.58</td>
+<td style="text-align: right;">0.75</td>
+</tr>
+<tr>
+<td>PTF 201004082462, field 2643 CCD 1, R, SIP</td>
+<td>175.5073933 −0.1091360</td>
+<td style="text-align: right;">120</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">0.52 / 0.91</td>
+<td style="text-align: right;">0.23</td>
+</tr>
+<tr>
+<td>ZTF 20210207370637, field 421 CCD 16 q4, r, TPV</td>
+<td>175.9574139 −0.0264322</td>
+<td style="text-align: right;">120</td>
+<td style="text-align: right;">9</td>
+<td style="text-align: right;">0.77 / 1.39</td>
+<td style="text-align: right;">0.35</td>
+</tr>
+</tbody>
+</table></div>
+<p>These are measured light centres in the rendered PNG, including the effects of different seeing, sampling and motion.
+Use <a href="https://vizier.cfa.harvard.edu/viz-bin/VizieR?-source=I/355/gaiadr3">Gaia DR3</a> within 80 arcseconds of each centre,
+G ≤ 20.5, within 218 display pixels of centre on both axes. With 480 points across, take the centroid within 3.8 arcseconds
+of each catalogue position, using only grey pixels, weighted by the excess above 120 of 255. No shift fitted and no
+motion correction. The central sources were 3602838264052166400, 3795729407139409152 and 3795639345969642624.
+The largest offset, SDSS source 3602838264052165248, is 0.30 arcseconds. Its catalogued motion alone is about
+0.28 arcseconds over 17 years. Three of the 16 separations exceed one enlarged display pixel.
+A separate offline test compares the interpolated coordinates directly with the FITS projection to 0.01 input pixel.</p>
+<h3 id="time">Time</h3>
+<p>Median elapsed milliseconds for nine whole processes after one warm-up, release build, Debian Gnuastro 0.23.
+Each cell gives Astrocrab / Gnuastro. Both were restricted with <code>taskset</code> to 1 or 8 CPUs and Gnuastro also got
+<code>--numthreads=1</code> or <code>8</code>. The cutout takes one thread at either limit.</p>
+<div aria-label="Cutouts table 2" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Same centres as above</th>
+<th style="text-align: right;">Crop, 1</th>
+<th style="text-align: right;">Crop, 8</th>
+<th style="text-align: right;">Align, 1</th>
+<th style="text-align: right;">Align, 8</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SDSS</td>
+<td style="text-align: right;">2.12 / 16.92</td>
+<td style="text-align: right;">2.41 / 17.25</td>
+<td style="text-align: right;">14.32 / 145.27</td>
+<td style="text-align: right;">14.76 / 82.31</td>
+</tr>
+<tr>
+<td>PTF</td>
+<td style="text-align: right;">1.54 / 16.88</td>
+<td style="text-align: right;">2.35 / 17.78</td>
+<td style="text-align: right;">14.41 / 215.62</td>
+<td style="text-align: right;">15.17 / 131.83</td>
+</tr>
+<tr>
+<td>ZTF</td>
+<td style="text-align: right;">1.90 / 16.86</td>
+<td style="text-align: right;">2.25 / 17.38</td>
+<td style="text-align: right;">14.39 / 213.40</td>
+<td style="text-align: right;">13.71 / 134.67</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>Crop alone uses the existing crabfits <code>dump</code> example (<code>image.region</code> to native doubles) versus <code>astcrop --mode=img --section</code>
+  to FITS. The squares are 151 pixels centred at (1399,231), 59 at (395,411) and 59 at (810,934), FITS counting.
+  All values were compared for equality.</li>
+<li>Align uses <code>cutout --no-survey</code> including the PNG versus <code>astwarp --gridfile</code> writing FITS. Both cover 60 arcseconds
+  on a 480 × 480 tangent grid, CRPIX (240.5,240.5), 0.125 arcseconds per pixel. The sampling differs intentionally.
+  Gnuastro integrates pixel areas. The cutout preserves native peaks. Network time is excluded.</li>
+<li>WCSLIB rejected the original PTF header with both SIP and PV terms. For timing only, both programs got the same
+  copy with the redundant PV cards removed. The position checks used the original.</li>
+</ul>
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

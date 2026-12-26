@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guided tutorial — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><aside><strong>On this page</strong><a href="#1-install-and-check">1. Install and check</a><a href="#2-look-at-the-header">2. Look at the header</a><a href="#3-check-the-image-before-trusting-it-doctor">3. Check the image before trusting it: doctor</a><a href="#4-detect-the-sources">4. Detect the sources</a><a href="#5-see-the-field-in-a-page-offline">5. See the field in a page, offline</a><a href="#6-identify-one-source">6. Identify one source</a><a href="#7-date-observatory-and-wcs">7. Date, observatory and WCS</a><a href="#8-mark-and-export-the-field">8. Mark and export the field</a><a href="#9-compare-with-a-public-survey-no-ds9-needed">9. Compare with a public survey, no DS9 needed</a><a href="#10-independent-references-and-next-steps">10. Independent references and next steps</a></aside><main id="content"><p class="edition">Astrocrab 0.6.3</p><h1>Guided tutorial</h1>
+<p>This tutorial follows one real image from download to a reviewed answer. Every command was run on 26 December 2026 with Astrocrab 0.6.3 on
+<a href="../sky.fits">sky.fits</a> (a 256 × 256 pixel r-band cutout from Legacy Surveys DR10; credit below). Steps 1 to 5 work offline. Steps 6 and later send
+the <strong>search parameters</strong> (position, radius, date and observatory where used; never pixels) to public services, so their text varies with the day and with which service answers. Exit codes are
+listed in <a href="operations.html#exit-codes">configuration and errors</a>.</p>
+<p>Image credit: <a href="https://www.legacysurvey.org/acknowledgment/">Legacy Surveys / D. Lang (Perimeter Institute)</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. <code>sky.fits</code> is cut to 256 × 256 pixels from Legacy Surveys DR10, band r, and is otherwise unmodified. Any grey-level stretch, circle or label shown in a viewer or picture is added by Astrocrab, not part of the image.</p>
+<h2 id="1-install-and-check">1. Install and check</h2>
+<p>Download the archive for your platform from the <a href="../index.html#start">home page</a>, or follow <a href="install.html">Install &amp; update</a>. Then:</p>
+<pre><code class="language-sh">astrocrab <span class="flag">--version</span>
+</code></pre>
+<p>Save <a href="../sky.fits">sky.fits</a> in an empty folder and open a terminal there. The commands never write over it.</p>
+<h2 id="2-look-at-the-header">2. Look at the header</h2>
+<pre><code class="language-sh">astrocrab image sky.fits
+</code></pre>
+<pre><code class="language-text">Centre  150.100000 +2.200000
+Size    256 x 256 pixels of 0.262"
+Radius  0.8' to the corners
+Date    unknown
+</code></pre>
+<p>The image has a sky solution (WCS) but no observation date. It is fine for fixed sources and not for asteroids or other moving
+bodies, whose place depends on the date. A date is never guessed: add <code>DATE-OBS</code> to a <strong>copy</strong> if your log has it, or give <code>--date</code>
+for one run.</p>
+<h2 id="3-check-the-image-before-trusting-it-doctor">3. Check the image before trusting it: doctor</h2>
+<pre><code class="language-sh">astrocrab doctor sky.fits
+</code></pre>
+<p><code>doctor</code> prints one line per check. On this file the result is <code>Result: failures (5 ok, 0 warning, 1 fail, 2 not evaluable). Exit code 4</code>.
+The failure is the missing date, the two "not evaluable" are saturation (no <code>SATURATE</code> keyword) and the astrometry check, which needs a
+reference list of stars (<code>--catalogue FILE</code>) or <code>--online</code>. Read the <code>limit:</code> lines: they say what a check cannot tell. See
+<a href="doctor.html">Image doctor</a>.</p>
+<h2 id="4-detect-the-sources">4. Detect the sources</h2>
+<pre><code class="language-sh">astrocrab detect sky.fits &gt; sky.csv
+</code></pre>
+<pre><code class="language-text">72 sources in part 0 (256 x 256); sky 0.00012012, noise 0.001162
+</code></pre>
+<p>The summary is on the standard error and the table in <code>sky.csv</code>: position in degrees and pixels, flux, S/N, width, shape and
+<code>flags</code> (edge, saturated, blended, extended...). <code>detect</code> is made for stars and small galaxies. It is not a measurement of faint
+extended light. See <a href="detect.html">Source detection</a>.</p>
+<h2 id="5-see-the-field-in-a-page-offline">5. See the field in a page, offline</h2>
+<pre><code class="language-sh">astrocrab view sky.fits <span class="flag">--no-open</span> <span class="flag">-o</span> sky.view.html
+</code></pre>
+<p>This writes one local HTML page with the image and the detections. The page makes no request. Open it in your browser, or try the
+<a href="view-example.html">saved example</a> of this very image. With a build that has the desktop window, <code>astrocrab view sky.fits</code> opens
+the <a href="desktop.html">desktop viewer</a> instead. The page marks nothing at first: use <strong>Marks</strong> to show layers, zoom with <code>+</code>, <code>-</code>, and
+choose a source by name or by click. Clicking never decides for you when several sources are near.</p>
+<h2 id="6-identify-one-source">6. Identify one source</h2>
+<p>Choose d6, a detection with no flags, at pixel 50.263, 34.660 (the first pixel of a FITS image is 1,1):</p>
+<pre><code class="language-sh">astrocrab identify sky.fits <span class="flag">--pixel</span> 50.263 34.660 <span class="flag">--report</span> d6.json
+</code></pre>
+<pre><code class="language-text">Source   One source (d6) 0.00 pixels (0.00") from the pixel: S/N 12.1, width 6.22 pixels.
+Query    150.1056981 +2.1931705 +- 0.5027" (the centre measured in the image); sent to the services: yes
+
+IDENTIFIED: ned lists it as G
+Warning: no answer from essential services: simbad
+
+Coincidence group 1 (entries within 1.38" of each other; a coincidence of positions, not an identity):
+  ned          COSMOS 1622959               G                         0.15" from the position asked
+  ned          COSMOS 1622958               G                         1.42" from the position asked
+  legacy       10995476912415583            REX                       0.08" from the position asked
+  delve        10587700180574               -                         0.15" from the position asked
+</code></pre>
+<p>Excerpt of a run on 26 December 2026. The command exited with <strong>3</strong>: some services did not answer (SIMBAD and Gaia), so the answer
+is <strong>partial</strong>. The match with NED stands, but "nothing listed" from a service that did not answer would mean nothing. Read the
+<strong>Services</strong> line: it separates services that covered the place and listed nothing, those that did not cover it and those that gave
+no answer. Missing coverage is never evidence of a new object.</p>
+<p>Note what the groups say. NED lists two different objects: COSMOS 1622959 at 0.15 arcseconds and COSMOS 1622958 as the second entry, 1.42 arcseconds away. They are not
+aliases. The report prefers the galaxy that is geometrically closest in galaxy radii and says that this is not a physical
+identification. <strong>Nearest is not the same as matched</strong>: the nearest listed object is a candidate, and a coincidence of positions is
+not an identity. See <a href="identify.html">Identify a pixel</a>.</p>
+<h2 id="7-date-observatory-and-wcs">7. Date, observatory and WCS</h2>
+<p>Objects that move need the time and the place of the observation. Give them in the command, not in a guess:</p>
+<pre><code class="language-sh">astrocrab identify field.fits <span class="flag">--pixel</span> 812.4 640.1 <span class="flag">--date</span> 2026-03-14T03:00:00Z <span class="flag">--observatory</span> 568
+</code></pre>
+<p>The date you give is reported as "supplied by you", not as read from the file. If the WCS is off by a few arcseconds, every
+position is off with it: <code>--wcs-error ARCSEC</code> adds that systematic error, and <code>doctor --catalogue stars.csv</code> or <code>doctor --online</code>
+compares the WCS with catalogued stars. See <a href="workflow.html#verify-the-frame">Observing workflows</a>.</p>
+<h2 id="8-mark-and-export-the-field">8. Mark and export the field</h2>
+<pre><code class="language-sh">astrocrab annotate sky.fits <span class="flag">--report</span> r.json <span class="flag">--png</span> marks.png <span class="flag">--ds9</span> marks.reg <span class="flag">--siril</span> marks.csv <span class="flag">--votable</span> marks.vot
+</code></pre>
+<p>The output ends with the number of marks (here 64 detections, 56 with one catalogue object within 1.0 arcsecond, 78 catalogue-only
+and 24 ambiguous) and the line <code>1 DID NOT ANSWER: the list is incomplete</code>. Exit code 3 again. The PNG shows what is detected, what
+only a catalogue lists and what cannot be told apart. See <a href="annotate.html">Annotate &amp; export</a> and <a href="interchange.html">Other programs</a>.</p>
+<p>Then open the field with what you saved:</p>
+<pre><code class="language-sh">astrocrab view sky.fits <span class="flag">--catalogue</span> r.json <span class="flag">--identify</span> d6.json <span class="flag">--no-open</span> <span class="flag">-o</span> sky.view.html
+</code></pre>
+<h2 id="9-compare-with-a-public-survey-no-ds9-needed">9. Compare with a public survey, no DS9 needed</h2>
+<pre><code class="language-sh">astrocrab cutout sky.fits 150.1056981 2.1931705 <span class="flag">--size</span> 20 <span class="flag">-o</span> cut.png
+</code></pre>
+<p>The PNG shows your image on the left and the same place in a public survey on the right, same scale and north up. For this file the
+survey is Legacy Surveys DR10, band r, 2013 to 2021, and the command says that the filter of your image is not known, so the closest
+band was taken. If the surveys cannot be asked, the exit code is 3. See <a href="cutout.html">Cutouts</a>.</p>
+<h2 id="10-independent-references-and-next-steps">10. Independent references and next steps</h2>
+<p>A result is stronger when something independent agrees. Use another exposure, another band and another reference:</p>
+<ul>
+<li>Two exposures of the same sky: <a href="compare.html">compare with a reference</a>, with the <a href="examples.html">synthetic pair</a> to see a measured
+  residual and the negative control.</li>
+<li>Several dated exposures: <a href="moving.html">moving objects</a>.</li>
+<li>Other programs: <a href="interchange.html">Siril, PixInsight, DS9, TOPCAT, Aladin, Gnuastro, Astropy, N.I.N.A.</a>.</li>
+<li>Reviewing a deep field with care: <a href="compare.html#limits">the limits of subtraction and catalogues</a>.</li>
+</ul>
+<p>Not finding a catalogue entry, or one residual in one exposure, does <strong>not</strong> make a discovery. It means: check the date, the WCS,
+the coverage, a second exposure and a reference of another night.</p>
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

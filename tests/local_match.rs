@@ -10,10 +10,12 @@ use std::process::{Command, Stdio};
 
 mod common;
 
+/// Named by the process too: two runs of the tests on one target folder (two `cargo test`, or one that was cut short)
+/// must not write, read and delete each other's copies.
 struct Folder(PathBuf);
 impl Folder {
     fn new(name: &str) -> Self {
-        let p = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+        let p = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&p);
         std::fs::create_dir_all(&p).unwrap();
         Self(p)

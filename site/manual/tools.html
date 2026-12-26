@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tools &amp; comparison — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><aside><strong>On this page</strong><a href="#files">Files</a><a href="#software-comparison-by-task">Software comparison by task</a></aside><main id="content"><p class="edition">Astrocrab 0.6.3</p><h1>Tools &amp; comparison</h1>
+<section id="tools">
+<h2 id="files">Files</h2>
+<p>
+          Exchange files directly. No plugins or accounts required for these
+          local handoffs.
+        </p>
+<article>
+<h3 id="siril-fits-astrocrab">Siril <small>FITS → Astrocrab</small></h3>
+<div>
+            Use
+            <a href="https://siril.readthedocs.io/en/stable/astrometry/platesolving.html">Siril’s plate solver</a>
+            on your stacked image. Save a new FITS with its astrometric
+            solution, then run the header check above. Use a monochrome export
+            for colour data. Detection reads only the first plane of a cube.
+          </div>
+</article>
+<article>
+<h3 id="topcat-astrocrab-csv">TOPCAT <small>Astrocrab → CSV</small></h3>
+<div>
+            Open Load Table, choose
+            <a href="https://www.star.bris.ac.uk/~mbt/topcat/sun253/inCsv.html">CSV format</a>
+            and select <a download="" href="../sources.csv">sources.csv</a>. Plot x
+            against y or use ra and dec in degrees for a sky plot. Skip rows
+            with blank sky coordinates for the latter. Inspect flags before
+            filtering by signal-to-noise (snr).
+          </div>
+</article>
+<article>
+<h3 id="saoimage-ds9-astrocrab-reg">SAOImage DS9 <small>Astrocrab → REG</small></h3>
+<div>
+            Save the
+            <a download="" href="../regions_ds9.py">Python 3 converter</a> alongside
+            your CSV. Run it in Bash, open the exact same image and HDU in DS9,
+            then use Region → Load Regions to overlay the file.
+            <pre><code>python3 regions_ds9.py &lt; sources.csv &gt; field.reg</code></pre>
+            The
+            <a href="https://ds9.si.edu/doc/ref/region.html">image coordinates</a>
+            start at (1, 1). Each circle has an eight-pixel display radius
+            independent of position error. Cropping or resampling breaks
+            alignment.
+            <a download="" href="../field.reg">Download practice regions</a>.
+          </div>
+</article>
+</section>
+<section id="compare">
+<h2 id="software-comparison-by-task">Software comparison by task</h2>
+<article>
+<h3 id="calibrate-and-stack-frames">Calibrate and stack frames</h3>
+<div>
+            Start with <a href="https://siril.org/">Siril</a>. Bring the
+            finished, solved image to Astrocrab for source identification.
+          </div>
+</article>
+<article>
+<h3 id="trace-faint-extended-light">Trace faint extended light</h3>
+<div>
+            Try
+            <a href="https://savannah.gnu.org/projects/gnuastro/">Gnuastro</a>
+            NoiseChisel for diffuse structure. For a custom detection pipeline,
+            export a MakeCatalog table and check the
+            <a href="tables.html">accepted columns</a>
+            before running batch.
+          </div>
+</article>
+<article>
+<h3 id="inspect-pixels-or-plot-a-table">Inspect pixels or plot a table</h3>
+<div>
+            Choose DS9 for visual checks on the frame and
+            <a href="https://www.star.bris.ac.uk/~mbt/topcat/">TOPCAT</a> for
+            interactive selection, plots and table joins.
+          </div>
+</article>
+<article>
+<h3 id="check-catalogue-coverage">Check catalogue coverage</h3>
+<div>
+            Use
+            <a href="detect.html">Astrocrab detect</a>
+            for compact objects, then batch for catalogue evidence and missing
+            responses. Use <a href="cutout.html"><code>cutout</code></a> to see the same place in a public survey
+            and <a href="annotate.html"><code>annotate</code></a> to mark the field.
+          </div>
+</article>
+<article>
+<h3 id="plot-and-browse-the-sky">Plot and browse the sky</h3>
+<div>
+<a href="https://aladin.cds.unistra.fr/">Aladin</a> and TOPCAT are made for tables and sky surveys. Astrocrab sends them a
+            VOTable and a position by <a href="interchange.html#topcat-aladin-and-samp">SAMP</a>. The detections remain yours to
+            interpret there.
+          </div>
+</article>
+<article>
+<h3 id="script-an-analysis-in-python">Script an analysis in Python</h3>
+<div>
+<a href="https://www.astropy.org/">Astropy</a> reads the VOTable and ECSV tables Astrocrab writes, and the
+            <a href="interchange.html#python-and-astropy">helper</a> runs the command line without a shell. Use Astropy for
+            work that needs its WCS, units and modelling.
+          </div>
+</article>
+<article>
+<h3 id="process-in-pixinsight-or-capture-with-n-i-n-a">Process in PixInsight or capture with N.I.N.A.</h3>
+<div>
+<a href="https://pixinsight.com/">PixInsight</a> can draw Astrocrab marks with a script on a copy of the active image.
+            <a href="https://nighttime-imaging.eu/">N.I.N.A.</a> can start a script after a capture. Both are
+            <a href="release-notes.html#integrations-and-requirements">tested only partly</a>: read what was run before relying on them.
+          </div>
+</article>
+<article>
+<h3 id="compare-two-epochs-and-look-at-the-field">Compare two epochs and look at the field</h3>
+<div>
+<a href="compare.html">compare</a> subtracts a reference and
+            <a href="moving.html">moving</a> follows dated exposures. Other programs also subtract images and track objects, with
+            their own methods and checks. Read each program's documentation for what it measures and assumes, and compare the reasons
+            of a result, not only the result.
+          </div>
+</article>
+</section>
+
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

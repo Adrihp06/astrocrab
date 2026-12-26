@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desktop viewer — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><aside><strong>On this page</strong><a href="#start">Start</a><a href="#which-download-has-the-window">Which download has the window</a><a href="#window-or-page">Window or page</a><a href="#what-is-precalculated-and-what-you-ask">What is precalculated and what you ask</a><a href="#keyboard-and-mouse">Keyboard and mouse</a><a href="#reading-a-source-card">Reading a source card</a><a href="#data-and-privacy">Data and privacy</a><a href="#difference-between-a-cli-result-and-a-catalogue-entry">Difference between a CLI result and a catalogue entry</a><a href="#if-it-does-not-open">If it does not open</a><a href="#command-help">Command help</a></aside><main id="content"><p class="edition">Astrocrab 0.6.3</p><h1>Desktop viewer</h1>
+<p>The desktop viewer is a native window that opens when you run <code>astrocrab view</code> on a FITS image, in a build made with the <code>desktop</code>
+feature. It shows the same field as the <a href="view.html">browser page</a>: the image, the sources that <code>detect</code> measures, the catalogue objects you
+saved, and the measurements of any pixel you click. It is a viewer, not a classifier. It does not say what a source is.</p>
+<h2 id="start">Start</h2>
+<pre><code class="language-sh">astrocrab view sky.fits
+</code></pre>
+<p><a href="../sky.fits">sky.fits</a> is the real Legacy Surveys cutout of this site. The window opens on your computer, reads the file in place
+and writes nothing over it. It opens with the detections already calculated and the marks hidden, so the photometry is clear. Turn
+them on from <strong>Marks</strong> (detections, catalogue, labels). Zoom with the wheel, pan by dragging, and click a source or any pixel to read
+its measurements and its sky position. Nothing is asked of any service when the window opens or while you move the pointer.
+To ask the catalogue services about your selection, press <strong>Query services</strong> (<code>Q</code>): this needs your action. <code>--online</code> instead asks once for the whole field before the window opens. To forbid any request, give <code>--offline</code>.</p>
+<p><img alt="The native window of Astrocrab showing sky.fits with source d6 selected: the image on the left and, on the right, the Query services button and the rows of a saved answer from DELVE, NED and Legacy." src="../desktop-view.png"/></p>
+<p>The window as it opens with <code>astrocrab view sky.fits --identify sky-d6.json</code>. The report (<code>sky-d6.json</code>, made with <code>astrocrab identify</code>) is local and is not distributed.
+The catalogue rows (DELVE, NED and Legacy) under the <strong>Query services (Q)</strong> button are a <strong>saved answer</strong> of 26 December 2026, 15:21 UTC, as the card says ("nothing was asked now"). They come
+from the catalogues through that report, not from the image alone, and a new query varies with the day and with which services answer.
+Image: <a href="https://www.legacysurvey.org/acknowledgment/">Legacy Surveys / D. Lang (Perimeter Institute)</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>,
+cut to 256 × 256 pixels from DR10, band r. The grey levels, the orange ring and the label d6 are added by Astrocrab.</p>
+<p>Image credit: <a href="https://www.legacysurvey.org/acknowledgment/">Legacy Surveys / D. Lang (Perimeter Institute)</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. <code>sky.fits</code> is cut to 256 × 256 pixels from Legacy Surveys DR10, band r, and is otherwise unmodified. Any grey-level stretch, circle or label shown in a viewer or picture is added by Astrocrab, not part of the image.</p>
+<h2 id="which-download-has-the-window">Which download has the window</h2>
+<div aria-label="Desktop viewer table 1" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Download</th>
+<th>Window</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Linux x86_64 and ARM64, <code>unknown-linux-gnu</code> (built on Ubuntu 22.04, glibc 2.35)</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>macOS Intel and Apple silicon</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Windows x86_64</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Linux x86_64 and ARM64, <code>unknown-linux-musl</code></td>
+<td>no: command line and HTML page only</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>cargo install --git https://github.com/Adrihp06/astrocrab --tag v0.6.3 --locked --features desktop astrocrab</code> builds the desktop
+version. The same command without <code>--features desktop</code> builds the version for servers. See <a href="install.html">Install &amp; update</a>.
+Check what you have with <code>astrocrab view --help</code>.</p>
+<h2 id="window-or-page">Window or page</h2>
+<div aria-label="Desktop viewer table 2" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>You want</th>
+<th>Command</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The window (desktop build with a screen)</td>
+<td><code>astrocrab view sky.fits</code> or <code>astrocrab view sky.fits --window</code></td>
+</tr>
+<tr>
+<td>An HTML page to keep or share</td>
+<td><code>astrocrab view sky.fits --html</code>, or <code>-o review.html</code>, or <code>--no-open</code></td>
+</tr>
+<tr>
+<td>Nothing asked, whatever is pressed</td>
+<td>add <code>--offline</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><code>--window</code> opens the window or fails and says why: it never writes a page instead. Without options, a desktop build with a screen opens the
+window. If there is no window (no <code>DISPLAY</code> or <code>WAYLAND_DISPLAY</code>, a CI run, or no OpenGL context), it says why on the standard error and
+writes the HTML page instead. <code>--html</code>, <code>-o</code> and <code>--no-open</code> never need a graphical library and never start a window. A build without the
+<code>desktop</code> feature has no window: <code>--window</code> fails and says how to build one.</p>
+<p>The page can also join what you saved before, and it is the one to share:</p>
+<pre><code class="language-sh">astrocrab view sky.fits <span class="flag">--no-open</span> <span class="flag">-o</span> review.html           # write a page, open nothing
+astrocrab view sky.fits <span class="flag">--catalogue</span> field.json             # use a catalogue you saved before
+astrocrab view sky.fits <span class="flag">--identify</span> d6.json                 # join a saved identify report
+astrocrab view sky.fits <span class="flag">--online</span> <span class="flag">--no-open</span> <span class="flag">-o</span> review.html  # ask the services once, keep the page
+</code></pre>
+<p>An <a href="view-example.html">offline example</a> of the page for <code>sky.fits</code> is part of this site: what it shows was calculated before and saved
+in the file. It is a view of the example, not of your data.</p>
+<h2 id="what-is-precalculated-and-what-you-ask">What is precalculated and what you ask</h2>
+<div aria-label="Desktop viewer table 3" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Where</th>
+<th>What</th>
+<th>Needs a network</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Web example on this site</td>
+<td>The detections, saved catalogue and one saved report of <code>sky.fits</code>, shown by a page that makes no request</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Your installed program</td>
+<td>Detections of your image, always</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Your installed program</td>
+<td>A catalogue you saved (<code>--catalogue</code>) or a saved identify report (<code>--identify</code>)</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Your installed program</td>
+<td><strong>Query</strong> in the window, <code>--online</code>, or the <code>astrocrab identify</code> command</td>
+<td>Yes, search parameters only</td>
+</tr>
+</tbody>
+</table></div>
+<p>The window never uploads your image. A question reaches the services only when you press Query, or give <code>--online</code>, or run the
+<code>identify</code> command yourself. What is sent are the search parameters of that command: the sky position and search radius, and the date, observatory or name if you gave them or the command uses them. Never pixels. The window runs the same
+query as <code>astrocrab identify</code>, so its answer is the one of the command line, shown with the same groups and the same services.</p>
+<h2 id="keyboard-and-mouse">Keyboard and mouse</h2>
+<p>The mouse works in the window as above (wheel to zoom, drag to pan, click to select). The keys below are those of the browser page;
+<code>astrocrab view --help</code> and the window's own help are authoritative where the window differs.</p>
+<div aria-label="Desktop viewer table 4" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Arrows, Shift</td>
+<td>Move the pixel cursor (10 pixels with Shift)</td>
+</tr>
+<tr>
+<td>Enter</td>
+<td>Select the pixel under the cursor</td>
+</tr>
+<tr>
+<td><code>+</code> <code>-</code> <code>0</code></td>
+<td>Zoom in, zoom out, fit</td>
+</tr>
+<tr>
+<td><code>[</code> <code>]</code></td>
+<td>Previous or next source</td>
+</tr>
+<tr>
+<td><code>I</code> <code>D</code> <code>C</code> <code>L</code></td>
+<td>Invert, detections, catalogue, labels</td>
+</tr>
+<tr>
+<td><code>/</code></td>
+<td>Find a source by name</td>
+</tr>
+<tr>
+<td><code>Q</code></td>
+<td>Ask the services about the selection (window only)</td>
+</tr>
+<tr>
+<td><code>Ctrl+E</code></td>
+<td>Save the selection (window only)</td>
+</tr>
+<tr>
+<td><code>?</code>, Esc</td>
+<td>Keys; back to the list</td>
+</tr>
+</tbody>
+</table></div>
+<p>The first pixel is 1,1 as in the FITS standard, and y grows upwards. A click reads the pixel under it, and when several sources are
+near it the viewer lists them and does not pick one.</p>
+<h2 id="reading-a-source-card">Reading a source card</h2>
+<p>The card shows what was <strong>measured in your image</strong> (centroid, S/N, width, ellipticity, flux in image units) apart from what each
+<strong>catalogue lists</strong> (object, class, separation, link), with who said it. A catalogue magnitude is never mixed with your measurement. A
+nearby entry is a coincidence of positions and not an identification. If a service did not answer, the card says so and says that a
+missing object then means nothing.</p>
+<h2 id="data-and-privacy">Data and privacy</h2>
+<ul>
+<li>The image is only read. It is never written, and a page is never written over a FITS file or over a file that is not a page of this command.</li>
+<li>The window and the page make no request of their own. Links to catalogues are ordinary links that you click.</li>
+<li><code>--online</code> and the copied <code>identify</code> command send the <strong>search parameters</strong> (position, radius, and date, observatory or name where used) to public services (SIMBAD, NED, VizieR, Legacy Surveys and others,
+  listed in <a href="operations.html#network-and-privacy">Network &amp; privacy</a>). The pixels, the header and the file name stay with you.</li>
+<li>A saved page holds the image as a picture and the marks. It has no folder names and no header, and it carries a content security
+  policy that makes the browser refuse any request.</li>
+</ul>
+<h2 id="difference-between-a-cli-result-and-a-catalogue-entry">Difference between a CLI result and a catalogue entry</h2>
+<p><code>identify</code> says what it <strong>measured</strong> at a pixel and what services <strong>listed</strong> near it. A catalogue entry is a record somebody else
+made, with its own position error, epoch and completeness. The viewer shows both in separate blocks. Two different objects at a
+distance of 1.4 arcseconds are two rows, not a join. See <a href="identify.html">identify</a> and <a href="answers.html">the verdicts</a>.</p>
+<h2 id="if-it-does-not-open">If it does not open</h2>
+<div aria-label="Desktop viewer table 5" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Cause and action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>astrocrab view</code> writes a page and no window</td>
+<td>This build lacks the <code>desktop</code> feature. Download the desktop archive or build with <code>--features desktop</code>.</td>
+</tr>
+<tr>
+<td>No window on a server or in CI</td>
+<td>There is no display. Use <code>--no-open -o page.html</code> and open the file elsewhere.</td>
+</tr>
+<tr>
+<td>The file is refused</td>
+<td>The FITS file cannot be read or has no image. Run <code>astrocrab doctor FILE</code> and <code>astrocrab image FILE</code>.</td>
+</tr>
+<tr>
+<td>The sky position is "not computed"</td>
+<td>The WCS cannot be interpolated well enough or is missing. The viewer still shows pixels and detections.</td>
+</tr>
+<tr>
+<td>The window is slow with a very large image</td>
+<td>The picture is shown in blocks above 16 megapixels. Use <code>--bin N</code> for a smaller page.</td>
+</tr>
+<tr>
+<td>Linux: the binary does not start</td>
+<td>The gnu build needs glibc 2.35 or newer (Ubuntu 22.04 or later). On older systems use the musl download for the HTML page.</td>
+</tr>
+<tr>
+<td>Linux: "cannot open a window"</td>
+<td>The window loads libX11, xkbcommon and OpenGL (or EGL) when it runs. Install them, or without a GPU use Mesa's software renderer. The static musl build cannot show windows.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Alternatives: the <a href="view.html">browser page</a>, <a href="annotate.html">annotate</a> for a PNG, or <a href="interchange.html">DS9 and Aladin</a>.</p>
+<h2 id="command-help">Command help</h2>
+<p>See the generated <a href="cli-view.html">view help</a>, which is captured from the command line of this release.</p>
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

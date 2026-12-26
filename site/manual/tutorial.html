@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Practice with FITS — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><main id="content"><p class="edition">Astrocrab 0.6.3</p><h1>Practice with FITS</h1>
+<p>Download the <a download="" href="../field.fits">synthetic field.fits</a> and open a terminal in its directory. Expect 192 × 160 pixels at one arcsecond per pixel and no date.</p><pre><code>astrocrab image field.fits</code></pre><section id="tutorial">
+<h2 id="fits-tutorial">FITS tutorial</h2>
+<p>For a real survey image, follow the <a href="../index.html#tutorial">sky.fits tutorial</a>.
+          The exercise below uses three artificial stars.</p>
+<article>
+<h3 id="detect-sources-offline">Detect sources offline</h3>
+<div>
+            Run this command in Bash. It creates or replaces
+            <code>sources.csv</code> in the current folder.
+            <pre><code>astrocrab detect field.fits &gt; sources.csv</code></pre>
+            Compare your output with the
+            <a download="" href="../sources.csv">reference CSV</a>. The sample
+            contains three artificial stars, labelled d1–d3. With so few stars,
+            Astrocrab uses a default width and can flag them as extended.
+          </div>
+</article>
+<article>
+<h3 id="use-your-own-image">Use your own image</h3>
+<div>
+            In a separate folder, save a plate-solved, single-plane image as
+            <code>field.fits</code>. Repeat the image and detect commands. Check
+            the centre and scale against your target. A World Coordinate System
+            (WCS) maps pixels to sky positions. If it’s missing,
+            <a href="tools.html#tools">plate-solve first</a>.
+          </div>
+</article>
+<article>
+<h3 id="query-catalogues-online">Query catalogues online</h3>
+<div>
+            Use real data for this step. Astrocrab sends search parameters
+            (position, radius, date, observatory or name) to public services. FITS pixels stay local.
+            Verify the observation date, especially for moving objects. Missing
+            dates default to now. Use <code>--date</code> for UTC and
+            <code>--observatory</code> for your IAU site code.
+            <pre><code>astrocrab batch sources.csv <span class="flag">--image</span> field.fits &gt; answers.jsonl</code></pre>
+            Read one JSON record per line. Match records by name because they
+            can finish out of order. See the
+            <a href="answers.html#verdicts">verdict guide</a>.
+          </div>
+</article>
+<article>
+<h3 id="interpret-the-results">Interpret the results</h3>
+<div>
+<code>not_found</code> means every essential source answered without
+            a match. Check for artefacts and repeat the exposure. This alone
+            cannot establish a discovery.
+            <p>
+<code>inconclusive</code> means there is no clear match and
+              essential coverage is incomplete. Check which service failed or is
+              still pending and retry later.
+            </p>
+</div>
+</article>
+</section>
+
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

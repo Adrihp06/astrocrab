@@ -1,0 +1,9 @@
+case,op,regime,config,validated,n,median_ms,p95_ms,min_ms,mad_ms,load1,note
+s_i16_rice_t128.fits.fz,center,one,cfitsio,exact,32,0.42,0.56,0.4,0.01,15.25,
+s_i16_rice_t128.fits.fz,center,one,gnuastro-lib,exact,32,162.8,205.79,132.88,12.84,15.25,
+s_i16_rice_t128.fits.fz,center,one,astropy,exact,32,5.22,6.33,4.0,0.61,15.25,
+s_i16_rice_t128.fits.fz,center,one,astropy-nomemmap,exact,32,4.35,5.25,3.59,0.23,15.25,
+s_i16_rice_t128.fits.fz,center,one,fitsio-py,exact,32,1.43,1.89,1.32,0.1,15.25,
+s_i16_rice_t128.fits.fz,center,one,fitsio-pure,exact,32,4.33,5.44,3.91,0.36,15.25,
+s_i16_rice_t128.fits.fz,center,one,crabfits-api-1t,exact,32,0.37,0.47,0.27,0.05,15.25,
+s_i16_rice_t128.fits.fz,center,one,fits-well-rayon-1,exact,32,0.69,0.81,0.48,0.03,15.25,

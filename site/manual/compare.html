@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compare with a reference — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><aside><strong>On this page</strong><a href="#method">Method</a><a href="#inputs-and-what-is-refused-or-degraded">Inputs and what is refused or degraded</a><a href="#products-output-dir">Products (--output DIR)</a><a href="#catalogue-coincidences">Catalogue coincidences</a><a href="#validation-by-injection">Validation by injection</a><a href="#measurements">Measurements</a><a href="#limits">Limits</a></aside><main id="content"><p class="edition">Astrocrab 0.6.3</p><h1>Compare with a reference</h1>
+<pre><code class="language-sh">astrocrab compare tonight.fits reference.fits <span class="flag">--output</span> out/             # two files; products in out/
+astrocrab compare tonight.fits <span class="flag">--survey</span> legacy <span class="flag">--output</span> out/            # reference from a public survey
+astrocrab compare tonight.fits reference.fits <span class="flag">--stamps</span> 63 <span class="flag">--output</span> out/ # also cutouts of every residual
+astrocrab compare tonight.fits reference.fits <span class="flag">--catalogue</span> objects.csv   # associations, offline
+astrocrab compare tonight.fits reference.fits <span class="flag">--inject-random</span> 20 <span class="flag">--seed</span> 3   # what would be found? (simulated)
+astrocrab compare tonight.fits reference.fits <span class="flag">--json</span>                    # the report, schema astrocrab.compare
+</code></pre>
+<p><code>compare</code> subtracts a reference from an image of the same sky and lists what is left, positive and negative, with its
+significance. The sign is science minus reference: a positive residual is brighter in the science image. <strong>A residual is a
+measurement of the difference, not an object, a transient or a discovery</strong>: it can be a change in a known source, a
+subtraction artefact, a defect or noise. Neither the presence nor the absence of a residual is a discovery or its
+refutation, and nothing here is a classifier or a score. Both inputs are only read; every output is refused if it is an
+input (also through a link), and files of an earlier run are replaced only with <code>--overwrite</code>.</p>
+<h2 id="method">Method</h2>
+<ol>
+<li><strong>Reading.</strong> Pixels without data (NaN) and, if the header says <code>SATURATE</code>, saturated pixels and the cores of saturated
+   stars are masked. Stars are found with the detector of <code>detect</code>. The band is read from the header (<code>FILTER</code>, <code>BAND</code>,
+   WISE bands).</li>
+<li><strong>Mapping.</strong> A map from science pixels to reference pixels from the two WCS (TAN, SIP, TPV, SIN), on a grid of nodes
+   checked against the exact WCS.</li>
+<li><strong>Registration.</strong> The stars of both images are paired from a vote on the offsets between star lists, then a polynomial
+   of the offsets in reference pixels is fitted. The order is the lowest that does not need to be raised (a higher order
+   must cut the scatter by more than 15%; <code>--alignment-order</code> is a limit, not a goal). The WCS offset and the scatter after
+   the fit are reported. With fewer than <code>--min-stars</code> stars in common the pair is rejected, or, with <code>--trust-wcs</code>, used
+   with the WCS alone and exit 2.</li>
+<li><strong>Resampling</strong> of the reference on the science grid, Lanczos-3; a reference with finer pixels is first blurred; where a
+   pixel has no data among its neighbours the data that remain are used only if they are most of the weight, and the pixel is
+   flagged (mask bit 64).</li>
+<li><strong>PSF matching.</strong> The image with the narrower stars is convolved: a Gaussian first, then a kernel of free pixels fitted by
+   least squares on the stars (a quarter of them held out to measure what is left). The reference is convolved unless its
+   stars are wider than 1.02 times the science width, in which case the science is, and the difference is then at the
+   resolution of the reference.</li>
+<li><strong>Scale and background.</strong> One joint fit of a flux scale (linear across the field) and a background polynomial
+   (<code>--background-order</code>): the background on blank pixels, the scale on bright ones. Changes across the field of either
+   are warned about.</li>
+<li><strong>Noise.</strong> The variance is propagated from the sky noise of both images, measured on blocks of pixels with a one-sided
+   sigma estimator that does not follow galaxies, plus a systematic fraction of the reference light (measured on the held-out
+   stars) and photon noise if the gain is known.</li>
+<li><strong>Matched filter and calibration.</strong> A Gaussian matched filter gives the significance of a point source at every pixel. It
+   is divided by the scatter of the significance over the whole difference if that scatter is above 1 (the noise inflation
+   that was measured); a scatter far under 1 is reported as a suspected same exposure (below).</li>
+<li><strong>Residuals.</strong> Peaks of the significance at or above <code>--threshold</code> of both signs, each measured by a PSF fit (empirical
+   PSF from the stars) with flux, error and chi-square. The <strong>negative peaks are the control</strong>: noise and subtraction
+   artefacts are symmetric, so about as many negatives as positives are expected from them, and the report counts them and
+   gives the number that Gaussian noise alone would make (Rice's formula with the measured gradient of the field). Negative
+   residuals are not only noise: a source that faded, moved away or is only in the reference is negative too.</li>
+<li><strong>Flags</strong> on each residual: <code>edge</code>, <code>near_masked_pixels</code>, <code>partial_overlap</code>, <code>near_saturation_in_science</code>,
+    <code>near_masked_in_reference</code>, <code>not_point_like</code> (chi-square above 2.5), <code>dipole_pattern</code> (a neighbour of the opposite
+    sign, the signature of a position or PSF error), <code>on_reference_source</code> (a source of the reference lies there, so the
+    residual is a change on a source, or the subtraction of one).</li>
+</ol>
+<h2 id="inputs-and-what-is-refused-or-degraded">Inputs and what is refused or degraded</h2>
+<div aria-label="Compare with a reference table 1" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Situation</th>
+<th>What happens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Bands known to differ (filters more than 10% apart in wavelength)</td>
+<td>refused, exit 4. <code>--allow-different-bands</code> runs it with exit 2: every residual may be a colour term</td>
+</tr>
+<tr>
+<td>Bands close but different (3 to 10%)</td>
+<td>exit 0 with an information warning: a colour term remains</td>
+</tr>
+<tr>
+<td>Band unknown in one image</td>
+<td>warning <code>band_unverified</code> (exit 2)</td>
+</tr>
+<tr>
+<td><code>--same-band</code></td>
+<td>the declaration is recorded and <strong>never hides what the headers say</strong>: if they say the bands differ the status is <code>declared_against_headers</code>, with the warning <code>band_declared_against_headers</code> and exit 2</td>
+</tr>
+<tr>
+<td>Reference covers part of the image</td>
+<td>exit 2, <code>partial_overlap</code>, with the fraction compared; a survey reference says its covered footprint. Not compared never means nothing there</td>
+</tr>
+<tr>
+<td>No stars in common, no overlap</td>
+<td>rejected (exit 4) with its cause: <code>registration_failed</code>, <code>no_overlap</code></td>
+</tr>
+<tr>
+<td>PSF kernel cannot be fitted</td>
+<td>rejected (<code>kernel_failed</code>)</td>
+</tr>
+<tr>
+<td>Survey does not answer or has no data</td>
+<td>exit 3 (no answer) or 4 (no coverage); never read as an empty sky</td>
+</tr>
+<tr>
+<td>Reference much noisier or blurrier than the science image, or taken after it</td>
+<td>adequacy <code>marginal</code> or <code>poor</code>, with the reasons</td>
+</tr>
+<tr>
+<td>The two images look like the same exposure (the difference has far less noise than two independent images would leave)</td>
+<td>warning <code>same_exposure_suspected</code> (exit 2), adequacy <code>poor</code>, <code>sensitivity.valid = false</code>. <strong>A pair of the same exposure validates nothing about sensitivity or depth, and an empty result says nothing about change in time</strong></td>
+</tr>
+<tr>
+<td>Too few stars to verify alignment, PSF or scale (<code>--trust-wcs</code> with fewer than <code>--min-stars</code> stars in common, or fewer than that for the kernel)</td>
+<td>warnings <code>alignment_not_verified</code> and <code>calibration_unverified</code> (exit 2), adequacy at best <code>marginal</code>, <code>sensitivity.valid = false</code>, <code>residuals.calibrated = false</code>, and <strong>every residual is flagged <code>scale_unverified</code></strong> (text, HTML, JSON, <code>residuals.csv</code>; also in an injection run, whose report says it is not a validation). The PSF width, the flux scale and so the PSF-fit fluxes and significances can be biased by more than their quoted errors; a residual on a star can be that bias alone. Nothing in the numbers is changed, and thresholds are not lowered: it is not told to be calibrated</td>
+</tr>
+<tr>
+<td>The scatter of the significance is clearly under 1 but above a copy (below 0.6, above 0.25)</td>
+<td>warning <code>noise_suppressed_possible_correlation</code> (exit 2), <code>sensitivity.valid = false</code>, <code>depth_verified = false</code>: the images may share part of their noise (for instance a reference stacked with the science frames), and independence and depth are not verified. The cause is not looked for or named</td>
+</tr>
+<tr>
+<td>PSF changes across the field</td>
+<td>warning <code>psf_varies_across_the_image</code>: one kernel serves the whole image</td>
+</tr>
+</tbody>
+</table></div>
+<p>Exit codes: 0 compared; 1 usage or file error; 2 degraded (any warning that is not information, or a clap usage error);
+3 incomplete (a catalogue or survey could not be asked); 4 rejected. The text of every warning is in the report.</p>
+<h2 id="products-output-dir">Products (<code>--output DIR</code>)</h2>
+<ul>
+<li><code>difference.fits</code>: extensions <code>DIFFERENCE</code> (science minus reference after scale, background and PSF matching, in science
+  units, with the WCS of the science image), <code>SIGMA</code>, <code>SIGNIFICANCE</code>, <code>MODEL</code> (the reference as it was subtracted) and
+  <code>MASK</code> (bits: 1 no data in the science file, 2 saturated, 4 outside the reference, 8 reference pixel without data, 16 lost
+  to the border of the convolution, 32 too little of the window has data or inside <code>--edge</code>, 64 reference interpolated).
+  Valid pixels are those with no bit but 64.</li>
+<li><code>residuals.csv</code>, <code>report.json</code> (schema <code>astrocrab.compare</code>, version 1), <code>report.html</code> (navigable), <code>residuals.png</code>
+  (montage of the residuals).</li>
+<li>With <code>--stamps SIZE</code> (odd, 15 to 255, for instance 63): <code>stamps/residual_*.fits</code> and <code>stamps/manifest.json</code> (schema
+  <code>astrocrab.compare.stamps</code>). Each file has <code>SCIENCE</code>, <code>REFERENCE</code>, <code>DIFFERENCE</code>, <code>SIGMA</code>, <code>SIGNIFICANCE</code>, <code>MODEL</code> and <code>MASK</code>,
+  all SIZE by SIZE, with the WCS of the stamp. The manifest has the unit of every extension, the times of both images, the flux
+  ratio and the matched FWHM, the noise inflation, the validity of the pixels of every stamp, the SHA-256 of every file and the
+  provenance of both inputs. <strong>They are not ZTF alert packages and not equivalent to them</strong>: there is no real/bogus score, no
+  classification, no history. The manifest contains only what was computed from the two inputs of the run.</li>
+</ul>
+<h2 id="catalogue-coincidences">Catalogue coincidences</h2>
+<p><code>--catalogue FILE</code> (the JSON of <code>region --json</code> or <code>annotate --report</code>, or a CSV with <code>ra,dec</code>) and <code>--online</code> (one question
+to the public services, once, when there are residuals) associate a residual with objects within <code>--match-radius</code> (or the
+published extent of a galaxy). The association is an attribution to be checked: it does not explain the residual and <strong>does
+not remove it</strong>; a residual over a galaxy stays a residual. A service that does not answer is told and gives exit 3, never an
+empty sky.</p>
+<h2 id="validation-by-injection">Validation by injection</h2>
+<p><code>--inject X,Y,FLUX</code> and <code>--inject-random N --seed S --inject-snr MIN,MAX</code> add fake stars to the science pixels in memory (the
+files are not touched; every product of the run says it is simulated) and run everything twice, with and without them. The
+report gives completeness by signal-to-noise bin, the recovered over injected flux, the pull (error over quoted error),
+the position offset and the spurious residuals (not injected and not in the baseline). The result is the same for the same
+seed whatever <code>--threads</code>.</p>
+<h2 id="measurements">Measurements</h2>
+<p>See "Phase 5" in <code>community-plan.md</code> for the measured completeness and contamination, the accuracy of injected fluxes, the
+real pairs, the timings and the comparison with Gnuastro. Scripts: <code>scripts/compare_examples.py</code> (a small repeatable set
+with <code>EXPECTED.md</code>), <code>scripts/compare_validate.py</code>, <code>scripts/compare_benchmark.py</code>, <code>scripts/compare_gnuastro.py</code>.</p>
+<h2 id="limits">Limits</h2>
+<ul>
+<li>The significance rests on the sky noise measured in blocks and on one calibration over the whole difference. Near bright
+  sources the real noise is larger; that is why residuals over a reference source are flagged and a systematic fraction of its
+  light is added. <strong>The significance is not a probability of being real.</strong></li>
+<li>With <code>--trust-wcs</code> and few stars the alignment, the PSF width (it was 3.9 px against 4.6 to 4.9 px in a Legacy Survey cutout with 4 stars), the flux scale (kernel sum 0.92 for a true 1.00) and the fluxes that follow (an injected source recovered 27% low, 21 times its quoted error) are biased, and the quoted errors do not include that bias. The program flags and warns; it does not correct it. Get more stars, a wider field, or do not trust the numbers of such a run. <code>--inject</code> on such a pair is not a validation either.</li>
+<li>A scatter of the significance under about 0.6 means the noise of the difference is less than two independent images would leave. Shared noise is one possible cause, and then the flux limit is not a depth. A scatter that is only slightly under 1 is not warned about: noise that is only partly shared can still hide there.</li>
+<li>One PSF kernel serves the whole image: a PSF that changes across the field is measured and warned about, not corrected.</li>
+<li>The alignment is a polynomial of the star offsets (a shift to a quadratic map); distortions beyond that are not modelled.</li>
+<li>Colour terms and photometric calibration are not corrected: scale and background are fitted, not calibrated.</li>
+<li>A survey reference is one request around the middle of the image: where the footprint is larger, only that part is compared.</li>
+<li>A reference that is wider than the science PSF limits the difference to its resolution; a noisier one limits its depth.</li>
+<li>Under-sampled images (stars under 1.8 pixels wide) leave residuals at sub-pixel shifts.</li>
+<li>Pixels without data inside stars are filled only to fit the kernel; they remain masked in the difference.</li>
+<li>The test data are simulated (Gaussian stars, white noise) and a pair of real WISE exposures; there is no claim on other
+  instruments, crowded fields or extended nebulosity.</li>
+</ul>
+<h3 id="few-control-stars-shared-noise-and-shared-exposures">Few control stars, shared noise and shared exposures</h3>
+<p>Two limits matter before you believe a flux, a significance or a depth.</p>
+<ul>
+<li><strong>Few common stars, or an alignment that was not verified.</strong> With <code>--trust-wcs</code> the WCS is used as given. If too few stars are common
+  to both images to check the alignment, the fluxes of the residuals, their significance and the depth of the comparison are <strong>not
+  calibrated</strong>, whatever the output prints. Treat such a run as a look, not a measurement. Check the <code>registration:</code> line (stars in
+  common, stars used, scatter after the fit) before reading anything else.</li>
+<li><strong>Shared noise or a shared exposure.</strong> If the two images share noise, or the reference was built with the science exposure among
+  its inputs (a stack that includes tonight's frame), the comparison cannot validate its depth or the independence of the two sides, even
+  when the two FITS files are not identical. The same-exposure warning detects identical files, not this. Ask where the reference came from.</li>
+</ul>
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

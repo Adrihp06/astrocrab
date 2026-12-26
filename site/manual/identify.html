@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Identify a pixel — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><aside><strong>On this page</strong><a href="#the-pixel">The pixel</a><a href="#what-is-measured">What is measured</a><a href="#header-date-and-observatory">Header, date and observatory</a><a href="#the-sky">The sky</a><a href="#the-report">The report</a><a href="#limits">Limits</a><a href="#measures">Measures</a></aside><main id="content"><p class="edition">Astrocrab 0.6.3</p><h1>Identify a pixel</h1>
+<p>Say what is at one pixel of a FITS image: measure the source there, ask the services about its position, and write a
+report. <code>look --report</code> writes the same report from a position.</p>
+<pre><code class="language-sh">astrocrab identify sky.fits <span class="flag">--pixel</span> 50 35 <span class="flag">--report</span> sky.html <span class="flag">--report</span> sky.md <span class="flag">--report</span> sky.json
+astrocrab identify sky.fits <span class="flag">--pixel</span> 50 35 <span class="flag">--offline</span>          # measure only: no service is asked
+astrocrab identify sky.fits <span class="flag">--pixel</span> 50 35 <span class="flag">--replay</span> answer.json   # use a saved `look --json` answer, no network
+astrocrab identify sky.fits <span class="flag">--pixel</span> 50 35 <span class="flag">--cutout</span> check.png     # also the comparison of `cutout`
+astrocrab look 150.1056981 2.1931705 <span class="flag">--report</span> look.html
+</code></pre>
+<h2 id="the-pixel">The pixel</h2>
+<p><code>--pixel X Y</code> takes the centre of the first pixel as 1,1, as the FITS standard does, with decimals allowed. <code>--origin 0</code>
+reads zero-based array indices instead (NumPy). Other programs differ in their convention: check the one that gave you
+the pixel. The report writes the pixel as given, as a FITS pixel, and in the sky, so the three can be compared.</p>
+<p>A pixel outside the image, or not a number, is an error before any service is asked. A pixel within 5 pixels of the
+edge is a warning. The conversion to the sky uses the WCS of the image (TAN, TAN-SIP, TPV, SIN or SIN-SIP, as the rest of Astrocrab).
+Before anything else the position is converted back to a pixel, and if it does not come back to the same place within
+0.001 pixel the WCS is refused. The difference is in the report (<code>image.wcs.roundtrip_pixels</code>); on the test images it
+is below 1e-6 pixel.</p>
+<h2 id="what-is-measured">What is measured</h2>
+<p>The detection is that of <a href="detect.html">detect</a>, at 5 sigma, on a window of up to 513 x 513 pixels around the pixel
+(smaller images are measured whole, and then names and numbers are exactly those of <code>detect</code>). Sources within
+<code>--search</code> pixels (3 by default) of the pixel are candidates:</p>
+<div aria-label="Identify a pixel table 1" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Result</th>
+<th>Meaning</th>
+<th>The services are asked at</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>single</code></td>
+<td>One source. Centre, error (1 sigma, pixels and arcseconds), flux, S/N, width and flags are given.</td>
+<td>The measured centre</td>
+</tr>
+<tr>
+<td><code>multiple</code></td>
+<td>Several. All are listed with their distance. None is chosen.</td>
+<td>The pixel itself</td>
+</tr>
+<tr>
+<td><code>none</code></td>
+<td>No source of 5 sigma or more. This image shows nothing there at this depth; it does not say that nothing exists.</td>
+<td>The pixel itself</td>
+</tr>
+<tr>
+<td><code>unavailable</code></td>
+<td>The pixels could not be measured (a constant image, a truncated file). The reason is given.</td>
+<td>The pixel itself</td>
+</tr>
+</tbody>
+</table></div>
+<p>Other detections within 30 pixels are listed as neighbours. The error of the query is the measured error and
+<code>--wcs-error</code> (0.5 arcseconds by default) added in quadrature. That value is an assumption: nothing in the file
+measures it. For a source that is flagged (edge, saturated, blended, extended...) half its width is added, because its
+centre depends on the method. For a pixel without a measured source the error is half a pixel and <code>--wcs-error</code>.</p>
+<h2 id="header-date-and-observatory">Header, date and observatory</h2>
+<p>The report gives the date the header says, and which keyword gave it (the middle of the exposure). A date given with
+<code>--date</code> is shown apart, as supplied by you; it replaces the header date in the query, and the report says so. Without
+either, the Solar System services (SkyBoT, JPL) are not asked, because their answer is about one night, and the verdict
+cannot be <code>not_found</code>: it is lowered to <code>inconclusive</code>. The observatory comes from <code>--observatory</code>, or the keywords
+<code>OBSCODE</code> or <code>MPCCODE</code>, or is the centre of the Earth, which can put near asteroids arcseconds away. Telescope,
+instrument and filter are copied as the header gives them, without control characters.</p>
+<h2 id="the-sky">The sky</h2>
+<p>The services are asked with the same code as <code>look</code>, so the verdicts are the same: <code>identified</code>, <code>listed</code>, <code>uncertain</code>,
+<code>not_found</code> and <code>inconclusive</code>. None of them says that something is new. Catalogues are incomplete and have depth
+limits and footprints. The report keeps apart:</p>
+<ul>
+<li><strong>no match</strong>: the service covers the place and lists nothing;</li>
+<li><strong>no match, coverage unknown</strong>: it lists nothing but does not say what it covers;</li>
+<li><strong>not covered</strong>: it does not cover the place;</li>
+<li><strong>no answer</strong>: it failed, or was set aside after repeated failures. Nothing can be said from it;</li>
+<li><strong>not asked</strong>: <code>--offline</code>, or the Solar System without a date.</li>
+</ul>
+<p><code>identify</code> exits with 3 if some service did not answer or the verdict is <code>inconclusive</code>, as <code>cutout</code> does when a survey
+fails. With <code>--offline</code> and <code>--replay</code> no network is used at all.</p>
+<h2 id="the-report">The report</h2>
+<p><code>--report PATH</code> (repeatable) writes HTML, Markdown or JSON, by the extension. All three come from one document, the
+JSON, which keeps the answer of the services unchanged under <code>sky.outcome</code> (the JSON of <code>look --json</code>) and adds
+<code>analysis</code>. Its schema is <code>astrocrab.report</code>, version 1. Measurements, position coincidences and published
+classifications are separate sections: Astrocrab does not classify, and the class of each object is the word of the
+service that gave it.</p>
+<ul>
+<li><strong>Coincidence groups.</strong> Matches whose positions lie within 1.5 arcseconds of the first of the group are listed
+  together, with every name as an alias, the largest separation among them, and the separation of each to the position
+  asked, to the pixel and to the measured centre. Positions agreeing is a hint, not an identification.</li>
+<li><strong>Disagreements.</strong> Reliable classes of different families (star, galaxy, transient, Solar System) in one group.</li>
+<li><strong>Host galaxy.</strong> The same ranking as <code>look</code>, with its doubt, if any.</li>
+<li><strong>Links.</strong> Built from fixed patterns and numbers. Object links exist only for names that pass a strict pattern and
+  only to the service that gave the name (SIMBAD, NED, TNS). Anything else gets no link.</li>
+<li><strong>Safety.</strong> HTML has no script, no external resource and a content security policy; every text of a header or a
+  service is escaped, and control and direction characters are removed. Markdown escapes the characters that mean
+  something. The tests inject tags, scripts, links, quotes and a right-to-left mark.</li>
+</ul>
+<p>Before you share a report: HTML, Markdown and JSON reports show the paths that the command was given. An absolute path can contain your user
+name or computer name. Run the command from the folder of the image with relative paths, and read the report before sending it.</p>
+<h2 id="limits">Limits</h2>
+<ul>
+<li>Detection is for stars and small galaxies. It does not deblend sources closer than the search radius: they are
+  listed as <code>multiple</code>.</li>
+<li>The measured error is statistical. The position of a catalogue has its own epoch and error; proper motion is
+  applied only where the catalogue gives it.</li>
+<li><code>--wcs-error</code> is not measured. <a href="doctor.html">doctor</a> measures it against a reference.</li>
+<li>A service that does not publish its footprint cannot prove that it covers a place.</li>
+<li>The Solar System is asked once, at the date given. A moving object is placed correctly only if the date and the
+  observatory are right.</li>
+<li>The windowed measurement can differ a little from <code>detect</code> on the whole image for large images, because the
+  background is estimated on the window.</li>
+</ul>
+<h2 id="measures">Measures</h2>
+<p>Offline, on this machine (16 threads): 0.014 s for 256 x 256, 0.014 s for 1024 x 1024 and 0.048 s for 3072 x 3080
+pixels (median of 9), peak memory 11 MB. <code>scripts/identify_benchmark.py BINARY</code> repeats it. Nothing here replicates a
+Gnuastro program, so there is no comparison with Gnuastro: the detection is <code>detect</code>, compared in <a href="detect.html">detect</a>.
+The time with services is theirs: a full lookup took 36 seconds on 2026-12-26 because one server took too long.</p>
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

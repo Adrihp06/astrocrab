@@ -1,7 +1,7 @@
 //! Lists the objects of some kinds in an area.
 use crate::engine::{Ask, Engine, Question};
 use crate::geo::Position;
-use crate::model::{Kind, clean};
+use crate::model::{Kind, Magnitude, Outline, clean};
 use crate::sources::Source;
 use crate::store::Entry;
 use crate::trace::{self, Failure};
@@ -10,6 +10,13 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Instant;
 use tokio::task::JoinSet;
+
+/// A value and the service that gave it.
+#[derive(Debug, Clone, Serialize)]
+pub struct Cited<T> {
+    pub value: T,
+    pub source: String,
+}
 
 #[derive(Debug, Serialize)]
 pub struct Found {
@@ -20,6 +27,15 @@ pub struct Found {
     pub date: Option<String>,
     pub separation_arcsec: f64,
     pub sources: Vec<String>,
+    /// Only if a service that answered gave it. Left out of the JSON otherwise
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub redshift: Option<Cited<f64>>,
+    /// Size and shape as published, never completed
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub outline: Option<Cited<Outline>>,
+    /// The brightness a catalogue publishes, with its band and the service that gave it. Left out of the JSON if none did
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub magnitude: Option<Cited<Magnitude>>,
 }
 
 #[derive(Debug, Serialize)]
@@ -50,7 +66,19 @@ pub fn merge(mut all: Vec<(String, Found)>) -> Vec<Found> {
                 && x.position.separation(&f.position) <= 2.0
         });
         match twin {
-            Some(x) => x.sources.push(source),
+            Some(x) => {
+                // What one lacks and the other gives. The first to give it keeps it.
+                if x.redshift.is_none() {
+                    x.redshift = f.redshift;
+                }
+                if x.outline.is_none() {
+                    x.outline = f.outline;
+                }
+                if x.magnitude.is_none() {
+                    x.magnitude = f.magnitude;
+                }
+                x.sources.push(source);
+            }
             None => out.push(Found { sources: vec![source], ..f }),
         }
     }
@@ -113,6 +141,9 @@ impl Engine {
                         date: r.date,
                         separation_arcsec,
                         sources: vec![],
+                        redshift: r.redshift.map(|value| Cited { value, source: id.clone() }),
+                        outline: r.outline.map(|value| Cited { value, source: id.clone() }),
+                        magnitude: r.magnitude.map(|value| Cited { value, source: id.clone() }),
                     };
                     (id.clone(), f)
                 })),

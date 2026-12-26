@@ -1,0 +1,14 @@
+case,op,regime,config,validated,n,median_ms,p95_ms,min_ms,mad_ms,load1,note
+s_i16_gzip1.fits.fz,full,one,cfitsio,exact,32,234.12,384.06,198.52,17.36,24.91,
+s_i16_gzip1.fits.fz,full,one,cfitsio-debian,exact,32,285.25,380.34,251.08,14.51,24.91,
+s_i16_gzip1.fits.fz,full,one,gnuastro-lib,exact,32,315.04,428.97,230.22,45.81,24.91,
+s_i16_gzip1.fits.fz,full,one,astropy,exact,32,662.94,1289.22,459.68,72.54,24.91,
+s_i16_gzip1.fits.fz,full,one,astropy-nomemmap,exact,32,670.34,1460.71,492.16,151.3,24.91,
+s_i16_gzip1.fits.fz,full,one,fitsio-py,exact,32,1036.18,1512.76,605.1,102.82,24.91,
+s_i16_gzip1.fits.fz,full,one,fitsio-pure,exact,32,294.36,488.65,227.51,52.7,24.91,
+s_i16_gzip1.fits.fz,full,one,fitsrs,wrong size,,,,,,24.91,
+s_i16_gzip1.fits.fz,full,one,nom-tam-fits,exact,32,657.67,991.82,456.71,88.66,24.91,
+s_i16_gzip1.fits.fz,full,one,wcstools,unsupported,,,,,,24.91,unsupported: tile-compressed image
+s_i16_gzip1.fits.fz,full,one,astrogo-fitsio,unsupported,,,,,,24.91,unsupported: tile-compressed images are not read (the HDU is a binary table for this library)
+s_i16_gzip1.fits.fz,full,one,crabfits-api-1t,exact,32,186.98,222.56,152.95,16.37,24.91,
+s_i16_gzip1.fits.fz,full,one,fits-well-rayon-1,exact,32,224.8,447.53,180.0,26.8,24.91,

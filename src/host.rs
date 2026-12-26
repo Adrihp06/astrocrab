@@ -67,6 +67,19 @@ pub struct Host {
     pub separation_kpc: Option<f64>,
     /// Separation in radii of the galaxy; below 1, inside its disc
     pub radii: f64,
+    /// When several entries were read as one galaxy by position, each of them as its own service gave it. Empty for
+    /// a galaxy that one entry describes. The name and the ellipse above are those of the merged reading.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub merged_from: Vec<Part>,
+}
+
+/// One catalogue entry that was read as part of a galaxy.
+#[derive(Debug, Clone, Serialize)]
+pub struct Part {
+    pub source: String,
+    pub name: String,
+    /// From the position that this entry gives for itself to the position of the galaxy as merged
+    pub from_merged_position_arcsec: f64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -78,6 +91,22 @@ pub struct Best {
     /// Why it is not sure
     #[serde(skip_serializing_if = "Option::is_none")]
     pub doubt: Option<String>,
+    /// The other galaxies whose extent also holds the position. The host above is the one preferred by geometry (the
+    /// least distance in radii); it is not a physical identification while any of these exists. Always written, empty
+    /// or not: an answer saved by an earlier version has no such key and its host is not vouched for.
+    pub alternatives: Vec<Alternative>,
+}
+
+/// A galaxy, other than the preferred one, whose extent also holds the position.
+#[derive(Debug, Clone, Serialize)]
+pub struct Alternative {
+    pub name: String,
+    pub sources: Vec<String>,
+    pub separation_arcsec: f64,
+    pub radii: f64,
+    pub redshift: Option<f64>,
+    /// False if nobody measured its size and a radius of `UNKNOWN_RADIUS` arcseconds was assumed
+    pub size_measured: bool,
 }
 
 impl Best {
@@ -101,7 +130,7 @@ fn kpc_per_arcsec(z: f64) -> Option<f64> {
     Some(mpc * 1000.0 * (1.0_f64 / 3600.0).to_radians())
 }
 
-fn measured(g: &Galaxy, pos: Position) -> Host {
+fn measured(g: &Galaxy, parts: &[(String, String, Position)], pos: Position) -> Host {
     let separation = g.pos.separation(&pos);
     let shape = g.shape.unwrap_or(Shape { radius_arcsec: UNKNOWN_RADIUS, axis_ratio: 1.0, angle: None });
     Host {
@@ -113,6 +142,18 @@ fn measured(g: &Galaxy, pos: Position) -> Host {
         separation_arcsec: (separation * 100.0).round() / 100.0,
         separation_kpc: g.redshift.and_then(kpc_per_arcsec).map(|k| (k * separation * 100.0).round() / 100.0),
         radii: (separation / shape.towards(g.pos.direction(&pos)) * 1000.0).round() / 1000.0,
+        merged_from: if parts.len() > 1 {
+            parts
+                .iter()
+                .map(|(source, name, p)| Part {
+                    source: source.clone(),
+                    name: name.clone(),
+                    from_merged_position_arcsec: (g.pos.separation(p) * 100.0).round() / 100.0,
+                })
+                .collect()
+        } else {
+            vec![]
+        },
     }
 }
 
@@ -127,19 +168,26 @@ fn fame(name: &str) -> u8 {
     }
 }
 
-/// The same galaxy in several sources becomes one, with the largest ellipse and the first redshift.
-fn merge(all: Vec<Galaxy>) -> Vec<Galaxy> {
+/// The same galaxy in several sources becomes one, with the largest ellipse and the first redshift. Two entries of the
+/// same source are never merged: a service that lists two objects here says they are two, however near they are.
+/// The entries (source, name, position) that were read as one galaxy
+type Entries = Vec<(String, String, Position)>;
+
+fn merge(all: Vec<Galaxy>, pos: Position) -> Vec<(Galaxy, Entries)> {
     let radius = |g: &Galaxy| g.shape.map_or(0.0, |s| s.radius_arcsec);
     let mut all = all;
-    all.sort_by(|a, b| radius(b).total_cmp(&radius(a)));
-    let mut out: Vec<(Galaxy, Vec<String>)> = vec![];
+    // Equal sizes: the entry nearest to the place is read first, so it is the one that joins a galaxy of another source.
+    all.sort_by(|a, b| radius(b).total_cmp(&radius(a)).then(a.pos.separation(&pos).total_cmp(&b.pos.separation(&pos))));
+    let mut out: Vec<(Galaxy, Vec<String>, Entries)> = vec![];
     for g in all {
         // Large galaxies have a blurred centre, and their catalogues are old.
-        match out.iter_mut().find(|(o, _)| o.pos.separation(&g.pos) <= (radius(o) * 0.2).clamp(3.0, 20.0)) {
-            Some((o, sources)) => {
-                if !sources.contains(&g.source) {
-                    sources.push(g.source);
-                }
+        let home = out.iter_mut().find(|(o, sources, _)| {
+            !sources.contains(&g.source) && o.pos.separation(&g.pos) <= (radius(o) * 0.2).clamp(3.0, 20.0)
+        });
+        match home {
+            Some((o, sources, parts)) => {
+                sources.push(g.source.clone());
+                parts.push((g.source.clone(), g.name.clone(), g.pos));
                 o.redshift = o.redshift.or(g.redshift);
                 o.reliable |= g.reliable;
                 if fame(&g.name) > fame(&o.name) {
@@ -148,11 +196,12 @@ fn merge(all: Vec<Galaxy>) -> Vec<Galaxy> {
             }
             None => {
                 let s = vec![g.source.clone()];
-                out.push((g, s));
+                let parts = vec![(g.source.clone(), g.name.clone(), g.pos)];
+                out.push((g, s, parts));
             }
         }
     }
-    out.into_iter().map(|(g, s)| Galaxy { source: s.join(","), ..g }).collect()
+    out.into_iter().map(|(g, s, p)| (Galaxy { source: s.join(","), ..g }, p)).collect()
 }
 
 fn count(g: &Galaxy) -> usize {
@@ -174,18 +223,53 @@ fn piece(g: &Galaxy, big: &Galaxy) -> bool {
 /// Galaxies that could hold something at `pos`, the most likely first, and the best one if it is near enough.
 /// `missing` names the sources that did not answer.
 pub fn rank(pos: Position, all: Vec<Galaxy>, missing: &[&str]) -> (Option<Best>, Vec<Host>) {
-    let all = merge(all);
-    let whole = all.iter().enumerate().filter(|(i, g)| !all.iter().enumerate().any(|(j, b)| *i != j && piece(g, b)));
-    let mut hosts: Vec<(Host, bool)> = whole.map(|(_, g)| (measured(g, pos), g.reliable)).collect();
+    let all = merge(all, pos);
+    let whole =
+        all.iter().enumerate().filter(|(i, (g, _))| !all.iter().enumerate().any(|(j, (b, _))| *i != j && piece(g, b)));
+    let mut hosts: Vec<(Host, bool)> = whole.map(|(_, (g, p))| (measured(g, p, pos), g.reliable)).collect();
     hosts.retain(|(h, _)| h.radii <= REACH);
     hosts.sort_by(|(a, _), (b, _)| a.radii.total_cmp(&b.radii));
     let next = hosts.get(1).map_or(f64::INFINITY, |(h, _)| h.radii);
     let best = hosts.first().map(|(h, reliable)| {
         let lost: Vec<&str> = LARGE.into_iter().filter(|s| missing.contains(s)).collect();
+        // Others that hold the position inside their own extent: a preference by distance in radii is not an answer then.
+        let alternatives: Vec<Alternative> = hosts
+            .iter()
+            .skip(1)
+            .filter(|(o, _)| o.radii < 1.0)
+            .map(|(o, _)| Alternative {
+                name: o.name.clone(),
+                sources: o.sources.clone(),
+                separation_arcsec: o.separation_arcsec,
+                radii: o.radii,
+                redshift: o.redshift,
+                size_measured: o.shape.is_some(),
+            })
+            .collect();
         let doubt = if h.radii > SURE {
             Some("it is far from the galaxy".into())
         } else if next < h.radii * MARGIN {
             Some("another galaxy is about as likely".into())
+        } else if !alternatives.is_empty() {
+            let each: Vec<String> = alternatives
+                .iter()
+                .map(|a| {
+                    format!(
+                        "{} at {:.2}\" ({:.2} radii{}{})",
+                        a.name,
+                        a.separation_arcsec,
+                        a.radii,
+                        a.redshift.map_or(String::new(), |z| format!(", z = {z:.4}")),
+                        if a.size_measured { "" } else { ", size not measured: 4\" assumed" }
+                    )
+                })
+                .collect();
+            Some(format!(
+                "the position is also inside the extent of {}: {} is preferred by geometry, the least distance in radii, and \
+                 that is not a physical identification",
+                each.join("; "),
+                h.name
+            ))
         } else if h.shape.is_none() {
             Some("nobody measured the size of the galaxy".into())
         } else if !reliable {
@@ -195,7 +279,7 @@ pub fn rank(pos: Position, all: Vec<Galaxy>, missing: &[&str]) -> (Option<Best>,
         } else {
             None
         };
-        Best { host: h.clone(), sure: doubt.is_none(), doubt }
+        Best { host: h.clone(), sure: doubt.is_none(), doubt, alternatives }
     });
     hosts.truncate(10);
     (best, hosts.into_iter().map(|(h, _)| h).collect())
@@ -316,5 +400,54 @@ mod tests {
         assert!(doubt(vec![Galaxy { reliable: false, ..good.clone() }], &[]).contains("image"));
         assert!(doubt(vec![galaxy("a", 20.0, 0.0, shape)], &[]).contains("far"));
         assert!(doubt(vec![good, galaxy("b", -6.0, 0.0, shape)], &[]).contains("another"));
+    }
+
+    #[test]
+    fn two_entries_of_one_service_are_never_one_galaxy() {
+        // d6 of the web image: NED lists two objects 1.4 arcsec apart and Legacy one in between. Each service keeps its two.
+        let mut a = galaxy("ned", 0.15, 0.0, None);
+        a.name = "COSMOS 1622959".into();
+        let mut b = galaxy("ned", 1.42, 0.0, None);
+        b.name = "COSMOS 1622958".into();
+        let legacy = Galaxy { name: "10995476912415583".into(), ..galaxy("legacy", 0.08, 0.0, Some((1.4, 1.0, 0.0))) };
+        // Whatever the order in which the services answered
+        for v in [vec![b.clone(), a.clone(), legacy.clone()], vec![legacy.clone(), a, b]] {
+            let (_, all) = rank(P, v, &[]);
+            let names: Vec<&str> = all.iter().map(|h| h.name.as_str()).collect();
+            assert_eq!(names.len(), 2, "{names:?}");
+            assert!(names.contains(&"COSMOS 1622959") && names.contains(&"COSMOS 1622958"), "{names:?}");
+            let joined = all.iter().find(|h| h.name == "COSMOS 1622959").unwrap();
+            assert_eq!(joined.sources, ["legacy", "ned"]);
+            assert_eq!(joined.merged_from.len(), 2);
+            assert!(all.iter().find(|h| h.name == "COSMOS 1622958").unwrap().merged_from.is_empty());
+        }
+    }
+
+    #[test]
+    fn a_host_is_not_sure_while_another_galaxy_also_holds_the_position() {
+        // d6: NED lists a galaxy at 0.15" and another at 1.42" with no size; each holds the position inside its extent.
+        let mut a = galaxy("ned", 0.15, 0.0, Some((1.4, 1.0, 0.0)));
+        a.name = "COSMOS 1622959".into();
+        a.redshift = Some(0.913);
+        let mut b = galaxy("ned", 1.42, 0.0, None);
+        b.name = "COSMOS 1622958".into();
+        b.redshift = Some(1.6);
+        let (best, all) = rank(P, vec![a.clone(), b], &[]);
+        let best = best.unwrap();
+        assert_eq!(best.host.name, "COSMOS 1622959");
+        assert!(!best.sure, "an alternative inside its own disc is not 'no competing galaxy'");
+        assert_eq!(best.alternatives.len(), 1);
+        let alt = &best.alternatives[0];
+        assert_eq!((alt.name.as_str(), alt.separation_arcsec, alt.size_measured), ("COSMOS 1622958", 1.42, false));
+        let doubt = best.doubt.unwrap();
+        assert!(
+            doubt.contains("COSMOS 1622958 at 1.42\"") && doubt.contains("not a physical identification"),
+            "{doubt}"
+        );
+        assert_eq!(all.len(), 2);
+        // The same galaxy alone, reliable and measured, is as sure as before: nothing changes for isolated hosts
+        let (best, _) = rank(P, vec![a], &[]);
+        let best = best.unwrap();
+        assert!(best.sure && best.alternatives.is_empty() && best.doubt.is_none());
     }
 }

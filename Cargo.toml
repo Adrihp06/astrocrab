@@ -3,12 +3,12 @@ members = ["crabfits"]
 
 [package]
 name = "astrocrab"
-version = "0.6.2"
+version = "0.6.3"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/Adrihp06/astrocrab"
 readme = "README.md"
-exclude = [".github", "scripts", "systemd", "assets"]
+exclude = [".github", "scripts", "systemd", "assets/logo.png"]
 keywords = ["astronomy", "catalog", "crossmatch", "virtual-observatory", "transients"]
 categories = ["science", "command-line-utilities"]
 description = "Is this object of the sky already catalogued? Asks the public astronomical databases"
@@ -20,13 +20,21 @@ unsafe_code = "forbid"
 lto = "thin"
 strip = true
 
+[features]
+# `desktop`: the native window of `astrocrab view`. Off by default, so the CPU and server build has no graphical dependency.
+desktop = ["dep:eframe"]
+
 [dependencies]
+# Window and drawing of the `desktop` feature (MIT or Apache-2.0). OpenGL through glow, X11 and Wayland; no second engine.
+eframe = { version = "0.38.1", optional = true, default-features = false, features = ["glow", "default_fonts", "x11", "wayland"] }
 # Already here through reqwest; used for SHA-256
 aws-lc-rs = { version = "1.20.0", default-features = false }
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "std", "serde"] }
 clap = { version = "4.6.10", features = ["derive"] }
 crabfits = { path = "crabfits", version = "0.1.0" }
 csv = "1.4.0"
+# Already here through crabfits; used to write PNG
+flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "gzip"] }
 roxmltree = "0.21.3"
 rusqlite = { version = "0.44.0", features = ["bundled"] }
@@ -35,6 +43,10 @@ serde_json = "1.0.157"
 tokio = { version = "1.55.0", features = ["rt", "macros", "time", "sync"] }
 toml = "1.2.3"
 zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
+
+# Windows has no inode in std: this asks the system for the identity of a file, so a hard link is known as the same file
+[target.'cfg(windows)'.dependencies]
+same-file = "1.0.6"
 
 [package.metadata.binstall]
 pkg-url = "{ repo }/releases/download/v{ version }/{ name }-{ target }.{ archive-format }"

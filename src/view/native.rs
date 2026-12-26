@@ -1,0 +1,1835 @@
+//! The native window of `astrocrab view` (feature `desktop`). It shows the same image, detections, catalogue objects and saved
+//! reports as the HTML page, built by the same code, and asks a service only when the Query button or the Q key is pressed.
+//! The method and the limits are in docs/view-native.md.
+use super::grid::Grid;
+use super::merge;
+use super::{Built, Options, basename, shell_word};
+use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Sense, Shape, Stroke, Vec2};
+use serde_json::{Value, json};
+use std::collections::HashMap;
+use std::io::Read;
+use std::process::{Child, Command, ExitCode, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
+const INK: Color32 = Color32::from_rgb(19, 25, 54);
+const MUTED: Color32 = Color32::from_rgb(83, 98, 123);
+const BLUE: Color32 = Color32::from_rgb(21, 77, 160);
+/// Brown of the main button and of what needs attention
+const ACCENT: Color32 = Color32::from_rgb(164, 59, 12);
+/// The orange of the selection
+const ORANGE: Color32 = Color32::from_rgb(255, 153, 104);
+const RULE: Color32 = Color32::from_rgb(204, 211, 220);
+const SOFT: Color32 = Color32::from_rgb(237, 241, 247);
+const STAGE: Color32 = Color32::from_rgb(8, 11, 18);
+const STRIP: Color32 = Color32::from_rgb(14, 20, 36);
+const STRIP_TEXT: Color32 = Color32::from_rgb(230, 234, 244);
+const STRIP_DIM: Color32 = Color32::from_rgb(174, 183, 204);
+const DETECTION: Color32 = Color32::from_rgb(88, 200, 232);
+const CATALOGUE: Color32 = Color32::from_rgb(156, 214, 120);
+const AMBIGUOUS: Color32 = Color32::from_rgb(236, 124, 160);
+/// How far from a mark a click still counts as on it, in screen pixels
+const PICK_SCREEN: f64 = 9.0;
+const LOGO: &[u8] = include_bytes!("../../assets/logo.png");
+
+/// Why there is no window, if so. `explicit` is a request for the window itself (`--window`): then a declared CI does not matter.
+pub fn unavailable(explicit: bool) -> Option<String> {
+    let set = |k: &str| std::env::var(k).is_ok_and(|v| !v.is_empty() && v != "0" && !v.eq_ignore_ascii_case("false"));
+    if !explicit && set("CI") {
+        return Some("this is CI (use --window to ask for the window anyway)".into());
+    }
+    if cfg!(all(unix, not(target_os = "macos"))) && !set("DISPLAY") && !set("WAYLAND_DISPLAY") {
+        return Some("there is no display (DISPLAY and WAYLAND_DISPLAY are not set)".into());
+    }
+    None
+}
+
+// ---- The geometry. FITS pixel (1,1) has its centre at the centre of the first pixel, y goes up.
+
+/// The view: the FITS position at the centre of the canvas and the screen pixels (points) per image pixel.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct View {
+    pub cx: f64,
+    pub cy: f64,
+    pub zoom: f64,
+}
+
+impl View {
+    pub fn to_fits(self, centre: (f64, f64), p: (f64, f64)) -> (f64, f64) {
+        (self.cx + (p.0 - centre.0) / self.zoom, self.cy - (p.1 - centre.1) / self.zoom)
+    }
+    pub fn to_screen(self, centre: (f64, f64), f: (f64, f64)) -> (f64, f64) {
+        (centre.0 + (f.0 - self.cx) * self.zoom, centre.1 + (self.cy - f.1) * self.zoom)
+    }
+    /// Zoom by `factor` keeping the FITS position under the screen point `p` where it is.
+    pub fn zoom_at(&mut self, centre: (f64, f64), p: (f64, f64), factor: f64, limits: (f64, f64)) {
+        let before = self.to_fits(centre, p);
+        self.zoom = (self.zoom * factor).clamp(limits.0, limits.1);
+        let after = self.to_fits(centre, p);
+        self.cx += before.0 - after.0;
+        self.cy += before.1 - after.1;
+    }
+    pub fn fit(w: f64, h: f64, canvas: (f64, f64)) -> View {
+        View { cx: (w + 1.0) / 2.0, cy: (h + 1.0) / 2.0, zoom: (canvas.0 / w).min(canvas.1 / h).max(1e-3) * 0.98 }
+    }
+}
+
+/// The pixel of the array that FITS position (x, y) falls in, if it is inside the image.
+pub fn pixel_of(x: f64, y: f64, w: usize, h: usize) -> Option<(usize, usize)> {
+    let (i, j) = (x.round(), y.round());
+    (i >= 1.0 && j >= 1.0 && i <= w as f64 && j <= h as f64).then_some((i as usize, j as usize))
+}
+
+fn sexagesimal(ra: f64, dec: f64) -> String {
+    let h = ra / 15.0;
+    let (hh, mm) = (h.floor(), ((h - h.floor()) * 60.0).floor());
+    let ss = ((h - hh) * 60.0 - mm) * 60.0;
+    let d = dec.abs();
+    let (dd, dm) = (d.floor(), ((d - d.floor()) * 60.0).floor());
+    let ds = ((d - dd) * 60.0 - dm) * 60.0;
+    format!(
+        "{:02}:{:02}:{:06.3} {}{:02}:{:02}:{:05.2}",
+        hh as u32,
+        mm as u32,
+        ss,
+        if dec < 0.0 { '-' } else { '+' },
+        dd as u32,
+        dm as u32,
+        ds
+    )
+}
+
+// ---- The stretch: only what is on the screen.
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Stretch {
+    Auto,
+    Linear,
+    Log,
+    Asinh,
+}
+
+fn percentiles(pixels: &[f32], lo: f64, hi: f64) -> Option<(f32, f32)> {
+    let step = (pixels.len() / 200_000).max(1);
+    let mut s: Vec<f32> = pixels.iter().step_by(step).copied().filter(|v| v.is_finite()).collect();
+    if s.len() < 2 {
+        return None;
+    }
+    s.sort_by(|a, b| a.total_cmp(b));
+    let at = |p: f64| s[((s.len() - 1) as f64 * p).round() as usize];
+    Some((at(lo), at(hi)))
+}
+
+fn stretch_grey(t: f64, how: Stretch) -> f64 {
+    let t = t.clamp(0.0, 1.0);
+    match how {
+        Stretch::Auto | Stretch::Linear => t,
+        Stretch::Log => (1.0 + 1000.0 * t).ln() / 1001f64.ln(),
+        Stretch::Asinh => (10.0 * t).asinh() / 10f64.asinh(),
+    }
+}
+
+// ---- The query: the CLI itself, as a child process of this program, so the result is the one of `astrocrab identify`.
+
+#[derive(Clone)]
+enum QueryState {
+    Running { since: Instant },
+    Done(Box<Value>),
+    Failed(String),
+    Cancelled,
+}
+
+struct Reply {
+    id: u64,
+    key: String,
+    result: Result<Value, String>,
+}
+
+struct Job {
+    id: u64,
+    key: String,
+    cancel: Arc<AtomicBool>,
+    child: Arc<Mutex<Option<Child>>>,
+}
+
+/// The program that makes the query: this one, unless a test names another that takes the same arguments.
+fn program() -> std::ffi::OsString {
+    std::env::var_os("ASTROCRAB_VIEW_QUERY_PROGRAM")
+        .filter(|p| !p.is_empty())
+        .or_else(|| std::env::current_exe().ok().map(Into::into))
+        .unwrap_or_else(|| "astrocrab".into())
+}
+
+fn start_job(image: &str, x: f64, y: f64, key: String, id: u64, tx: Sender<Reply>, ctx: egui::Context) -> Job {
+    let cancel = Arc::new(AtomicBool::new(false));
+    let child = Arc::new(Mutex::new(None::<Child>));
+    let (c2, ch2, key2, image) = (cancel.clone(), child.clone(), key.clone(), image.to_string());
+    std::thread::spawn(move || {
+        let result = (|| -> Result<Value, String> {
+            let mut cmd = Command::new(program());
+            cmd.args(["identify", &image, "--pixel", &format!("{x:.3}"), &format!("{y:.3}"), "--json"])
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped());
+            let mut c = cmd.spawn().map_err(|e| format!("could not start the query: {e}"))?;
+            let (mut out, mut err) = (c.stdout.take(), c.stderr.take());
+            *ch2.lock().map_err(|_| "lock")? = Some(c);
+            if c2.load(Ordering::SeqCst) {
+                // Cancelled before the program had started
+                if let Some(mut c) = ch2.lock().map_err(|_| "lock")?.take() {
+                    let _ = c.kill();
+                    let _ = c.wait();
+                }
+                return Err("cancelled".into());
+            }
+            let e = std::thread::spawn(move || {
+                let mut s = String::new();
+                if let Some(e) = err.as_mut() {
+                    let _ = e.take(1 << 16).read_to_string(&mut s);
+                }
+                s
+            });
+            let mut body = Vec::new();
+            if let Some(o) = out.as_mut() {
+                let _ = o.take(64 << 20).read_to_end(&mut body);
+            }
+            if let Some(mut c) = ch2.lock().map_err(|_| "lock")?.take() {
+                let _ = c.wait();
+            }
+            let stderr = e.join().unwrap_or_default();
+            if c2.load(Ordering::SeqCst) {
+                return Err("cancelled".into());
+            }
+            serde_json::from_slice::<Value>(&body).map_err(|_| {
+                let t = stderr.trim();
+                if t.is_empty() { "the query gave no report".to_string() } else { crate::model::clean(t) }
+            })
+        })();
+        let _ = tx.send(Reply { id, key: key2, result });
+        ctx.request_repaint();
+    });
+    Job { id, key, cancel, child }
+}
+
+impl Job {
+    fn cancel(&self) {
+        self.cancel.store(true, Ordering::SeqCst);
+        // Killed and reaped here, so no zombie is left even if something else holds the pipe open
+        if let Ok(mut g) = self.child.lock()
+            && let Some(mut c) = g.take()
+        {
+            let _ = c.kill();
+            let _ = c.wait();
+        }
+    }
+}
+
+// ---- The selection.
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Cand {
+    Mark(usize),
+    Pin(usize),
+}
+
+#[derive(Clone)]
+struct Sel {
+    /// Where it was clicked, in FITS pixels
+    x: f64,
+    y: f64,
+    cands: Vec<Cand>,
+    chosen: Option<Cand>,
+}
+
+pub struct App {
+    built: Built,
+    name: String,
+    image_path: String,
+    offline: bool,
+    view: View,
+    fitted: bool,
+    texture: Option<egui::TextureHandle>,
+    texture_nearest: bool,
+    stretch: Stretch,
+    invert: bool,
+    show_det: bool,
+    show_cat: bool,
+    show_labels: bool,
+    sel: Option<Sel>,
+    find: String,
+    sha: Arc<OnceLock<String>>,
+    results: HashMap<String, QueryState>,
+    job: Option<Job>,
+    next_id: u64,
+    tx: Sender<Reply>,
+    rx: Receiver<Reply>,
+    message: Option<String>,
+    logo: Option<egui::TextureHandle>,
+    hover: Option<(f64, f64)>,
+    opened_in: Duration,
+    keys_open: bool,
+    touched: bool,
+    canvas_centre: (f64, f64),
+    canvas_size: (f64, f64),
+    tab: Tab,
+    focus_find: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tab {
+    Catalogues,
+    Measurements,
+}
+
+fn decode_logo() -> Option<egui::ColorImage> {
+    // The logo is a PNG, 8-bit RGBA, not interlaced; shrunk by averaging to a small header size.
+    let b = LOGO;
+    if b.len() < 33 || &b[..8] != b"\x89PNG\r\n\x1a\n" {
+        return None;
+    }
+    let (mut pos, mut idat, mut dims) = (8usize, Vec::new(), (0usize, 0usize));
+    while pos + 8 <= b.len() {
+        let len = u32::from_be_bytes(b[pos..pos + 4].try_into().ok()?) as usize;
+        let kind = &b[pos + 4..pos + 8];
+        let data = b.get(pos + 8..pos + 8 + len)?;
+        match kind {
+            b"IHDR" => {
+                dims = (
+                    u32::from_be_bytes(data[0..4].try_into().ok()?) as usize,
+                    u32::from_be_bytes(data[4..8].try_into().ok()?) as usize,
+                );
+                if data[8] != 8 || data[9] != 6 || data[12] != 0 {
+                    return None;
+                }
+            }
+            b"IDAT" => idat.extend_from_slice(data),
+            _ => {}
+        }
+        pos += 12 + len;
+    }
+    let (w, h) = dims;
+    let mut raw = Vec::new();
+    flate2::read::ZlibDecoder::new(&idat[..]).read_to_end(&mut raw).ok()?;
+    let stride = w * 4;
+    if raw.len() < (stride + 1) * h {
+        return None;
+    }
+    let mut img = vec![0u8; stride * h];
+    for y in 0..h {
+        let f = raw[y * (stride + 1)];
+        for i in 0..stride {
+            let x = raw[y * (stride + 1) + 1 + i];
+            let a = if i >= 4 { img[y * stride + i - 4] } else { 0 };
+            let up = if y > 0 { img[(y - 1) * stride + i] } else { 0 };
+            let c = if i >= 4 && y > 0 { img[(y - 1) * stride + i - 4] } else { 0 };
+            img[y * stride + i] = match f {
+                0 => x,
+                1 => x.wrapping_add(a),
+                2 => x.wrapping_add(up),
+                3 => x.wrapping_add(((u16::from(a) + u16::from(up)) / 2) as u8),
+                4 => {
+                    let (p, pa, pb, pc) =
+                        (i32::from(a) + i32::from(up) - i32::from(c), i32::from(a), i32::from(up), i32::from(c));
+                    let (da, db, dc) = ((p - pa).abs(), (p - pb).abs(), (p - pc).abs());
+                    x.wrapping_add(if da <= db && da <= dc {
+                        a
+                    } else if db <= dc {
+                        up
+                    } else {
+                        c
+                    })
+                }
+                _ => return None,
+            };
+        }
+    }
+    let out_h = 40usize;
+    let out_w = (w * out_h / h).max(1);
+    let mut px = Vec::with_capacity(out_w * out_h * 4);
+    for oy in 0..out_h {
+        for ox in 0..out_w {
+            let (x0, x1, y0, y1) = (
+                ox * w / out_w,
+                ((ox + 1) * w / out_w).max(ox * w / out_w + 1),
+                oy * h / out_h,
+                ((oy + 1) * h / out_h).max(oy * h / out_h + 1),
+            );
+            let (mut s, mut n) = ([0f32; 4], 0f32);
+            for y in y0..y1.min(h) {
+                for x in x0..x1.min(w) {
+                    let a = f32::from(img[y * stride + x * 4 + 3]);
+                    for k in 0..3 {
+                        s[k] += f32::from(img[y * stride + x * 4 + k]) * a;
+                    }
+                    s[3] += a;
+                    n += 1.0;
+                }
+            }
+            let a = s[3] / n.max(1.0);
+            for k in 0..3 {
+                px.push(if s[3] > 0.0 { (s[k] / s[3]) as u8 } else { 0 });
+            }
+            px.push(a as u8);
+        }
+    }
+    Some(egui::ColorImage::from_rgba_unmultiplied([out_w, out_h], &px))
+}
+
+/// Opens the window and returns when it is closed.
+pub fn open(o: &Options, built: Built, verbose: bool) -> Result<ExitCode, String> {
+    let name = basename(&o.image);
+    let (w, h) = (built.data["width"].as_f64().unwrap_or(1.0), built.data["height"].as_f64().unwrap_or(1.0));
+    let (tx, rx) = channel();
+    let sha: Arc<OnceLock<String>> = Arc::new(OnceLock::new());
+    {
+        let (sha, path) = (sha.clone(), o.image.clone());
+        std::thread::spawn(move || {
+            if let Ok(s) = crate::identify::sha256(&path) {
+                let _ = sha.set(s);
+            }
+        });
+    }
+    let opened_in = built.started.elapsed();
+    if verbose {
+        for (n, t) in &built.steps {
+            eprintln!("{n:<30} {:>9.1} ms", t.as_secs_f64() * 1000.0);
+        }
+    }
+    eprintln!(
+        "{} detections; the window is ready {:.2} s after the start. Nothing is asked until you press Query.",
+        built.data["detections"],
+        opened_in.as_secs_f64()
+    );
+    let app = App {
+        built,
+        name: name.clone(),
+        image_path: o.image.clone(),
+        offline: o.offline,
+        view: View { cx: (w + 1.0) / 2.0, cy: (h + 1.0) / 2.0, zoom: 1.0 },
+        fitted: false,
+        texture: None,
+        texture_nearest: false,
+        stretch: Stretch::Auto,
+        invert: false,
+        show_det: false,
+        show_cat: false,
+        show_labels: false,
+        sel: None,
+        find: String::new(),
+        sha,
+        results: HashMap::new(),
+        job: None,
+        next_id: 1,
+        tx,
+        rx,
+        message: None,
+        logo: None,
+        hover: None,
+        opened_in,
+        keys_open: false,
+        touched: false,
+        canvas_centre: (0.0, 0.0),
+        canvas_size: (0.0, 0.0),
+        tab: Tab::Catalogues,
+        focus_find: false,
+    };
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_title(format!("Astrocrab View - {name}"))
+        .with_inner_size([1280.0, 800.0])
+        .with_min_inner_size([720.0, 480.0])
+        .with_drag_and_drop(true);
+    if let Some(ic) = decode_logo() {
+        viewport = viewport.with_icon(egui::IconData {
+            rgba: ic.pixels().iter().flat_map(|c| c.to_array()).collect(),
+            width: ic.resolution()[0] as u32,
+            height: ic.resolution()[1] as u32,
+        });
+    }
+    let options = eframe::NativeOptions { viewport, ..Default::default() };
+    eframe::run_native(
+        "astrocrab-view",
+        options,
+        Box::new(|cc| {
+            style(&cc.egui_ctx);
+            Ok(Box::new(app))
+        }),
+    )
+    .map_err(|e| format!("the window could not be opened: {e}"))?;
+    Ok(ExitCode::SUCCESS)
+}
+
+fn style(ctx: &egui::Context) {
+    let mut fonts = egui::FontDefinitions::default();
+    fonts.font_data.insert(
+        "dejavu".into(),
+        Arc::new(egui::FontData::from_static(include_bytes!("../../assets/fonts/DejaVuSans.ttf"))),
+    );
+    fonts.font_data.insert(
+        "dejavu-bold".into(),
+        Arc::new(egui::FontData::from_static(include_bytes!("../../assets/fonts/DejaVuSans-Bold.ttf"))),
+    );
+    fonts.families.entry(egui::FontFamily::Proportional).or_default().insert(0, "dejavu".into());
+    fonts.families.insert(egui::FontFamily::Name("bold".into()), vec!["dejavu-bold".into()]);
+    ctx.set_fonts(fonts);
+    let mut v = egui::Visuals::light();
+    v.panel_fill = Color32::WHITE;
+    v.window_fill = Color32::WHITE;
+    v.extreme_bg_color = Color32::WHITE;
+    v.faint_bg_color = SOFT;
+    v.override_text_color = Some(INK);
+    v.hyperlink_color = BLUE;
+    v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, RULE);
+    v.widgets.inactive.bg_stroke = Stroke::new(1.0, RULE);
+    v.selection.bg_fill = SOFT;
+    v.selection.stroke = Stroke::new(1.0, BLUE);
+    for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
+        w.corner_radius = egui::CornerRadius::same(4);
+    }
+    v.widgets.inactive.weak_bg_fill = Color32::WHITE;
+    v.widgets.hovered.weak_bg_fill = SOFT;
+    ctx.set_visuals(v);
+    ctx.global_style_mut(|s| {
+        s.spacing.item_spacing = Vec2::new(8.0, 6.0);
+        s.spacing.button_padding = Vec2::new(10.0, 4.0);
+        s.spacing.interact_size.y = 26.0;
+        for (t, size) in [
+            (egui::TextStyle::Body, 14.0),
+            (egui::TextStyle::Button, 13.5),
+            (egui::TextStyle::Small, 12.0),
+            (egui::TextStyle::Monospace, 13.0),
+        ] {
+            if let Some(f) = s.text_styles.get_mut(&t) {
+                f.size = size;
+            }
+        }
+    });
+}
+
+fn num(v: &Value) -> Option<f64> {
+    v.as_f64().filter(|n| n.is_finite())
+}
+
+fn fmt(v: &Value, digits: usize) -> String {
+    num(v).map_or_else(|| "-".to_string(), |n| format!("{n:.digits$}"))
+}
+
+impl App {
+    fn marks(&self) -> &[Value] {
+        self.built.data["marks"].as_array().map_or(&[], Vec::as_slice)
+    }
+    fn pins(&self) -> &[Value] {
+        self.built.data["pins"].as_array().map_or(&[], Vec::as_slice)
+    }
+    fn size(&self) -> (usize, usize) {
+        (
+            self.built.data["width"].as_u64().unwrap_or(1) as usize,
+            self.built.data["height"].as_u64().unwrap_or(1) as usize,
+        )
+    }
+    fn has_sky(&self) -> bool {
+        self.built.data["arcsec_per_pixel"].as_f64().is_some() && self.built.data["no_sky"].is_null()
+    }
+    fn sky_at(&self, x: f64, y: f64) -> Option<(f64, f64)> {
+        self.built.grid.as_ref().map(|g: &Grid| g.at(x, y))
+    }
+    fn mark_xy(&self, i: usize) -> Option<(f64, f64)> {
+        let p = &self.marks()[i]["position"];
+        Some((num(&p["x"])?, num(&p["y"])?))
+    }
+    fn visible(&self, i: usize) -> bool {
+        match self.marks()[i]["class"].as_str() {
+            Some("detection") => self.show_det,
+            _ => self.show_cat,
+        }
+    }
+
+    fn build_texture(&mut self, ctx: &egui::Context) {
+        let (w, h) = self.size();
+        let bin = self.built.bin;
+        let (dw, dh) = (w.div_ceil(bin), h.div_ceil(bin));
+        let mut rgba = Vec::with_capacity(dw * dh * 4);
+        let how = if bin == 1 { self.stretch } else { Stretch::Auto };
+        let range = (how != Stretch::Auto).then(|| percentiles(&self.built.pixels, 0.01, 0.995)).flatten();
+        for j in 0..dh {
+            for i in 0..dw {
+                let k = j * dw + i;
+                let mut g = self.built.grey[k];
+                if let Some((lo, hi)) = range {
+                    let (row, col) = (h - 1 - j, i);
+                    let v = self.built.pixels[row * w + col];
+                    g = if v.is_finite() {
+                        (stretch_grey(f64::from(v - lo) / f64::from((hi - lo).max(f32::MIN_POSITIVE)), how) * 255.0)
+                            as u8
+                    } else {
+                        0
+                    };
+                }
+                if self.invert {
+                    g = 255 - g;
+                }
+                rgba.extend([g, g, g, if self.built.solid[k] { 255 } else { 0 }]);
+            }
+        }
+        let img = egui::ColorImage::from_rgba_unmultiplied([dw, dh], &rgba);
+        let opts = if self.texture_nearest { egui::TextureOptions::NEAREST } else { egui::TextureOptions::LINEAR };
+        match &mut self.texture {
+            Some(t) => t.set(img, opts),
+            None => self.texture = Some(ctx.load_texture("image", img, opts)),
+        }
+    }
+
+    fn pick(&self, x: f64, y: f64, radius: f64) -> Vec<Cand> {
+        let mut c: Vec<(f64, Cand)> = vec![];
+        for i in 0..self.marks().len() {
+            if let Some((mx, my)) = self.mark_xy(i) {
+                let d = ((mx - x).powi(2) + (my - y).powi(2)).sqrt();
+                if d <= radius {
+                    c.push((d, Cand::Mark(i)));
+                }
+            }
+        }
+        for (i, p) in self.pins().iter().enumerate() {
+            if let (Some(px), Some(py)) = (num(&p["x"]), num(&p["y"])) {
+                let d = ((px - x).powi(2) + (py - y).powi(2)).sqrt();
+                if d <= radius {
+                    c.push((d, Cand::Pin(i)));
+                }
+            }
+        }
+        c.sort_by(|a, b| a.0.total_cmp(&b.0));
+        c.into_iter().map(|c| c.1).collect()
+    }
+
+    fn select_at(&mut self, x: f64, y: f64, radius: f64) {
+        let cands = self.pick(x, y, radius);
+        let chosen = cands.first().copied().filter(|_| cands.len() == 1);
+        self.sel = Some(Sel { x, y, cands, chosen });
+        self.message = None;
+    }
+
+    fn select_mark(&mut self, i: usize, centre: bool) {
+        if let Some((x, y)) = self.mark_xy(i) {
+            self.sel = Some(Sel { x, y, cands: vec![Cand::Mark(i)], chosen: Some(Cand::Mark(i)) });
+            if centre {
+                self.view.cx = x;
+                self.view.cy = y;
+                self.view.zoom = self.view.zoom.max(4.0);
+            }
+        }
+    }
+
+    /// The position that a query would be about: the measured centre of the chosen source, or the pixel that was clicked.
+    fn target(&self) -> Option<(f64, f64, String)> {
+        let s = self.sel.as_ref()?;
+        match s.chosen {
+            Some(Cand::Mark(i)) => {
+                let (x, y) = self.mark_xy(i)?;
+                Some((x, y, format!("mark {} at {x:.3},{y:.3}", self.marks()[i]["name"].as_str().unwrap_or("?"))))
+            }
+            Some(Cand::Pin(i)) => {
+                let p = &self.pins()[i];
+                let (x, y) = (num(&p["x"])?, num(&p["y"])?);
+                Some((x, y, format!("pixel {x:.3},{y:.3}")))
+            }
+            None if s.cands.len() > 1 => None,
+            None => Some((s.x, s.y, format!("pixel {:.3},{:.3}", s.x, s.y))),
+        }
+    }
+
+    fn query_blocker(&self) -> Option<String> {
+        if self.offline {
+            return Some("Offline: --offline was given, so nothing is ever asked.".into());
+        }
+        if !self.has_sky() {
+            return Some("This image has no usable place in the sky, so there is nothing to ask a catalogue.".into());
+        }
+        if let Some(s) = &self.sel
+            && s.cands.len() > 1
+            && s.chosen.is_none()
+        {
+            return Some("Several sources are near the click. Choose one, or click again on the background.".into());
+        }
+        let Some((x, y, _)) = self.target() else { return Some("Select a source or a pixel first.".into()) };
+        let (w, h) = self.size();
+        if pixel_of(x, y, w, h).is_none() {
+            return Some("That position is outside the image.".into());
+        }
+        if self.job.is_some() {
+            return Some("A query is running. Cancel it (Esc) or wait.".into());
+        }
+        None
+    }
+
+    fn ask(&mut self, ctx: &egui::Context) {
+        if self.query_blocker().is_some() {
+            return;
+        }
+        let Some((x, y, what)) = self.target() else { return };
+        let key = format!("{}|{}|{x:.3}|{y:.3}", self.name, self.built.part);
+        let id = self.next_id;
+        self.next_id += 1;
+        self.results.insert(key.clone(), QueryState::Running { since: Instant::now() });
+        self.job = Some(start_job(&self.image_path, x, y, key, id, self.tx.clone(), ctx.clone()));
+        self.message = Some(format!("Asking about {what}."));
+    }
+
+    fn cancel(&mut self) {
+        if let Some(j) = self.job.take() {
+            j.cancel();
+            self.results.insert(j.key.clone(), QueryState::Cancelled);
+            self.message = Some("Query cancelled. Nothing from it is kept.".into());
+        }
+    }
+
+    fn poll(&mut self) {
+        while let Ok(r) = self.rx.try_recv() {
+            // A reply counts only if it is the one of the job that is still running, and it is kept under its own key.
+            let current = self.job.as_ref().is_some_and(|j| j.id == r.id);
+            if !current {
+                continue;
+            }
+            self.job = None;
+            let state = match r.result {
+                Ok(doc) => QueryState::Done(Box::new(doc)),
+                Err(e) => QueryState::Failed(e),
+            };
+            self.results.insert(r.key, state);
+            self.message = None;
+        }
+    }
+
+    fn detections(&self) -> Vec<merge::Det> {
+        self.marks()
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| m["measured"].is_object())
+            .map(|(i, m)| merge::Det {
+                mark: i,
+                name: m["name"].as_str().unwrap_or("").to_string(),
+                x: m["position"]["x"].as_f64().unwrap_or(f64::NAN),
+                y: m["position"]["y"].as_f64().unwrap_or(f64::NAN),
+                position: Some(crate::geo::Position {
+                    ra: m["position"]["ra"].as_f64().unwrap_or(f64::NAN),
+                    dec: m["position"]["dec"].as_f64().unwrap_or(f64::NAN),
+                })
+                .filter(|p| p.ra.is_finite() && p.dec.is_finite()),
+            })
+            .collect()
+    }
+
+    /// The saved or live reports of the selection, in the shape of the page.
+    fn reports_of(&self, c: Option<Cand>) -> Vec<Value> {
+        match c {
+            Some(Cand::Mark(i)) => self.marks()[i]["reports"].as_array().cloned().unwrap_or_default(),
+            Some(Cand::Pin(i)) => vec![self.pins()[i]["report"].clone()],
+            None => vec![],
+        }
+    }
+
+    fn live_report(&self, key: &str) -> Option<Result<Value, String>> {
+        let QueryState::Done(doc) = self.results.get(key)? else { return None };
+        // The answer must be about the position that was asked, whatever else is true of it
+        let mut at = key.rsplit('|');
+        let (ky, kx) = (at.next()?.parse::<f64>().ok()?, at.next()?.parse::<f64>().ok()?);
+        let (ax, ay) = (doc["request"]["fits"]["x"].as_f64(), doc["request"]["fits"]["y"].as_f64());
+        match (ax, ay) {
+            (Some(ax), Some(ay)) if (ax - kx).abs() < 0.01 && (ay - ky).abs() < 0.01 => {}
+            _ => {
+                return Some(Err(format!(
+                    "the answer is about another pixel ({:?}, {:?}) than the one asked ({kx}, {ky})",
+                    ax, ay
+                )));
+            }
+        }
+        let sha = self.sha.get()?;
+        let dets = self.detections();
+        let field = merge::Field {
+            sha256: sha,
+            part: self.built.part,
+            width: self.size().0 as f64,
+            height: self.size().1 as f64,
+            grid: self.built.grid.as_ref(),
+            detections: &dets,
+        };
+        Some(merge::merge(doc, "this query", &field).map(|(_, r)| r))
+    }
+}
+
+fn small(s: impl Into<String>) -> egui::RichText {
+    egui::RichText::new(s).color(MUTED).size(12.5)
+}
+
+fn mono(s: impl Into<String>) -> egui::RichText {
+    egui::RichText::new(s).monospace().size(13.0)
+}
+
+fn bold(s: impl Into<String>) -> egui::RichText {
+    egui::RichText::new(s).family(egui::FontFamily::Name("bold".into())).color(INK)
+}
+
+fn field_row(ui: &mut egui::Ui, label: &str, value: String, note: Option<&str>) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().interact_size.y = 18.0;
+        ui.allocate_ui_with_layout(Vec2::new(46.0, 18.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            ui.set_min_size(Vec2::new(46.0, 18.0));
+            ui.label(small(label));
+        });
+        ui.label(egui::RichText::new(value).size(13.5));
+        if let Some(n) = note {
+            ui.label(small(n));
+        }
+    });
+}
+
+/// A button that is the one thing to press on its panel.
+fn main_button(ui: &mut egui::Ui, enabled: bool, text: &str) -> egui::Response {
+    ui.add_enabled(enabled, egui::Button::new(egui::RichText::new(text).color(Color32::WHITE).strong()).fill(ACCENT))
+}
+
+/// The answers of one report, one row per object and per service, aligned: service, object and what is known of it, separation.
+fn report_view(ui: &mut egui::Ui, rep: &Value, live: bool, copied: &mut Option<String>) {
+    let when = rep["when"]
+        .as_str()
+        .map(|w| w.chars().take(16).collect::<String>().replace('T', " "))
+        .unwrap_or_else(|| "date unknown".into());
+    ui.label(small(if live {
+        format!("Answered by the services just now ({when} UTC)")
+    } else {
+        format!("Saved report {} · answered {when} UTC · nothing was asked now", rep["file"].as_str().unwrap_or(""))
+    }));
+    ui.add_space(4.0);
+    let rows = rep["rows"].as_array().map_or(&[][..], Vec::as_slice);
+    if rows.is_empty() {
+        ui.label("No compatible or near object in the answers.");
+    }
+    for r in rows {
+        ui.horizontal_top(|ui| {
+            ui.allocate_ui_with_layout(Vec2::new(60.0, 18.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.set_min_size(Vec2::new(60.0, 18.0));
+                ui.label(small(service_name(r)));
+            });
+            ui.vertical(|ui| {
+                ui.set_width((ui.available_width() - 56.0).max(80.0));
+                ui.label(egui::RichText::new(r["name"].as_str().unwrap_or("-")).size(13.5));
+                let mut parts: Vec<String> = vec![];
+                if let Some(k) = r["kind"].as_str() {
+                    parts.push(k.to_string());
+                }
+                if let Some(c) = r["class"].as_str() {
+                    parts.push(format!("class {c}"));
+                }
+                if let Some(sg) = num(&r["sigma"]) {
+                    parts.push(format!("separation {sg:.2} σ"));
+                }
+                parts.push(
+                    match r["compatible"].as_bool() {
+                        Some(true) => "compatible with the position",
+                        Some(false) => "neighbour",
+                        None => "position only",
+                    }
+                    .to_string(),
+                );
+                ui.label(small(parts.join(" · ")));
+                if let Some(l) = r["link"]["url"].as_str() {
+                    let what =
+                        if r["link"]["kind"] == "record" { "Copy record link" } else { "Copy position search link" };
+                    if ui.link(egui::RichText::new(what).size(12.0).color(ACCENT)).clicked() {
+                        *copied = Some(l.to_string());
+                    }
+                }
+            });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
+                ui.label(mono(format!("{}″", fmt(&r["sep"], 2))));
+            });
+        });
+        ui.separator();
+    }
+    let unanswered: Vec<&str> =
+        rep["unanswered"].as_array().map_or(vec![], |a| a.iter().filter_map(Value::as_str).collect());
+    let silent: Vec<&str> = rep["svc"].as_array().map_or(vec![], |a| {
+        a.iter().filter(|s| s["class"] == "no_answer").filter_map(|s| s["title"].as_str()).collect()
+    });
+    let mut names = silent.clone();
+    names.extend(unanswered.iter().filter(|n| !silent.iter().any(|s| s.eq_ignore_ascii_case(n))));
+    if !names.is_empty() {
+        ui.colored_label(
+            ACCENT,
+            format!("{} did not respond. A missing object says nothing about what they hold.", names.join(", ")),
+        );
+    }
+    if let Some(sv) = rep["svc"].as_array().filter(|a| !a.is_empty()) {
+        egui::CollapsingHeader::new(small(format!("Services ({})", sv.len()))).id_salt(ui.next_auto_id()).show(
+            ui,
+            |ui| {
+                for s in sv {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.add_sized([70.0, 16.0], egui::Label::new(small(s["title"].as_str().unwrap_or("?"))));
+                        ui.label(small(format!(
+                            "{} {}",
+                            s["class"].as_str().unwrap_or("").replace('_', " "),
+                            s["why"].as_str().unwrap_or("")
+                        )));
+                    });
+                }
+            },
+        );
+    }
+}
+
+/// A short name for the column of services: the identifier of the source, in capitals if it is an acronym.
+fn service_name(r: &Value) -> String {
+    let src = r["src"].as_str().unwrap_or("");
+    if src.is_empty() {
+        return r["title"].as_str().unwrap_or("?").chars().take(10).collect();
+    }
+    if src.len() <= 5 {
+        return src.to_uppercase();
+    }
+    let mut c = src.chars();
+    c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+}
+
+fn strip<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let v = &mut ui.style_mut().visuals;
+    v.override_text_color = Some(STRIP_TEXT);
+    v.widgets.inactive.bg_stroke = Stroke::NONE;
+    v.widgets.hovered.bg_stroke = Stroke::NONE;
+    v.widgets.open.bg_stroke = Stroke::NONE;
+    v.widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
+    v.widgets.inactive.fg_stroke = Stroke::new(1.0, STRIP_TEXT);
+    v.widgets.hovered.weak_bg_fill = Color32::from_white_alpha(34);
+    v.widgets.hovered.fg_stroke = Stroke::new(1.0, Color32::WHITE);
+    v.widgets.active.weak_bg_fill = Color32::from_white_alpha(60);
+    v.widgets.open.weak_bg_fill = Color32::from_white_alpha(34);
+    v.selection.bg_fill = Color32::WHITE;
+    v.selection.stroke = Stroke::new(1.0, INK);
+    add(ui)
+}
+
+impl eframe::App for App {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        self.poll();
+        if self.logo.is_none() {
+            self.logo = decode_logo().map(|i| ctx.load_texture("logo", i, egui::TextureOptions::LINEAR));
+        }
+        if self.texture.is_none() {
+            self.build_texture(&ctx);
+        }
+        self.drops(&ctx);
+        self.keys(&ctx);
+
+        // ---- Header
+        egui::Panel::top("top")
+            .exact_size(46.0)
+            .frame(
+                egui::Frame::new()
+                    .fill(Color32::WHITE)
+                    .inner_margin(egui::Margin::symmetric(14, 0))
+                    .stroke(Stroke::new(1.0, RULE)),
+            )
+            .show(ui, |ui| {
+                ui.horizontal_centered(|ui| {
+                    if let Some(l) = &self.logo {
+                        let r = l.resolution();
+                        ui.add(egui::Image::new(l).fit_to_exact_size(Vec2::new(r[0] as f32 * 0.8, r[1] as f32 * 0.8)));
+                    }
+                    ui.label(egui::RichText::new("astrocrab").monospace().size(19.0).color(INK));
+                    ui.separator();
+                    ui.label(mono(self.name.clone()));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.button(egui::RichText::new("Keys").size(13.0)).clicked() {
+                            self.keys_open = !self.keys_open;
+                        }
+                        let (t, c) = if self.offline {
+                            ("Offline: nothing is asked", MUTED)
+                        } else {
+                            ("Nothing is asked until you press Query", MUTED)
+                        };
+                        ui.label(egui::RichText::new(t).color(c).size(12.5));
+                    });
+                });
+            });
+
+        // ---- The side panel: light, as the page
+        let side_w = (ui.available_width() * 0.36).clamp(300.0, 420.0);
+        egui::Panel::right("side")
+            .default_size(side_w)
+            .min_size(280.0)
+            .frame(
+                egui::Frame::new()
+                    .fill(Color32::WHITE)
+                    .inner_margin(egui::Margin::symmetric(16, 8))
+                    .stroke(Stroke::new(1.0, RULE)),
+            )
+            .show(ui, |ui| {
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.side(ui, &ctx));
+            });
+
+        // ---- The stage: tools, image, bar
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(STAGE)).show(ui, |ui| {
+            egui::Panel::top("tools")
+                .exact_size(36.0)
+                .frame(egui::Frame::new().fill(STRIP).inner_margin(egui::Margin::symmetric(8, 0)))
+                .show(ui, |ui| {
+                    strip(ui, |ui| {
+                        ui.horizontal_centered(|ui| self.tools(ui, &ctx));
+                    });
+                });
+            egui::Panel::bottom("bottom")
+                .exact_size(30.0)
+                .frame(egui::Frame::new().fill(STRIP).inner_margin(egui::Margin::symmetric(12, 0)))
+                .show(ui, |ui| {
+                    strip(ui, |ui| {
+                        ui.horizontal_centered(|ui| self.bar(ui));
+                    });
+                });
+            egui::CentralPanel::default().frame(egui::Frame::new().fill(STAGE)).show(ui, |ui| self.canvas(ui, &ctx));
+        });
+        if self.job.is_some() {
+            ctx.request_repaint_after(Duration::from_millis(250));
+        }
+    }
+}
+
+impl App {
+    fn drops(&mut self, ctx: &egui::Context) {
+        // Dropped files open in their own window (another process), so this one keeps its state.
+        let dropped: Vec<std::path::PathBuf> =
+            ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
+        for p in dropped {
+            let mut c = Command::new(program());
+            c.arg("view").arg("--window").arg(&p).stdin(Stdio::null());
+            if self.offline {
+                c.arg("--offline");
+            }
+            match c.spawn() {
+                Ok(child) => {
+                    std::thread::spawn(move || {
+                        let mut child = child;
+                        let _ = child.wait();
+                    });
+                    self.message = Some(format!("Opened {} in a new window.", basename(&p.to_string_lossy())));
+                }
+                Err(e) => self.message = Some(format!("Could not open that file: {e}")),
+            }
+        }
+    }
+
+    fn keys(&mut self, ctx: &egui::Context) {
+        if ctx.egui_wants_keyboard_input() {
+            return;
+        }
+        let (fit, one, d, c, l, inv, q, esc, copy, slash, help, export) = ctx.input(|i| {
+            (
+                i.key_pressed(egui::Key::Num0) || i.key_pressed(egui::Key::F),
+                i.key_pressed(egui::Key::Num1),
+                i.key_pressed(egui::Key::D),
+                i.key_pressed(egui::Key::C) && !i.modifiers.command,
+                i.key_pressed(egui::Key::L),
+                i.key_pressed(egui::Key::I),
+                i.key_pressed(egui::Key::Q),
+                i.key_pressed(egui::Key::Escape),
+                i.modifiers.command && i.key_pressed(egui::Key::C),
+                i.key_pressed(egui::Key::Slash) && !i.modifiers.shift,
+                i.key_pressed(egui::Key::Questionmark),
+                i.modifiers.command && i.key_pressed(egui::Key::E),
+            )
+        });
+        if fit {
+            self.fitted = false;
+        }
+        if one {
+            self.view.zoom = 1.0;
+            self.touched = true;
+        }
+        if d {
+            self.show_det = !self.show_det;
+        }
+        if c {
+            self.show_cat = !self.show_cat;
+        }
+        if l {
+            self.show_labels = !self.show_labels;
+        }
+        if inv {
+            self.invert = !self.invert;
+            self.texture = None;
+        }
+        if q {
+            self.ask(ctx);
+        }
+        if export && self.sel.is_some() {
+            self.message = Some(match self.save_selection() {
+                Ok(p) => format!("Saved {p}"),
+                Err(e) => format!("Not saved: {e}"),
+            });
+        }
+        if help {
+            self.keys_open = !self.keys_open;
+        }
+        if slash {
+            self.focus_find = true;
+        }
+        if esc {
+            if self.job.is_some() {
+                self.cancel();
+            } else {
+                self.sel = None;
+            }
+        }
+        if copy && let Some(t) = self.coords_text() {
+            ctx.copy_text(t);
+            self.message = Some("Coordinates copied.".into());
+        }
+    }
+
+    fn tools(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        let centre = self.canvas_centre;
+        let limits = (0.02, 256.0);
+        if ui.button("−").clicked() {
+            self.view.zoom_at(centre, centre, 0.8, limits);
+            self.touched = true;
+        }
+        ui.label(mono(format!("{:.1}×", self.view.zoom)).color(STRIP_DIM));
+        if ui.button("+").clicked() {
+            self.view.zoom_at(centre, centre, 1.25, limits);
+            self.touched = true;
+        }
+        if ui.button("Fit").clicked() {
+            self.fitted = false;
+        }
+        if ui.button("1:1").clicked() {
+            self.view.zoom = 1.0;
+            self.touched = true;
+        }
+        let before = (self.stretch, self.invert);
+        ui.add_enabled_ui(self.built.bin == 1, |ui| {
+            ui.menu_button("Stretch", |ui| {
+                ui.selectable_value(&mut self.stretch, Stretch::Auto, "Auto");
+                ui.selectable_value(&mut self.stretch, Stretch::Linear, "Linear");
+                ui.selectable_value(&mut self.stretch, Stretch::Log, "Log");
+                ui.selectable_value(&mut self.stretch, Stretch::Asinh, "Asinh");
+            });
+        });
+        ui.toggle_value(&mut self.invert, "Invert");
+        if before != (self.stretch, self.invert) {
+            self.texture = None;
+            ctx.request_repaint();
+        }
+        ui.menu_button("Marks", |ui| {
+            ui.checkbox(&mut self.show_det, "Detections (D)");
+            ui.checkbox(&mut self.show_cat, "Catalogue objects (C)");
+            ui.checkbox(&mut self.show_labels, "Labels (L)");
+        });
+    }
+
+    fn bar(&mut self, ui: &mut egui::Ui) {
+        let (w, h) = self.size();
+        let spp = self.built.data["arcsec_per_pixel"].as_f64();
+        ui.label(mono(format!("{w} × {h} px")).color(STRIP_TEXT));
+        ui.separator();
+        let text = match self.hover {
+            Some((x, y)) if pixel_of(x, y, w, h).is_some() => {
+                let pix = pixel_of(x, y, w, h);
+                let v = pix.map(|(i, j)| self.built.pixels[(j - 1) * w + (i - 1)]);
+                let sky = self.sky_at(x, y).filter(|_| pix.is_some());
+                let mut t = format!("X {x:.3}  Y {y:.3}");
+                if let Some(v) = v {
+                    t += &format!("  value {v:.4}");
+                }
+                if let Some((r, d)) = sky {
+                    t += &format!("  RA {r:.5}  Dec {d:+.5}");
+                }
+                t
+            }
+            _ => spp.map_or("no sky position: pixels only".to_string(), |s| format!("{s:.3}″/px")),
+        };
+        ui.label(mono(text).color(STRIP_TEXT));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let n = self.built.data["detections"].as_u64().unwrap_or(0);
+            ui.label(mono(format!("{n} detections")).color(STRIP_TEXT));
+        });
+    }
+
+    fn coords_text(&self) -> Option<String> {
+        let (x, y, _) = self.target().or_else(|| self.sel.as_ref().map(|s| (s.x, s.y, String::new())))?;
+        match self.sky_at(x, y) {
+            Some((ra, dec)) => Some(format!("{ra:.6} {dec:+.6}  ({})  pixel {x:.3},{y:.3}", sexagesimal(ra, dec))),
+            None => Some(format!("pixel {x:.3},{y:.3}")),
+        }
+    }
+
+    fn command_text(&self) -> Option<String> {
+        let (x, y, _) = self.target()?;
+        let n = shell_word(&self.name)?;
+        Some(format!("astrocrab identify {n} --pixel {x:.3} {y:.3}"))
+    }
+
+    fn canvas(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        let (w, h) = self.size();
+        let rect = ui.available_rect_before_wrap();
+        let resp = ui.allocate_rect(rect, Sense::click_and_drag());
+        let centre = (f64::from(rect.center().x), f64::from(rect.center().y));
+        self.canvas_centre = centre;
+        let size = (f64::from(rect.width()), f64::from(rect.height()));
+        if !self.fitted || (!self.touched && self.canvas_size != size) {
+            self.view = View::fit(w as f64, h as f64, size);
+            self.fitted = true;
+            self.touched = false;
+        }
+        self.canvas_size = size;
+        let limits = (0.02, 256.0);
+        if resp.hovered() {
+            let (scroll, pinch, ptr) = ctx.input(|i| (i.smooth_scroll_delta.y, i.zoom_delta(), i.pointer.hover_pos()));
+            let factor = f64::from(pinch) * (f64::from(scroll) * 0.0025).exp();
+            if (factor - 1.0).abs() > 1e-9
+                && let Some(p) = ptr
+            {
+                self.view.zoom_at(centre, (f64::from(p.x), f64::from(p.y)), factor, limits);
+                self.touched = true;
+            }
+        }
+        if resp.dragged() {
+            let d = resp.drag_delta();
+            self.view.cx -= f64::from(d.x) / self.view.zoom;
+            self.view.cy += f64::from(d.y) / self.view.zoom;
+            self.touched = true;
+        }
+        self.hover = resp.hover_pos().map(|p| self.view.to_fits(centre, (f64::from(p.x), f64::from(p.y))));
+        let nearest = self.view.zoom >= 2.0;
+        if nearest != self.texture_nearest {
+            self.texture_nearest = nearest;
+            self.texture = None;
+        }
+        if resp.clicked()
+            && let Some(p) = resp.interact_pointer_pos()
+        {
+            let (x, y) = self.view.to_fits(centre, (f64::from(p.x), f64::from(p.y)));
+            self.select_at(x, y, PICK_SCREEN / self.view.zoom);
+        }
+        if !ctx.egui_wants_keyboard_input() {
+            let (l, r, plus, minus) = ctx.input(|i| {
+                (
+                    i.key_pressed(egui::Key::ArrowLeft),
+                    i.key_pressed(egui::Key::ArrowRight),
+                    i.key_pressed(egui::Key::Plus) || i.key_pressed(egui::Key::Equals),
+                    i.key_pressed(egui::Key::Minus),
+                )
+            });
+            if plus {
+                self.view.zoom_at(centre, centre, 1.25, limits);
+                self.touched = true;
+            }
+            if minus {
+                self.view.zoom_at(centre, centre, 0.8, limits);
+                self.touched = true;
+            }
+            if l || r {
+                self.step(if r { 1 } else { -1 });
+            }
+        }
+        let painter = ui.painter_at(rect);
+        if let Some(t) = &self.texture {
+            let tl = self.view.to_screen(centre, (0.5, h as f64 + 0.5));
+            let br = self.view.to_screen(centre, (w as f64 + 0.5, 0.5));
+            let img = Rect::from_min_max(Pos2::new(tl.0 as f32, tl.1 as f32), Pos2::new(br.0 as f32, br.1 as f32));
+            painter.image(t.id(), img, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
+        }
+        let to_pos = |x: f64, y: f64| {
+            let s = self.view.to_screen(centre, (x, y));
+            Pos2::new(s.0 as f32, s.1 as f32)
+        };
+        let selected: Option<Cand> = self.sel.as_ref().and_then(|s| s.chosen);
+        let mut labels: Vec<(Pos2, String, bool)> = vec![];
+        for (i, m) in self.marks().iter().enumerate() {
+            let is_sel = selected == Some(Cand::Mark(i));
+            if !is_sel && !self.visible(i) {
+                continue;
+            }
+            let Some((x, y)) = self.mark_xy(i) else { continue };
+            let p = to_pos(x, y);
+            if !rect.expand(30.0).contains(p) {
+                continue;
+            }
+            let colour = match m["class"].as_str() {
+                Some("detection") => DETECTION,
+                Some("ambiguous") => AMBIGUOUS,
+                _ => CATALOGUE,
+            };
+            let stroke = Stroke::new(if is_sel { 2.2 } else { 1.2 }, if is_sel { ORANGE } else { colour });
+            let a = (num(&m["mark"]["a"]).unwrap_or(4.0) * self.view.zoom).clamp(4.0, 400.0) as f32;
+            let b = (num(&m["mark"]["b"]).unwrap_or(4.0) * self.view.zoom).clamp(4.0, 400.0) as f32;
+            match m["mark"]["shape"].as_str() {
+                Some("square") => {
+                    painter.rect_stroke(
+                        Rect::from_center_size(p, Vec2::splat(a.clamp(7.0, 14.0) * 2.0)),
+                        0.0,
+                        stroke,
+                        egui::StrokeKind::Middle,
+                    );
+                }
+                Some("diamond") => {
+                    let r = a.clamp(7.0, 16.0);
+                    painter.add(Shape::closed_line(
+                        vec![
+                            p + Vec2::new(0.0, -r),
+                            p + Vec2::new(r, 0.0),
+                            p + Vec2::new(0.0, r),
+                            p + Vec2::new(-r, 0.0),
+                        ],
+                        stroke,
+                    ));
+                }
+                _ => {
+                    painter.circle_stroke(p, a.max(b).max(6.0), stroke);
+                }
+            }
+            if self.show_labels || is_sel {
+                labels.push((p, m["label"].as_str().or(m["name"].as_str()).unwrap_or("").to_string(), is_sel));
+            }
+        }
+        // Labels only where they do not overlap one another; the selected one is always drawn.
+        let mut taken: Vec<Rect> = vec![];
+        labels.sort_by_key(|l| !l.2);
+        for (p, t, is_sel) in labels {
+            let r =
+                Rect::from_min_size(p + Vec2::new(10.0, -22.0), Vec2::new(7.2 * t.chars().count() as f32 + 8.0, 16.0));
+            if !is_sel && (taken.iter().any(|o| o.intersects(r)) || self.view.zoom < 1.2 && t.len() > 3) {
+                continue;
+            }
+            taken.push(r);
+            if is_sel {
+                painter.rect_filled(r, 2.0, ORANGE);
+                painter.text(r.center(), Align2::CENTER_CENTER, t, FontId::monospace(11.5), INK);
+            } else {
+                painter.text(r.left_top(), Align2::LEFT_TOP, t, FontId::monospace(11.5), STRIP_TEXT);
+            }
+        }
+        for (i, pin) in self.pins().iter().enumerate() {
+            if let (Some(x), Some(y)) = (num(&pin["x"]), num(&pin["y"])) {
+                let p = to_pos(x, y);
+                let on = selected == Some(Cand::Pin(i));
+                if !on && !self.show_det {
+                    continue;
+                }
+                let s = Stroke::new(if on { 2.2 } else { 1.2 }, ORANGE);
+                painter.line_segment([p + Vec2::new(-8.0, 0.0), p + Vec2::new(8.0, 0.0)], s);
+                painter.line_segment([p + Vec2::new(0.0, -8.0), p + Vec2::new(0.0, 8.0)], s);
+            }
+        }
+        if let Some(s) = &self.sel {
+            let p = to_pos(s.x, s.y);
+            let st = Stroke::new(1.0, Color32::from_white_alpha(210));
+            painter.line_segment([p + Vec2::new(-5.0, 0.0), p + Vec2::new(5.0, 0.0)], st);
+            painter.line_segment([p + Vec2::new(0.0, -5.0), p + Vec2::new(0.0, 5.0)], st);
+        }
+    }
+
+    /// Previous or next source in order of X among all the marks.
+    fn step(&mut self, dir: i32) {
+        let mut order: Vec<usize> = (0..self.marks().len()).filter(|&i| self.mark_xy(i).is_some()).collect();
+        order.sort_by(|&a, &b| self.mark_xy(a).unwrap().0.total_cmp(&self.mark_xy(b).unwrap().0));
+        if order.is_empty() {
+            return;
+        }
+        let at = match self.sel.as_ref().and_then(|s| s.chosen) {
+            Some(Cand::Mark(i)) => order.iter().position(|&o| o == i),
+            _ => None,
+        };
+        let next = match at {
+            Some(k) => (k as i32 + dir).rem_euclid(order.len() as i32) as usize,
+            None => 0,
+        };
+        self.select_mark(order[next], true);
+        self.touched = true;
+    }
+
+    fn find_box(&mut self, ui: &mut egui::Ui) {
+        let r = ui.add(
+            egui::TextEdit::singleline(&mut self.find).hint_text("Find by name  ( / )").desired_width(f32::INFINITY),
+        );
+        if self.focus_find {
+            r.request_focus();
+            self.focus_find = false;
+        }
+        if self.find.trim().is_empty() {
+            return;
+        }
+        let q = self.find.trim().to_lowercase();
+        let hits: Vec<usize> = (0..self.marks().len())
+            .filter(|&i| {
+                let m = &self.marks()[i];
+                ["name", "label"].iter().any(|k| m[*k].as_str().is_some_and(|s| s.to_lowercase().contains(&q)))
+            })
+            .take(8)
+            .collect();
+        if hits.is_empty() {
+            ui.label(small("No source has that name."));
+        }
+        for i in hits {
+            let m = &self.marks()[i];
+            let t = format!("{}   {}", m["name"].as_str().unwrap_or("?"), m["class"].as_str().unwrap_or(""));
+            if ui.selectable_label(false, t).clicked() {
+                self.select_mark(i, true);
+                self.touched = true;
+                self.find.clear();
+            }
+        }
+    }
+
+    fn side(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        ui.add_space(4.0);
+        self.find_box(ui);
+        ui.add_space(8.0);
+        let mut copied: Option<String> = None;
+        match self.sel.clone() {
+            None => self.field_summary(ui),
+            Some(sel) => self.selection(ui, ctx, &sel, &mut copied),
+        }
+        if let Some(u) = copied {
+            ctx.copy_text(u);
+            self.message = Some("Link copied.".into());
+        }
+        if let Some(m) = &self.message {
+            ui.add_space(6.0);
+            ui.label(egui::RichText::new(m).color(ACCENT).size(12.5));
+        }
+        ui.add_space(10.0);
+        ui.separator();
+        self.details(ui);
+    }
+
+    fn field_summary(&mut self, ui: &mut egui::Ui) {
+        let d = &self.built.data;
+        ui.label(bold("Field").size(20.0));
+        ui.add_space(2.0);
+        let n = d["detections"].as_u64().unwrap_or(0);
+        let cat = self.marks().len() as u64 - n;
+        ui.label(format!(
+            "{n} detections{}",
+            if cat > 0 { format!(" · {cat} catalogue objects") } else { String::new() }
+        ));
+        if let Some(e) = d["no_sky"].as_str() {
+            ui.add_space(4.0);
+            ui.colored_label(ACCENT, "No sky position");
+            ui.label(small(format!("{e}. Pixels and detections work; catalogues cannot be asked.")));
+        }
+        ui.add_space(6.0);
+        ui.label(small("Click a source, or any pixel, to see what is measured there and to ask the catalogues. Marks are hidden until you turn them on (Marks menu, D or C)."));
+    }
+
+    fn selection(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, sel: &Sel, copied: &mut Option<String>) {
+        let (w, h) = self.size();
+        ui.spacing_mut().item_spacing.y = 3.0;
+        if sel.cands.len() > 1 && sel.chosen.is_none() {
+            ui.label(bold("Several sources").size(20.0));
+            ui.label(small(format!("{} sources are near the click. None is chosen for you.", sel.cands.len())));
+            ui.add_space(6.0);
+            for c in &sel.cands {
+                let t = match *c {
+                    Cand::Mark(i) => {
+                        let m = &self.marks()[i];
+                        let (x, y) = self.mark_xy(i).unwrap_or((f64::NAN, f64::NAN));
+                        format!(
+                            "{}   {}   {:.2} px away",
+                            m["name"].as_str().unwrap_or("?"),
+                            m["class"].as_str().unwrap_or(""),
+                            ((x - sel.x).powi(2) + (y - sel.y).powi(2)).sqrt()
+                        )
+                    }
+                    Cand::Pin(i) => format!("saved report {i}"),
+                };
+                if ui.button(t).clicked()
+                    && let Some(s) = self.sel.as_mut()
+                {
+                    s.chosen = Some(*c);
+                }
+            }
+            return;
+        }
+        let key = self.target().map(|(x, y, _)| format!("{}|{}|{x:.3}|{y:.3}", self.name, self.built.part));
+        // Title and the one action to take it away
+        let (title, sub) = match sel.chosen {
+            Some(Cand::Mark(i)) => {
+                let m = &self.marks()[i];
+                (m["name"].as_str().unwrap_or("?").to_string(), m["class"].as_str().unwrap_or("").to_string())
+            }
+            Some(Cand::Pin(_)) => ("Pixel".to_string(), "from a saved report".to_string()),
+            None => ("Pixel".to_string(), "no source here".to_string()),
+        };
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| {
+                ui.label(bold(title).size(22.0));
+                ui.label(small(sub));
+            });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
+                let cmd = self.command_text().filter(|_| self.has_sky());
+                if main_button(ui, cmd.is_some(), "Copy command")
+                    .on_hover_text(
+                        "An `astrocrab identify` that repeats this query. Run it in the folder of the original FITS",
+                    )
+                    .clicked()
+                    && let Some(t) = cmd
+                {
+                    ctx.copy_text(t);
+                    self.message = Some(
+                        "Command copied. Run it in the folder of the original FITS, or choose the same file.".into(),
+                    );
+                }
+            });
+        });
+        ui.add_space(6.0);
+        let (x, y) = match sel.chosen {
+            Some(Cand::Mark(i)) => self.mark_xy(i).unwrap_or((sel.x, sel.y)),
+            _ => (sel.x, sel.y),
+        };
+        let inside = pixel_of(x, y, w, h);
+        match (sel.chosen, self.sky_at(x, y).filter(|_| inside.is_some())) {
+            (_, Some((ra, dec))) => {
+                field_row(ui, "RA", format!("{ra:.7}°"), None);
+                field_row(ui, "Dec", format!("{dec:+.7}°"), None);
+            }
+            _ if !self.has_sky() => {
+                ui.label(small("No sky position for this image."));
+            }
+            _ => {}
+        }
+        field_row(
+            ui,
+            "X, Y",
+            format!("{x:.3}, {y:.3}"),
+            Some(if matches!(sel.chosen, Some(Cand::Mark(_))) { "centroid" } else { "clicked position" }),
+        );
+        if let Some((i, j)) = inside {
+            field_row(
+                ui,
+                "Pixel",
+                format!("{i}, {j}"),
+                Some(&format!("value {:.5}", self.built.pixels[(j - 1) * w + (i - 1)])),
+            );
+        } else {
+            ui.colored_label(ACCENT, "This position is outside the image.");
+        }
+        if let Some(Cand::Mark(_)) = sel.chosen
+            && let Some(m) = self.mark_of(sel)
+            && let Some((mx, my)) = self.mark_xy(self.mark_index(sel).unwrap_or(0))
+        {
+            let d = ((mx - sel.x).powi(2) + (my - sel.y).powi(2)).sqrt();
+            if d > 0.005 {
+                ui.label(small(format!("The click was {d:.2} px from the centroid.")));
+            }
+            if let Some(f) = m["flags"].as_array().filter(|f| !f.is_empty()) {
+                ui.colored_label(
+                    ACCENT,
+                    format!("Flags: {}", f.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", ")),
+                );
+            }
+        }
+        ui.add_space(8.0);
+        // Tabs
+        ui.horizontal(|ui| {
+            for (t, name) in [(Tab::Catalogues, "Catalogues"), (Tab::Measurements, "Measurements")] {
+                let on = self.tab == t;
+                let r =
+                    ui.selectable_label(on, egui::RichText::new(name).color(if on { BLUE } else { MUTED }).size(14.0));
+                if r.clicked() {
+                    self.tab = t;
+                }
+            }
+        });
+        ui.separator();
+        match self.tab {
+            Tab::Measurements => self.measurements(ui, sel),
+            Tab::Catalogues => self.catalogues(ui, ctx, sel, key, copied),
+        }
+        ui.add_space(6.0);
+        ui.horizontal_wrapped(|ui| {
+            let coords = self.coords_text();
+            if ui.add_enabled(coords.is_some(), egui::Button::new("Copy coordinates")).clicked()
+                && let Some(t) = coords
+            {
+                ctx.copy_text(t);
+                self.message = Some("Coordinates copied.".into());
+            }
+            if ui.button("Save selection (JSON)").clicked() {
+                self.message = Some(match self.save_selection() {
+                    Ok(p) => format!("Saved {p}"),
+                    Err(e) => format!("Not saved: {e}"),
+                });
+            }
+        });
+    }
+
+    fn mark_index(&self, sel: &Sel) -> Option<usize> {
+        match sel.chosen {
+            Some(Cand::Mark(i)) => Some(i),
+            _ => None,
+        }
+    }
+
+    fn mark_of(&self, sel: &Sel) -> Option<Value> {
+        self.mark_index(sel).map(|i| self.marks()[i].clone())
+    }
+
+    fn measurements(&mut self, ui: &mut egui::Ui, sel: &Sel) {
+        let Some(m) = self.mark_of(sel) else {
+            ui.label(small(
+                "This is a position, not a detection, so nothing is measured here. The pixel value is above.",
+            ));
+            return;
+        };
+        let me = &m["measured"];
+        if me.is_object() {
+            egui::Grid::new("measured").num_columns(2).spacing([14.0, 4.0]).show(ui, |ui| {
+                for (k, label, dg) in [
+                    ("snr", "Signal / noise", 1),
+                    ("flux", "Flux", 5),
+                    ("flux_error", "Flux error", 5),
+                    ("fwhm_pixels", "FWHM (px)", 2),
+                    ("ellipticity", "Ellipticity", 3),
+                    ("error_pixels", "Centre error (px)", 3),
+                ] {
+                    ui.label(small(label));
+                    ui.label(mono(fmt(&me[k], dg)));
+                    ui.end_row();
+                }
+            });
+            ui.label(small("The centre error is measured. The sky position adds an assumed 0.5 arcsec of systematic error only when a query is made."));
+        } else {
+            ui.label(small("This object comes from a catalogue and was not measured in the image."));
+        }
+        for (k, label) in [
+            ("catalogue_class", "Published class"),
+            ("catalogue_match", "Catalogue match"),
+            ("ambiguity", "Ambiguity"),
+            ("redshift", "Redshift"),
+            ("magnitude", "Magnitude"),
+        ] {
+            if !m[k].is_null() {
+                let t = if m[k].is_string() { m[k].as_str().unwrap_or("").to_string() } else { m[k].to_string() };
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(small(label));
+                    ui.label(crate::model::clean(&t));
+                });
+            }
+        }
+    }
+
+    fn catalogues(
+        &mut self,
+        ui: &mut egui::Ui,
+        ctx: &egui::Context,
+        sel: &Sel,
+        key: Option<String>,
+        copied: &mut Option<String>,
+    ) {
+        let saved = self.reports_of(sel.chosen);
+        let live = key.as_ref().and_then(|k| self.live_report(k));
+        let state = key.as_ref().and_then(|k| self.results.get(k).cloned());
+        // The question first: the button, and what it will do
+        let blocker = self.query_blocker().filter(|_| !matches!(state, Some(QueryState::Running { .. })));
+        ui.horizontal(|ui| {
+            if main_button(ui, blocker.is_none(), "Query services (Q)").clicked() {
+                self.ask(ctx);
+            }
+            if self.job.is_some() && ui.button("Cancel (Esc)").clicked() {
+                self.cancel();
+            }
+        });
+        match &blocker {
+            Some(why) => {
+                ui.label(small(why.clone()));
+            }
+            None => {
+                if let Some((x, y, _)) = self.target()
+                    && let Some((ra, dec)) = self.sky_at(x, y)
+                {
+                    egui::CollapsingHeader::new(small("What will be sent")).show(ui, |ui| {
+                        ui.label(small(format!(
+                            "This position (RA {ra:.6}, Dec {dec:+.6}, ICRS) and a search radius, to the public catalogue services, and the exposure date if the header has one. No pixels, file name or header. It is asked once, now."
+                        )));
+                    });
+                }
+            }
+        }
+        if let Some(j) = &self.job
+            && Some(&j.key) != key.as_ref()
+        {
+            ui.label(small(
+                "A query for another position is still running. Its answer is kept for that position only.",
+            ));
+        }
+        ui.add_space(6.0);
+        match (&state, live) {
+            (Some(QueryState::Done(_)), Some(Ok(r))) => report_view(ui, &r, true, copied),
+            (Some(QueryState::Done(_)), Some(Err(e))) => {
+                ui.colored_label(ACCENT, format!("The answer was not joined to this field: {e}"));
+            }
+            (Some(QueryState::Running { since }), _) => {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label(format!("Waiting for the services… {} s", since.elapsed().as_secs()));
+                });
+                ui.label(small("You can select something else: this answer is kept for this position only."));
+            }
+            (Some(QueryState::Failed(e)), _) => {
+                ui.colored_label(ACCENT, format!("The query failed: {e}"));
+            }
+            (Some(QueryState::Cancelled), _) => {
+                ui.label(small("Cancelled. No answer was kept."));
+            }
+            _ => {
+                if saved.is_empty() {
+                    ui.label(small("Nothing has been asked for this position."));
+                }
+            }
+        }
+        for r in &saved {
+            ui.add_space(8.0);
+            report_view(ui, r, false, copied);
+        }
+    }
+
+    fn details(&mut self, ui: &mut egui::Ui) {
+        egui::CollapsingHeader::new(small("Field details")).show(ui, |ui| {
+            let d = &self.built.data;
+            let cat = &d["catalogue"];
+            ui.label(small(format!(
+                "Catalogue: {}{}",
+                cat["mode"].as_str().unwrap_or("offline"),
+                cat["file"].as_str().map_or(String::new(), |f| format!(" ({f})"))
+            )));
+            if let Some(p) = d["projection"].as_str() {
+                ui.label(small(format!("Projection {p}; FITS origin 1,1, Y up")));
+            }
+            ui.label(small(format!(
+                "{} measured in the whole image",
+                d["counts"]["detections_measured_in_the_whole_image"]
+                    .as_u64()
+                    .unwrap_or(d["detections"].as_u64().unwrap_or(0))
+            )));
+            if let Some(sha) = self.sha.get() {
+                ui.label(small(format!("SHA-256 {}… (the file is only read)", &sha[..16])));
+            }
+            for n in d["notes"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+                ui.label(small(n));
+            }
+            ui.label(small(format!(
+                "Opened in {:.2} s. Stretch changes only what is drawn.",
+                self.opened_in.as_secs_f64()
+            )));
+        });
+        egui::CollapsingHeader::new(small("Keys")).open(if self.keys_open { Some(true) } else { None }).show(
+            ui,
+            |ui| {
+                for (k, t) in [
+                    ("Wheel / pinch", "zoom around the pointer"),
+                    ("Drag", "pan"),
+                    ("Click", "select a source or a pixel"),
+                    ("0  F", "fit the window"),
+                    ("1", "one image pixel per screen pixel"),
+                    ("+  −", "zoom"),
+                    ("← →", "previous / next source"),
+                    ("D  C  L", "detections, catalogue, labels"),
+                    ("I", "invert"),
+                    ("Q", "query the selection"),
+                    ("Esc", "cancel the query, or clear"),
+                    ("/", "find by name"),
+                    ("Ctrl+C", "copy coordinates"),
+                    ("Ctrl+E", "save the selection as JSON"),
+                    ("Drop a FITS", "open it in a new window"),
+                ] {
+                    ui.horizontal(|ui| {
+                        ui.add_sized([96.0, 16.0], egui::Label::new(mono(k)));
+                        ui.label(small(t));
+                    });
+                }
+            },
+        );
+    }
+
+    /// Writes what is on the panel to NAME.selection.json in the current folder, never over an existing file.
+    fn save_selection(&self) -> Result<String, String> {
+        let s = self.sel.as_ref().ok_or("nothing is selected")?;
+        let (x, y, what) = self.target().unwrap_or((s.x, s.y, "pixel".into()));
+        let key = format!("{}|{}|{x:.3}|{y:.3}", self.name, self.built.part);
+        let live = self.live_report(&key).and_then(Result::ok);
+        let doc = json!({
+            "schema": "astrocrab.view.selection", "version": 1, "astrocrab": env!("CARGO_PKG_VERSION"),
+            "file": self.name, "sha256": self.sha.get(), "part": self.built.part,
+            "clicked": {"x": s.x, "y": s.y}, "target": what, "target_pixel": {"x": x, "y": y},
+            "sky": self.sky_at(x, y).map(|(ra, dec)| json!({"ra": ra, "dec": dec})),
+            "mark": match s.chosen { Some(Cand::Mark(i)) => self.marks()[i].clone(), _ => Value::Null },
+            "saved_reports": self.reports_of(s.chosen), "live_report": live,
+            "command": self.command_text(),
+        });
+        let stem = super::stem(&self.name);
+        for n in 0..1000 {
+            let name = if n == 0 { format!("{stem}.selection.json") } else { format!("{stem}.selection-{n}.json") };
+            match std::fs::OpenOptions::new().write(true).create_new(true).open(&name) {
+                Ok(mut f) => {
+                    use std::io::Write;
+                    f.write_all(serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?.as_bytes())
+                        .map_err(|e| e.to_string())?;
+                    return Ok(name);
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(format!("{name}: {e}")),
+            }
+        }
+        Err("too many saved selections in this folder".into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_fits_position_under_the_pointer_does_not_move_when_zooming() {
+        let centre = (500.0, 400.0);
+        let mut v = View { cx: 128.5, cy: 128.5, zoom: 3.0 };
+        let p = (731.0, 212.0);
+        let before = v.to_fits(centre, p);
+        for f in [1.7, 0.4, 2.0, 1.25, 0.8] {
+            v.zoom_at(centre, p, f, (0.02, 256.0));
+            let now = v.to_fits(centre, p);
+            assert!((now.0 - before.0).abs() < 1e-9 && (now.1 - before.1).abs() < 1e-9);
+        }
+    }
+
+    #[test]
+    fn screen_and_fits_agree_and_y_goes_up() {
+        let centre = (400.0, 300.0);
+        let v = View { cx: 50.263, cy: 34.660, zoom: 8.0 };
+        let s = v.to_screen(centre, (50.263, 34.660));
+        assert_eq!(s, centre);
+        let up = v.to_screen(centre, (50.263, 35.660));
+        assert!(up.1 < s.1);
+        let back = v.to_fits(centre, v.to_screen(centre, (60.5, 20.25)));
+        assert!((back.0 - 60.5).abs() < 1e-12 && (back.1 - 20.25).abs() < 1e-12);
+    }
+
+    #[test]
+    fn the_first_pixel_is_one_one_and_its_edges_are_half_a_pixel_out() {
+        assert_eq!(pixel_of(1.0, 1.0, 256, 256), Some((1, 1)));
+        assert_eq!(pixel_of(0.49, 1.0, 256, 256), None);
+        assert_eq!(pixel_of(0.51, 1.0, 256, 256), Some((1, 1)));
+        assert_eq!(pixel_of(256.4, 256.4, 256, 256), Some((256, 256)));
+        assert_eq!(pixel_of(256.6, 10.0, 256, 256), None);
+    }
+
+    #[test]
+    fn sexagesimal_matches_the_known_position() {
+        assert_eq!(sexagesimal(150.1057, 2.19317), "10:00:25.368 +02:11:35.41");
+    }
+
+    #[test]
+    fn the_logo_decodes() {
+        let i = decode_logo().unwrap();
+        assert!(i.resolution()[0] > 20 && i.resolution()[1] == 40);
+    }
+}

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Synthetic examples — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><aside><strong>On this page</strong><a href="#compare-a-measured-residual-and-a-negative-control">Compare: a measured residual and a negative control</a><a href="#moving-four-simulated-exposures">Moving: four simulated exposures</a><a href="#reproduce">Reproduce</a></aside><main id="content"><p class="edition">Astrocrab 0.6.3</p><h1>Synthetic examples</h1>
+<p>These files are <strong>simulations made for this manual</strong>. Stars, the galaxy and the noise are generated from a fixed seed by scripts in
+the repository (<code>scripts/compare_examples.py</code> and <code>scripts/moving_controls.py</code>), not taken from any observation, and the sky
+positions and dates have no astronomical meaning. They carry no private header, name or path. Use them to see what the commands print,
+never as evidence about the sky.</p>
+<p>The real image of this site is <a href="../sky.fits">sky.fits</a>, a Legacy Surveys cutout with its credit on the <a href="../index.html#tutorial">home page</a>
+and in the <a href="guide.html">guided tutorial</a>.</p>
+<p>Image credit: <a href="https://www.legacysurvey.org/acknowledgment/">Legacy Surveys / D. Lang (Perimeter Institute)</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. <code>sky.fits</code> is cut to 256 × 256 pixels from Legacy Surveys DR10, band r, and is otherwise unmodified. Any grey-level stretch, circle or label shown in a viewer or picture is added by Astrocrab, not part of the image.</p>
+<h2 id="compare-a-measured-residual-and-a-negative-control">Compare: a measured residual and a negative control</h2>
+<p>Download <a href="../examples/compare/science.fits">science.fits</a>, <a href="../examples/compare/reference.fits">reference.fits</a> and
+<a href="../examples/compare/science_no_transient.fits">science_no_transient.fits</a> (each 262 KB, 256 × 256 pixels, 0.5 arcsecond per pixel, band r),
+with the optional <a href="../examples/compare/catalogue_galaxy.csv">catalogue_galaxy.csv</a> and their <a href="../examples/compare/SHA256SUMS">SHA256SUMS</a>. In <code>science.fits</code> the script adds a faint source of <strong>15000 counts</strong> 4.5 arcseconds east and
+3 arcseconds south of the centre of the simulated galaxy. <code>science_no_transient.fits</code> is the same sky without it.</p>
+<pre><code class="language-sh">astrocrab compare science.fits reference.fits <span class="flag">--output</span> out
+</code></pre>
+<p>Results with Astrocrab 0.6.3, 26 December 2026:</p>
+<pre><code class="language-text">status: compared (exit 0)
+registration: ok - 30 stars in common, 30 used, polynomial order 0, WCS offset 0.00 arcsec, scatter 0.029 px after the fit
+PSF: stars 3.399 px (science) and 2.599 px (reference); the reference was blurred to 3.399 px
+residuals at 5 sigma or more: 1 positive, 1 negative
+  positive 1: x 136.23 y 132.05  flux 15097.8270 +- 104.5211  144.4 sigma  chi2 0.14
+  negative 1: x 150.68 y 32.59   flux -155.6708 +- 31.6546  -4.9 sigma  chi2 1.15
+</code></pre>
+<p>The positive residual recovers the injected flux (15098 against 15000, 0.7 % higher, within a few errors of 105). The run also lists
+one <strong>negative</strong> residual, at −4.92 sigma in <code>residuals.csv</code>, at the edge of the threshold of the listing. It is left as the program
+measured it: nothing here is removed or tuned. Negative residuals are the control for artefacts, but a source that faded or moved away is also
+negative, so they are not only noise. Both come from the files you download, with the exact executable of this release, and are in your
+own <code>out/residuals.csv</code>.</p>
+<p>To see associations, give a small catalogue with the position of the simulated host
+(<a href="../examples/compare/catalogue_galaxy.csv">catalogue_galaxy.csv</a>):</p>
+<pre><code class="language-sh">astrocrab compare science.fits reference.fits <span class="flag">--catalogue</span> catalogue_galaxy.csv <span class="flag">--output</span> out
+</code></pre>
+<pre><code class="language-text">  positive 1: ... flux 15097.8270 +- 104.5211  144.4 sigma  chi2 0.14
+      catalogue: Simulated host galaxy at 5.40" (file catalogue_galaxy.csv)
+  negative 1: ... flux -155.6708 +- 31.6546  -4.9 sigma  chi2 1.15
+      catalogue: no_object_within_radius_in_the_catalogues_asked
+</code></pre>
+<p>The residual is listed with the host galaxy 5.40 arcseconds away as an association and it is still there: an association is a coincidence
+of positions, not an explanation. In this run the positive residual carries no <code>on_reference_source</code> flag.</p>
+<p>Now the control with nothing injected:</p>
+<pre><code class="language-sh">astrocrab compare science_no_transient.fits reference.fits
+</code></pre>
+<pre><code class="language-text">residuals at 5 sigma or more: 0 positive, 0 negative
+no positive residual reaches the threshold. This is not a statement that nothing changed: only what lies inside the compared pixels and above the flux limit was tested.
+</code></pre>
+<p>The 5 sigma limit for a point source is 158 counts. The reference would hide a source fainter than that, and nothing in
+a file of this size says what is below it. See <a href="compare.html">compare</a>.</p>
+<h2 id="moving-four-simulated-exposures">Moving: four simulated exposures</h2>
+<p>Download <a href="../examples/moving/clean_1.fits">clean_1.fits</a>, <a href="../examples/moving/clean_2.fits">clean_2.fits</a>, <a href="../examples/moving/clean_3.fits">clean_3.fits</a> and <a href="../examples/moving/clean_4.fits">clean_4.fits</a> (262 KB each, 1 arcsecond per pixel, header <code>TELESCOP = SIMULATED</code>,
+<code>OBSCODE = 568</code>) with their <a href="../examples/moving/SHA256SUMS">SHA256SUMS</a>. Exposures are 30 minutes apart. A simulated mover crosses the field at
+12 arcseconds per hour.</p>
+<pre><code class="language-sh">astrocrab moving clean_1.fits clean_2.fits clean_3.fits clean_4.fits
+</code></pre>
+<pre><code class="language-text">Sources: 160 measured; 156 fixed in the sky; 0 on the sensor defects; 4 in tracks
+Chance control: the same search on randomly moved sources found [0, 0, 0] tracks in 3 trials
+Candidates (pending review; none is an identification or a discovery): 1
+  C1: 11.99 +/- 0.01 arcsec/hour towards position angle 43.4 +/- 0.1 deg (from north to east), in 4 of 4 exposures
+      identity: not_evaluated: the track was not compared with any data that cover it
+</code></pre>
+<p>The track agrees with the 12.0 arcseconds per hour that the script wrote. The line <code>Sensor defects: not evaluable</code> appears because the four
+exposures point at the same place, so a fixed hot pixel cannot be told from a fixed star. The chance control and the "not evaluated" identity are the point of the exercise.
+The tracks are a candidate list, not a result. See <a href="moving.html">moving objects</a>.</p>
+<h2 id="reproduce">Reproduce</h2>
+<p>Regenerate every file from a checkout with <code>python3 scripts/compare_examples.py OUTDIR</code> and
+<code>python3 scripts/moving_controls.py BINARY make OUTDIR</code>, then compare their SHA-256 with the lists above.</p>
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

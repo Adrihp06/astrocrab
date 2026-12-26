@@ -426,6 +426,9 @@ fn one_object_in_several_catalogues_is_one_entry() {
         date: None,
         separation_arcsec: sep,
         sources: vec![],
+        redshift: None,
+        outline: None,
+        magnitude: None,
     };
     let v = merge(vec![
         ("a".into(), f(10.0, 10.0 / 3600.0, Kind::Supernova)),
@@ -437,4 +440,73 @@ fn one_object_in_several_catalogues_is_one_entry() {
     // "b" at 10.5 joins the closest of the two from "a".
     let joined = v.iter().find(|x| x.sources.len() == 2).unwrap();
     assert_eq!((joined.separation_arcsec, joined.sources.join("+")), (10.2, "a+b".into()));
+}
+
+/// The real answer of Gaia, with the column of the brightness added (derived from the recorded one: what the server sends
+/// when `phot_g_mean_mag` is asked for). Row k has 12.5 + k, and the first one has none.
+fn gaia_with_magnitude(unit: &str) -> String {
+    let field = format!(
+        "<FIELD datatype=\"float\" name=\"phot_g_mean_mag\" ucd=\"phot.mag;em.opt\" unit=\"{unit}\">\n</FIELD>\n<DATA>"
+    );
+    let mut out = String::new();
+    for (k, part) in sample("gaia.xml").replacen("<DATA>", &field, 1).split_inclusive("</TR>").enumerate() {
+        let cell = match k {
+            0 => "    <TD></TD>\n".to_string(),
+            n => format!("    <TD>{}</TD>\n", 12.5 + n as f64),
+        };
+        match part.rfind("  </TR>") {
+            Some(i) => {
+                out += &part[..i];
+                out += &cell;
+                out += &part[i..];
+            }
+            None => out += part,
+        }
+    }
+    out
+}
+
+#[test]
+fn a_magnitude_is_read_with_its_band_and_never_made_up() {
+    let here = Position { ra: 269.4481, dec: 4.7404 };
+    let v = read("gaia", &gaia_with_magnitude("mag"), here, 300.0).unwrap();
+    let mags: Vec<_> = v.iter().map(|r| r.magnitude.clone()).collect();
+    assert!(mags[0].is_none(), "an empty cell is no magnitude: {:?}", mags[0]);
+    let m = mags[1].as_ref().expect("the second row has one");
+    assert_eq!((m.value, m.band.as_str()), (13.5, "G"));
+    assert!(mags.iter().filter(|m| m.is_some()).count() == v.len() - 1);
+    // Not in a magnitude unit: the answer is read all the same, with no brightness, and not refused
+    let v = read("gaia", &gaia_with_magnitude("mas"), here, 300.0).unwrap();
+    assert!(v.iter().all(|r| r.magnitude.is_none()));
+    // An answer from before the column was asked for has none either
+    let v = read("gaia", &sample("gaia.xml"), here, 300.0).unwrap();
+    assert!(v.iter().all(|r| r.magnitude.is_none()));
+    // A service that gives no magnitude column in its configuration never has one
+    assert!(
+        source("simbad").columns.unwrap().magnitude.is_none() && source("gaia").columns.unwrap().magnitude.is_some()
+    );
+}
+
+#[test]
+fn two_services_never_mix_their_magnitudes_and_the_first_to_give_one_keeps_it() {
+    use astrocrab::model::Magnitude;
+    use astrocrab::region::Cited;
+    let f = |mag: Option<(&str, f64, &str)>, sep: f64| Found {
+        name: "x".into(),
+        class: None,
+        kind: Kind::Star,
+        position: Position { ra: 10.0, dec: 10.0 },
+        date: None,
+        separation_arcsec: sep,
+        sources: vec![],
+        redshift: None,
+        outline: None,
+        magnitude: mag.map(|(s, v, b)| Cited { value: Magnitude { value: v, band: b.into() }, source: s.into() }),
+    };
+    let v = merge(vec![("a".into(), f(None, 1.0)), ("b".into(), f(Some(("b", 12.0, "G")), 1.5))]);
+    assert_eq!(v.len(), 1);
+    let m = v[0].magnitude.as_ref().unwrap();
+    assert_eq!((m.source.as_str(), m.value.band.as_str(), m.value.value), ("b", "G", 12.0));
+    let v = merge(vec![("a".into(), f(Some(("a", 11.0, "r")), 1.0)), ("b".into(), f(Some(("b", 12.0, "G")), 1.5))]);
+    assert_eq!(v[0].magnitude.as_ref().unwrap().value.band, "r", "the second one is not mixed in");
 }

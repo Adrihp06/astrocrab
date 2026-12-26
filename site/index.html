@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Astrocrab — Identify sources in your FITS images</title>
+    <meta
+      name="description"
+      content="Detect stars and compact galaxies offline, then check their positions against public catalogues. Try a real survey image and learn how to spot gaps in catalogue coverage."
+    />
+    <link rel="icon" href="logo.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="app.js"></script>
+  </head>
+  <body class="home">
+    <a class="skip" href="#start">Skip to installation</a>
+    <header id="top">
+      <img
+        src="logo.svg"
+        width="126"
+        height="114"
+        alt="Astrocrab project logo depicting the Crab Nebula as a pixel art crab"
+      />
+      <div>
+        <h1>astrocrab <span>v0.6.3</span></h1>
+        <p>
+          Astrocrab is a command-line tool for identifying sources in FITS
+          images. Open a field, pick a source and check which catalogues list it.
+          Detection and measurement work offline. When you request a lookup,
+          Astrocrab sends the search parameters to public catalogues and shows
+          which services replied. Your image stays on your computer. It reports
+          what the catalogues list and does not classify sources itself.
+        </p>
+      </div>
+      <a class="repo" href="https://github.com/Adrihp06/astrocrab">GitHub</a>
+    </header>
+    <nav aria-label="Documentation">
+      <a href="manual/index.html">User manual →</a>
+      <a href="#start">Install</a>
+      <a href="#example">Examples</a>
+      <a href="#tutorial">Tutorial</a>
+      <a href="manual/release-notes.html">What is new</a>
+      <a href="manual/cli.html">Commands</a>
+    </nav>
+    <main>
+      <section id="start">
+        <div>
+          <h2>Download v0.6.3</h2>
+          <p>Extract the archive for your platform and put the executable on your <code>PATH</code>.
+            The desktop builds open a window with <code>astrocrab view sky.fits</code>.</p>
+          <table aria-label="Download Astrocrab v0.6.3 by platform">
+            <caption>Desktop: window, terminal and HTML page</caption>
+            <tbody>
+              <tr><th scope="row">Linux</th><td><a href="https://github.com/Adrihp06/astrocrab/releases/download/v0.6.3/astrocrab-x86_64-unknown-linux-gnu.tar.gz">x86_64</a></td><td><a href="https://github.com/Adrihp06/astrocrab/releases/download/v0.6.3/astrocrab-aarch64-unknown-linux-gnu.tar.gz">ARM64</a></td></tr>
+              <tr><th scope="row">macOS</th><td><a href="https://github.com/Adrihp06/astrocrab/releases/download/v0.6.3/astrocrab-x86_64-apple-darwin.tar.gz">Intel</a></td><td><a href="https://github.com/Adrihp06/astrocrab/releases/download/v0.6.3/astrocrab-aarch64-apple-darwin.tar.gz">Apple silicon</a></td></tr>
+              <tr><th scope="row">Windows</th><td colspan="2"><a href="https://github.com/Adrihp06/astrocrab/releases/download/v0.6.3/astrocrab-x86_64-pc-windows-msvc.zip">x86_64</a></td></tr>
+            </tbody>
+          </table>
+          <table aria-label="Download Astrocrab v0.6.3 for servers">
+            <caption>Terminal and servers: no window, static</caption>
+            <tbody>
+              <tr><th scope="row">Linux musl</th><td><a href="https://github.com/Adrihp06/astrocrab/releases/download/v0.6.3/astrocrab-x86_64-unknown-linux-musl.tar.gz">x86_64</a></td><td><a href="https://github.com/Adrihp06/astrocrab/releases/download/v0.6.3/astrocrab-aarch64-unknown-linux-musl.tar.gz">ARM64</a></td></tr>
+            </tbody>
+          </table>
+          <p>
+            <a href="https://github.com/Adrihp06/astrocrab/releases/download/v0.6.3/SHA256SUMS">SHA256 checksums</a> ·
+            <a href="manual/release-notes.html">Release notes</a> ·
+            <a href="manual/install.html">Install guide</a>
+          </p>
+        </div>
+        <div>
+          <h2>Install with Cargo</h2>
+          <p>With Rust and <a href="manual/install.html#install-with-cargo">build tools</a>, compile the tagged release.
+            Desktop, with the window:</p>
+          <pre><code>cargo install <span class="flag">--git</span> https://github.com/Adrihp06/astrocrab <span class="flag">--tag</span> v0.6.3 <span class="flag">--locked</span> <span class="flag">--features</span> desktop astrocrab</code></pre>
+          <p>Terminal and servers, without it:</p>
+          <pre><code>cargo install <span class="flag">--git</span> https://github.com/Adrihp06/astrocrab <span class="flag">--tag</span> v0.6.3 <span class="flag">--locked</span> astrocrab</code></pre>
+          <p>Step-by-step installation for
+            <a href="manual/install.html#linux-and-macos">Linux and macOS</a>
+            and <a href="manual/install.html#windows-x86_64">Windows</a>.</p>
+        </div>
+      </section>
+      <section id="first">
+        <div>
+          <h2>Open a field</h2>
+          <p>Download <a href="sky.fits" download>sky.fits</a>, a real image from Legacy Surveys, and run this
+            in its folder. The <a href="manual/desktop.html">desktop viewer</a> opens
+            with the detections, and nothing is sent when it opens. It asks the catalogues only when you press
+            Query, or once for the whole field with <code>--online</code>. Without a window, the
+            same command writes an HTML page, and an
+            <a href="manual/view-example.html">offline example</a> of that page is on this site.</p>
+          <small>Image: <a href="https://www.legacysurvey.org/acknowledgment/">Legacy Surveys / D. Lang (Perimeter Institute)</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
+            Contrast stretch and marks are added by Astrocrab.</small>
+        </div>
+        <div class="terminal">
+          <pre><code>astrocrab view sky.fits</code></pre>
+        </div>
+      </section>
+      <section id="example">
+        <div>
+          <h2>Look up a supernova by name</h2>
+          <p>Ask the catalogues about SN 2023ixf. The first line gives its
+            sky position in degrees. In this run NED lists it as a supernova and
+            SIMBAD did not answer, so the list is incomplete. The classification
+            is the catalogue's, not Astrocrab's.</p>
+          <small>Output excerpt · Linux · 26 Dec 2026<br>Online results vary.</small>
+        </div>
+        <div class="terminal">
+          <pre><code>astrocrab find 'SN 2023ixf' <span class="flag">--partial</span> 0</code></pre>
+          <samp id="sn-output">SN 2023ixf is at 210.910675 +54.311651 (local copy)
+
+IDENTIFIED: ned lists it as SN
+Warning: no answer from simbad</samp>
+        </div>
+      </section>
+      <section id="identify">
+        <div>
+          <h2>Say what is at one pixel</h2>
+          <p>Measure the source at a pixel of <code>sky.fits</code> and ask the catalogues about it. NED lists a galaxy 0.15 arcseconds
+            away, the second NED entry is 1.42 arcseconds away, and SIMBAD did not answer. The report says all three, and the command
+            exits with 3 because the answer is partial. A coincidence of positions is not an identity.</p>
+          <small>Output excerpt · Linux · 26 Dec 2026<br>Online results vary. Search parameters leave your computer, not the image.</small>
+        </div>
+        <div class="terminal">
+          <pre><code>astrocrab identify sky.fits <span class="flag">--pixel</span> 50.263 34.660</code></pre>
+          <samp id="identify-output">IDENTIFIED: ned lists it as G
+Warning: no answer from essential services: simbad
+
+Coincidence group 1 (entries within 1.38" of each other; a coincidence of positions, not an identity):
+  ned          COSMOS 1622959               G                         0.15" from the position asked
+  ned          COSMOS 1622958               G                         1.42" from the position asked
+  legacy       10995476912415583            REX                       0.08" from the position asked</samp>
+        </div>
+      </section>
+      <section id="tutorial">
+        <h2>From a FITS image to a catalogue match</h2>
+        <p>A short version. The <a href="manual/guide.html">guided tutorial</a> continues with doctor, annotate, cutouts and independent references.</p>
+        <p>Download <a href="sky.fits" download>sky.fits</a> and open a terminal in its folder.
+          This real image combines several exposures. The first three steps work offline.</p>
+        <small>Image: <a href="https://www.legacysurvey.org/acknowledgment/">Legacy Surveys / D. Lang (Perimeter Institute)</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · cut to 256 × 256 pixels from DR10, band r, otherwise unmodified · <a href="manual/workflow.html#verify-the-frame">image details</a></small>
+        <article>
+          <h3>1. Check the image</h3>
+          <div>
+            <div class="terminal">
+              <pre><code>astrocrab image sky.fits</code></pre>
+              <samp id="image-output">Centre  150.100000 +2.200000
+Size    256 x 256 pixels of 0.262"
+Radius  0.8' to the corners
+Date    unknown</samp>
+            </div>
+            <p>Each pixel spans 0.262 arcseconds. The header has no usable
+              observation time, so use this image for fixed sources only.</p>
+          </div>
+        </article>
+        <article>
+          <h3>2. Detect sources</h3>
+          <div>
+            <div class="terminal">
+              <pre><code>astrocrab detect sky.fits &gt; sky.csv</code></pre>
+              <samp id="detect-output">72 sources in part 0 (256 x 256); sky 0.00012012, noise 0.001162</samp>
+            </div>
+            <p>The terminal shows a summary. The command creates or replaces
+              <code>sky.csv</code> with one row per detection.</p>
+          </div>
+        </article>
+        <article>
+          <h3>3. Read the CSV</h3>
+          <div>
+            Open <code>sky.csv</code> in a table viewer. Compare these columns
+            from two of the 72 detections.
+            <table aria-label="Selected columns from sky.csv">
+              <thead><tr><th scope="col">name</th><th scope="col">ra</th><th scope="col">dec</th><th scope="col">flags</th></tr></thead>
+              <tbody>
+                <tr><td>d1</td><td>150.1011266</td><td>2.1907410</td><td>edge</td></tr>
+                <tr><td>d6</td><td>150.1056981</td><td>2.1931705</td><td></td></tr>
+              </tbody>
+            </table>
+            <p>The names label detections in this file. Part of d1 falls outside
+              the frame. Choose d6, which has no flags, and use its right ascension
+              and declination in degrees.</p>
+          </div>
+        </article>
+        <article>
+          <h3>4. Check a position online</h3>
+          <div>
+            This sends the position to public services. The pixels stay on your computer.
+            For this example, assume a position error of 0.3 arcseconds.
+            <div class="terminal">
+              <pre><code>astrocrab look 150.1056981 +2.1931705 <span class="flag">--error</span> 0.3 <span class="flag">--partial</span> 0</code></pre>
+              <samp id="look-output">IDENTIFIED: ned lists it as G</samp>
+            </div>
+            <p>In this run NED listed a galaxy (<code>G</code>), COSMOS 1622959,
+              just 0.15 arcseconds away. Pan-STARRS and SkyMapper failed to answer,
+              so the <a href="manual/answers.html#verdicts">match</a> stands but coverage is incomplete.</p>
+            <p>For your own timed exposure, <a href="manual/workflow.html#review-a-single-exposure">check the whole field</a>
+              in the <a href="manual/index.html">user manual</a>.</p>
+          </div>
+        </article>
+      </section>
+    </main>
+    <footer>
+      <span
+        >Font licences &nbsp; <a href="manrope.txt">Manrope</a> ·
+        <a href="mono.txt">IBM Plex Mono</a></span
+      ><a href="#top">Back to top</a>
+    </footer>
+  </body>
+</html>

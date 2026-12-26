@@ -1,0 +1,122 @@
+{
+  "": [
+    "astrocrab --help",
+    "Use `astrocrab help COMMAND` or `astrocrab help local match` to navigate. Short `-h` gives a compact view. Global verbose output goes to stderr. Switches are off unless supplied. Angle brackets denote required values and square brackets optional ones."
+  ],
+  "look": [
+    "astrocrab look 210.910675 +54.311651 --error 0.5 --json",
+    "The error is one sigma, 0.01–60 arcseconds. Separate kinds with commas. Filtering affects the display after the decision. [Read the verdict and host](answers.html)."
+  ],
+  "find": [
+    "astrocrab find 'SN 2023ixf' --partial 0",
+    "Quote multiword names. Tries local copies, Sesame and NED for resolution, then runs the same lookup as [look](cli-look.html), including its error limits. The JSON starts at the resolved position."
+  ],
+  "batch": [
+    "astrocrab batch sources.csv --image field.fits > answers.jsonl",
+    "Replace field.fits and sources.csv with real observations for online work. FILE can be stdin (`-`). Headerless rows use commas with no quoting. Blank lines and lines starting with # are skipped. Missing names become the coordinate pair, errors default to 1 arcsecond (0.01–60). With an image, headerless pairs are pixels. Row dates override --date, then image time, then now. Row site overrides the default. Use 1–8 jobs. Partial output is off unless given a positive integer in seconds. See [tables](tables.html) and [stream processing](formats.html)."
+  ],
+  "unknown": [
+    "astrocrab unknown detections.csv --image ztf.fits --observatory I41 --json > unknown.jsonl",
+    "Requires named columns for one exposure. Use - for stdin. Supply the actual site. Date priority is --date, image, then common table date. Multiple dates in the table or conflicting sites require batch. [Groups and interpretation](unknown.html)."
+  ],
+  "image": [
+    "astrocrab image field.fits --json",
+    "Read the first header with CTYPE1 and CRVAL1. Text gives the corner radius in arcminutes, JSON in arcseconds. [WCS and dates](workflow.html#verify-the-frame)."
+  ],
+  "detect": [
+    "astrocrab detect sky.fits --threads 1 > detections.csv",
+    "Threshold 2–1000, FWHM 1–30 pixels, positive minimum size and thread count. HDUs count from zero, pixel centres from one. [Measurements and flags](detect.html)."
+  ],
+  "cutout": [
+    "astrocrab cutout sky.fits 150.1 2.2 --size 45 --no-survey -o local.png",
+    "Choose either a coordinate pair or a list. Width 5–600 arcseconds. Existing output can be overwritten. [Survey order, image masks and attribution](cutout.html)."
+  ],
+  "identify": [
+    "astrocrab identify sky.fits --pixel 50.263 34.660 --report d6.json",
+    "One pixel, FITS convention by default (first pixel 1,1; `--origin 0` for NumPy indices). Measures the source, asks the services and exits 3 if some could not answer. `--ds9` takes the pixel from a click in DS9. [Reading the report](identify.html)."
+  ],
+  "annotate": [
+    "astrocrab annotate sky.fits --png marks.png --ds9 marks.reg --siril marks.csv",
+    "Marks what is detected, what only a catalogue lists and what cannot be told apart. Exits 3 if some catalogue did not answer. [Marks, formats and replay](annotate.html)."
+  ],
+  "view": [
+    "astrocrab view sky.fits --no-open -o sky.view.html",
+    "In a build with the `desktop` feature, `astrocrab view sky.fits` opens a native window (`--window` demands it). `--html`, `-o` or `--no-open` write one local HTML page instead, for sharing. Nothing is asked when it opens; in the window **Query** asks the services, and `--offline` forbids any request. [Desktop viewer](desktop.html) and [page guide](view.html)."
+  ],
+  "doctor": [
+    "astrocrab doctor sky.fits",
+    "Checks the file, date, scale, WCS, stars, saturation and empty zones. Nothing is written or asked without `--online`. Exit 0 all ok, 2 warnings, 3 a check could not be evaluated, 4 failures. [Every check](doctor.html)."
+  ],
+  "moving": [
+    "astrocrab moving a.fits b.fits c.fits --times times.csv",
+    "Needs at least three dated exposures of the same sky. Works without network. Exit 0, 2 if something could not be used or completed, 4 if fewer than 3 exposures have a date. [Tracks, defects and ephemerides](moving.html)."
+  ],
+  "compare": [
+    "astrocrab compare science.fits reference.fits --output out",
+    "Subtracts a reference and calibrates every residual against its own noise. Exit 0, 2 degraded, 3 survey or service not asked, 4 pair rejected. A residual is a measurement, never a discovery. [Method and controls](compare.html)."
+  ],
+  "samp": [
+    "astrocrab samp clients",
+    "Sends a table, image or position to programs on a SAMP hub that is already running on this computer. Exit 3 with no hub or no listener, 2 if one refused. [Interoperability](interchange.html)."
+  ],
+  "region": [
+    "astrocrab region 210.91 54.31 --radius 5m --type galaxy,star --json",
+    "Radius must be positive and at most 7200 arcseconds. Bare numbers and s mean arcseconds, m arcminutes, d degrees. Date defaults to now. Despite the shared help list, other and unknown are rejected. Only capable sources are queried. Check failed even if objects were returned."
+  ],
+  "check": [
+    "astrocrab check simbad --json",
+    "Omit SOURCE for all main catalogues. Rotation is additional. Check results affect subsequent lookups. [Quarantine and retries](operations.html)."
+  ],
+  "log": [
+    "astrocrab log simbad --days 7 --limit 5 --json",
+    "Accepts 1–90 days. Omit SOURCE for a summary across catalogues. Events include rescued failures. [Log data](formats.html#health-reports)."
+  ],
+  "local": [
+    "astrocrab help local transits",
+    "The short summary describes position matching. Transit work also uses the planets and TOI tables. [Prepare a private run](workflow.html#work-offline)."
+  ],
+  "local match": [
+    "echo '{\"id\":\"a\",\"ra\":210.91,\"dec\":54.31}' | astrocrab local match",
+    "Reads stdin. Without --need, built-in age and completeness rules still apply. Historical evidence is off by default. [Position contract](local-match.html) and [history](known-at.html)."
+  ],
+  "local load-tns": [
+    "astrocrab local load-tns daily.csv.zip",
+    "Supply a genuine TNS daily export. This writes history. [File checks and time semantics](known-at.html)."
+  ],
+  "local transits": [
+    "echo '{\"id\":\"a\",\"tic\":307210830,\"period_days\":3.69,\"epoch\":1356.2,\"epoch_system\":\"BTJD\"}' | astrocrab local transits",
+    "Reads stdin. Every numeric tolerance option must be finite and positive. See [units, harmonics and defaults](local-transits.html)."
+  ],
+  "local help": [
+    "astrocrab local help match",
+    "Choose match, load-tns, transits or update. With no command name this prints the local command list."
+  ],
+  "local update": [
+    "astrocrab local update",
+    "Refresh due copies for position and transit work. No target is sent. Check freshness and gaps even after a successful run. [Storage](operations.html)."
+  ],
+  "sources": [
+    "astrocrab sources --json",
+    "Without --update this inspects configured sources and local health. Updating refreshes the registry, not local science tables. [Catalogue inventory](catalogues.html)."
+  ],
+  "help": [
+    "astrocrab help local match",
+    "Append command names in order. With no arguments this prints the main command list."
+  ],
+  "samp clients": [
+    "astrocrab samp clients --json",
+    "Lists the applications on the hub and the messages each listens to. Start the hub (for example by opening TOPCAT) first."
+  ],
+  "samp table": [
+    "astrocrab samp table marks.vot --to topcat",
+    "Sends the address of a local VOTable file, not its data. Applications that do not listen to `table.load.votable` are skipped and said so."
+  ],
+  "samp image": [
+    "astrocrab samp image sky.fits --to ds9",
+    "Sends the address of a local FITS image to applications that listen to `image.load.fits` (DS9, Aladin)."
+  ],
+  "samp point": [
+    "astrocrab samp point 150.1056981 2.1931705",
+    "Asks listening applications to point at a position in degrees."
+  ]
+}

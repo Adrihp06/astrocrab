@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Configuration &amp; errors — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><aside><strong>On this page</strong><a href="#files-and-freshness">Files and freshness</a><a href="#source-overrides">Source overrides</a><a href="#network-and-privacy">Network and privacy</a><a href="#exit-codes">Exit codes</a><a href="#troubleshooting">Troubleshooting</a></aside><main id="content"><p class="edition">Astrocrab 0.6.3</p><h1>Configuration &amp; errors</h1>
+<h2 id="files-and-freshness">Files and freshness</h2>
+<p>The data directory is <code>ASTROCRAB_DATA</code> if set, otherwise <code>$XDG_DATA_HOME/astrocrab</code> or <code>~/.local/share/astrocrab</code>. The override is the directory itself. The shared engine creates it and opens <code>astrocrab.db</code> (SQLite WAL, 60-second busy timeout). Even image and health inspection can open this database. Detect bypasses it. Keep the directory writable on local storage.</p>
+<p>The database holds catalogue copies, TNS history, registry services, check results, recent server failures and request statistics. It is not a reusable cache of every sky answer. Back up the entire closed directory before moving it. Do not remove individual WAL files. A clean directory isolates a test but starts without local data, history or quarantine records.</p>
+<pre><code class="language-sh">export ASTROCRAB_DATA="$HOME/astrocrab-study"
+astrocrab sources <span class="flag">--json</span>
+astrocrab local update
+</code></pre>
+<p>TNS uses daily files and then hourly increments. Daily retry attempts are spaced by 30 minutes. The confirmed exoplanet position list and the two transit tables normally refresh after three days. Position copies become stale after 72 hours (TNS) or 30 days (exoplanets). Inspect gaps and required cutoffs separately. Registry refresh normally reuses a list younger than seven days. Force it with <code>sources --update</code>. The request log keeps 90 days and checks retain up to 400 entries per source.</p>
+<h2 id="source-overrides">Source overrides</h2>
+<p>Place trusted UTF-8 <code>.toml</code> files in <code>$XDG_CONFIG_HOME/astrocrab/sources/</code> or <code>~/.config/astrocrab/sources/</code>. The filename extension must be lower-case. The same id replaces a whole definition. Avoid duplicate ids across files. Move an override outside this folder to revert. Inspect <a href="catalogues.html">the built-in definitions</a> before changing any endpoint.</p>
+<p>Start from a complete TOML example. Set id, title, country, protocol, HTTPS urls, radius, error_floor and canaries. TAP and VizieR need a table and column mappings. Cone needs columns. Defaults include ICRS frame, 30 seconds, 500 rows, reliable true and all_sky false. Class strings ending in ~ match prefixes. Use known objects and empty positions to test a change. Check <code>sources</code> for parsing errors and then run <code>check ID</code> against the network. A typo in an unknown field can stop source loading.</p>
+<h2 id="network-and-privacy">Network and privacy</h2>
+<p>Point, region and field queries send sky positions or field centres and radii. Moving-object services receive time and site. Find can send the supplied name to remote resolvers. The program identifies itself and its version. Failed system name resolution can fall back to Cloudflare DNS for the hostname. Main definitions use HTTPS. Some extra registry endpoints in --all use HTTP. Only enable that sweep for coordinates you can share.</p>
+<p>FITS pixels stay local. Survey cutouts send position, geometry, band and survey parameters. Use --no-survey to stay offline. Image, detect, log, sources without --update, local match, local transits and local load-tns require no target lookup. The last imports history. Check sends reference queries. Updates fetch catalogues without a target. Local logs omit queried positions. Saved output files and shell history can still reveal them.</p>
+<h2 id="exit-codes">Exit codes</h2>
+<div aria-label="Configuration &amp; errors table 1" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>Completed, including negative or inconclusive verdicts, per-row errors, and confirmed absence of survey coverage.</td>
+</tr>
+<tr>
+<td>1</td>
+<td>Application error such as invalid data, missing WCS for image, unknown source, unresolved name or I/O failure.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>CLI parser rejected syntax, required arguments or a constrained option.</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Region has failed sources, check has a non-OK main result without quarantine, local update has a failed refresh, or cutout, identify, annotate or compare has unresolved survey failures.</td>
+</tr>
+<tr>
+<td>4</td>
+<td>At least one checked main source is quarantined. Takes priority over 3.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Registry rotation counts are separate from the main check exit decision. A completed lookup can still have failures. Inspect JSON before promoting results.</p>
+<h2 id="troubleshooting">Troubleshooting</h2>
+<div aria-label="Configuration &amp; errors table 2" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Unknown cutout</td>
+<td>Check the executable path and <a href="install.html#build-a-checkout">build</a>.</td>
+</tr>
+<tr>
+<td>No WCS, wrong scale or off-frame pixel</td>
+<td>Verify the chip and one-based coordinates. Plate-solve a copy and retain the original.</td>
+</tr>
+<tr>
+<td>Ambiguous columns or units</td>
+<td>Use <a href="tables.html#columns">explicit mappings</a>. Do not guess degrees versus arcseconds.</td>
+</tr>
+<tr>
+<td>Empty or stale copies</td>
+<td>Inspect header problems and refresh online. Preserve earlier TNS files for historical work.</td>
+</tr>
+<tr>
+<td>Busy or timed out</td>
+<td>Reduce batch jobs, wait, then inspect <code>astrocrab log SOURCE</code>. Do not bypass a refusal.</td>
+</tr>
+<tr>
+<td>All servers unavailable</td>
+<td>Check connectivity and DNS before blaming the catalogues.</td>
+</tr>
+<tr>
+<td>Unreadable response or quarantine</td>
+<td>Inspect <code>check SOURCE --json</code>, recent logs and the source definition. A contract failure quarantines immediately. Three consecutive outages spanning at least a day can also quarantine. A good check restores service.</td>
+</tr>
+</tbody>
+</table></div>
+<p>See the <a href="formats.html#health-reports">request failure fields</a> and <a href="design.html#failures-and-the-log">design notes</a>.</p>
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

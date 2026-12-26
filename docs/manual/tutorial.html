@@ -1,0 +1,57 @@
+<section id="tutorial">
+        <h2>FITS tutorial</h2>
+        <p>For a real survey image, follow the <a href="../index.html#tutorial">sky.fits tutorial</a>.
+          The exercise below uses three artificial stars.</p>
+        <article>
+          <h3>Detect sources offline</h3>
+          <div>
+            Run this command in Bash. It creates or replaces
+            <code>sources.csv</code> in the current folder.
+            <pre><code>astrocrab detect field.fits &gt; sources.csv</code></pre>
+            Compare your output with the
+            <a href="../sources.csv" download>reference CSV</a>. The sample
+            contains three artificial stars, labelled d1–d3. With so few stars,
+            Astrocrab uses a default width and can flag them as extended.
+          </div>
+        </article>
+        <article>
+          <h3>Use your own image</h3>
+          <div>
+            In a separate folder, save a plate-solved, single-plane image as
+            <code>field.fits</code>. Repeat the image and detect commands. Check
+            the centre and scale against your target. A World Coordinate System
+            (WCS) maps pixels to sky positions. If it’s missing,
+            <a href="tools.html#tools">plate-solve first</a>.
+          </div>
+        </article>
+        <article>
+          <h3>Query catalogues online</h3>
+          <div>
+            Use real data for this step. Astrocrab sends search parameters
+            (position, radius, date, observatory or name) to public services. FITS pixels stay local.
+            Verify the observation date, especially for moving objects. Missing
+            dates default to now. Use <code>--date</code> for UTC and
+            <code>--observatory</code> for your IAU site code.
+            <pre><code>astrocrab batch sources.csv --image field.fits &gt; answers.jsonl</code></pre>
+            Read one JSON record per line. Match records by name because they
+            can finish out of order. See the
+            <a
+              href="answers.html#verdicts"
+              >verdict guide</a
+            >.
+          </div>
+        </article>
+        <article>
+          <h3>Interpret the results</h3>
+          <div>
+            <code>not_found</code> means every essential source answered without
+            a match. Check for artefacts and repeat the exposure. This alone
+            cannot establish a discovery.
+            <p>
+              <code>inconclusive</code> means there is no clear match and
+              essential coverage is incomplete. Check which service failed or is
+              still pending and retry later.
+            </p>
+          </div>
+        </article>
+      </section>

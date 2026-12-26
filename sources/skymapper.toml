@@ -14,6 +14,7 @@ name = "ObjectId"
 ra = "RAICRS"
 dec = "DEICRS"
 error = ["e_RAICRS", "e_DEICRS"]
+magnitude = { column = "rPSF", band = "r" }
 
 [[canaries]]
 kind = "known"

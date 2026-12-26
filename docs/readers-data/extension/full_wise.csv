@@ -1,0 +1,5 @@
+case,op,regime,config,validated,n,median_ms,p95_ms,min_ms,mad_ms,load1,note
+r_wise_int1b.fits,full,one,cfitsio,exact,24,1.71,2.68,1.62,0.06,8.45,
+r_wise_int1b.fits,full,one,gnuastro-lib,exact,24,1.68,1.81,1.55,0.02,8.45,
+r_wise_int1b.fits,full,one,crabfits-api-1t,exact,24,0.93,1.26,0.85,0.06,8.45,
+r_wise_int1b.fits,full,one,fits-well-rayon-1,exact,24,0.96,2.47,0.81,0.1,8.45,

@@ -130,7 +130,7 @@ The contracts are in [tables.md](tables.md) and [unknown.md](unknown.md). Why th
 
 ## FITS
 
-The reader is a library apart, [crabfits](../crabfits). Everything but `detect` uses only headers: size, projection and date. The conversion agrees with Astropy within 0.0001" on real ZTF (TPV), Pan-STARRS (compressed) and SDSS headers, and on made-up SIP ones. Anything else (other
+The reader is a library apart, [crabfits](../crabfits). Everything but `detect` and [cutout](cutout.md) uses only headers: size, projection and date. The conversion agrees with Astropy within 0.0001" on real ZTF (TPV), Pan-STARRS (compressed) and SDSS headers, and on made-up SIP ones. Anything else (other
 projections, old equinoxes, a rotated pole) is refused. The date is the middle of the exposure, and a day without an hour is no date.
 
 The library was written instead of taking one that exists: the fastest, fits-well, also writes and has some `unsafe` code, and does not read

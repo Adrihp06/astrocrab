@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verdicts &amp; hosts — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><aside><strong>On this page</strong><a href="#verdicts">Verdicts</a><a href="#offsets-and-chance">Offsets and chance</a><a href="#host-galaxies">Host galaxies</a><a href="#search-scope">Search scope</a></aside><main id="content"><p class="edition">Astrocrab 0.6.3</p><h1>Verdicts &amp; hosts</h1>
+<h2 id="verdicts">Verdicts</h2>
+<p>Read <code>complete</code>, <code>warning</code> and <code>essential_unanswered</code> alongside the verdict. A source may identify a star even while an essential archive is down. In contrast, a negative result needs every essential group to be accounted for. A source in that group can report a match, an empty result or known lack of coverage. The latter says nothing about an object outside the survey.</p>
+<div aria-label="Verdicts &amp; hosts table 1" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Result</th>
+<th>Interpretation and next step</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>identified</td>
+<td>A compatible reliable classification exists. Check its class, epoch and separation.</td>
+</tr>
+<tr>
+<td>listed</td>
+<td>Compatible catalogue entry without a reliable classification. Inspect the source image.</td>
+</tr>
+<tr>
+<td>uncertain</td>
+<td>Stellar and galaxy classifications conflict, multiple unclassified objects from one source fit, only marginal matches remain with full essential responses, or only a sweep record fits. Resolve by hand.</td>
+</tr>
+<tr>
+<td>inconclusive</td>
+<td>No clear match and essential responses missing or pending. Wait for the final record and retry failures.</td>
+</tr>
+<tr>
+<td>not_found</td>
+<td>No retained main match or compatible sweep hit and every essential group accounted for. Check depth, artefacts and another exposure. This cannot establish a discovery.</td>
+</tr>
+</tbody>
+</table></div>
+<p>The five <a href="unknown.html">unknown groups</a> follow those rows respectively as explained, only_listed, doubtful, could_not_be_known and nobody_has_it. A galaxy can explain detected light while leaving room for a new supernova.</p>
+<h2 id="offsets-and-chance">Offsets and chance</h2>
+<p>Where a row supplies proper motion and epoch, the lookup moves the position to the observation year on the tangent plane. Angular separation uses the great-circle distance. The effective sigma is the square root of the sum of the squared input error, catalogue floor and available row error. For example, 0.4″ input and 0.3″ floor with no row error give 0.5″. An offset of 1″ is then 2 sigma.</p>
+<p>Up to 3 sigma is compatible. Beyond 3 through 5 is marginal. More distant rows fail the normal match cut. A larger error can make several neighbours compatible. Use a measured uncertainty and include astrometric calibration when preparing your own positions.</p>
+<p><code>chance</code> estimates an accidental neighbour in this catalogue. It uses local density and the larger of measured separation and effective error. A value of 0.02 means 2%. It can be null, does not change the verdict and cannot be multiplied across correlated surveys. See <a href="design.html#chance">the calculation</a>.</p>
+<h2 id="host-galaxies">Host galaxies</h2>
+<p>The ranking uses separation in directional galaxy radii. Shape, orientation and missing sizes matter. Compare <code>possible_hosts</code> with <code>host.sure</code> and <code>host.doubt</code>. A projected kpc offset depends on redshift. It cannot establish physical association. Read the <a href="design.html#host-galaxy">selection rules</a> and <a href="benchmark.html">held-out comparison</a>.</p>
+<h2 id="search-scope">Search scope</h2>
+<p><code>look</code> and <code>find</code> apply --type only to returned main matches. A verdict can refer to an object you filtered out. Star includes variable, galaxy includes active-nucleus, transient includes supernova. The explanations array highlights compatible transients, supernovae, variables, active nuclei and solar-system bodies. Ordinary galaxies are excluded there.</p>
+<p><code>region</code> selects capable sources in advance. It raises the main query row limit to 5,000 and skips the extra fast-star search. Subdivide a crowded circle if a service truncates. <code>--all</code> on a point can take minutes and visits additional VizieR and registry services. Inspect missing parts and failures. Records from those services alone can give at most uncertain.</p>
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

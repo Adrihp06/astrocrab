@@ -1,0 +1,14 @@
+case,op,regime,config,validated,n,median_ms,p95_ms,min_ms,mad_ms,load1,note
+s_i16_bscale_blank.fits,full,one,cfitsio,exact,32,26.73,30.68,23.74,1.05,8.53,
+s_i16_bscale_blank.fits,full,one,cfitsio-debian,exact,32,27.12,31.59,25.06,1.15,8.53,
+s_i16_bscale_blank.fits,full,one,gnuastro-lib,exact,32,30.65,38.88,25.37,3.8,8.53,
+s_i16_bscale_blank.fits,full,one,astropy,error,,,,,,8.53,ValueError: Cannot load a memory-mapped image: BZERO/BSCALE/BLANK header keywords present. Set memmap=False.
+s_i16_bscale_blank.fits,full,one,astropy-nomemmap,exact,32,47.03,362.08,40.32,3.81,8.53,
+s_i16_bscale_blank.fits,full,one,fitsio-py,different,,,,,,8.53,
+s_i16_bscale_blank.fits,full,one,fitsio-pure,exact,32,35.74,45.25,31.87,2.59,8.53,
+s_i16_bscale_blank.fits,full,one,fitsrs,unsupported,,,,,,8.53,"unsupported: the library returns stored numbers only (BSCALE=1.5, BZERO=250.25, BLANK=true)"
+s_i16_bscale_blank.fits,full,one,nom-tam-fits,exact,32,481.21,614.52,367.91,63.78,8.53,
+s_i16_bscale_blank.fits,full,one,wcstools,unsupported,,,,,,8.53,unsupported: the library has no BLANK handling (BLANK=-32768)
+s_i16_bscale_blank.fits,full,one,astrogo-fitsio,unsupported,,,,,,8.53,"unsupported: the library returns stored numbers only (BSCALE, BZERO or BLANK in the header)"
+s_i16_bscale_blank.fits,full,one,crabfits-api-1t,exact,32,21.02,45.76,19.77,0.78,8.53,
+s_i16_bscale_blank.fits,full,one,fits-well-rayon-1,exact,32,58.48,66.07,54.05,3.75,8.53,

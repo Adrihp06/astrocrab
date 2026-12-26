@@ -1,0 +1,14 @@
+case,op,regime,config,validated,n,median_ms,p95_ms,min_ms,mad_ms,load1,note
+s_f32_rice_q4.fits.fz,full,one,cfitsio,exact,32,120.75,180.02,112.19,8.37,9.23,
+s_f32_rice_q4.fits.fz,full,one,cfitsio-debian,exact,32,124.87,134.85,110.0,6.33,9.23,
+s_f32_rice_q4.fits.fz,full,one,gnuastro-lib,exact,32,121.12,140.15,109.24,7.32,9.23,
+s_f32_rice_q4.fits.fz,full,one,astropy,exact,32,183.92,377.11,171.24,11.94,9.23,
+s_f32_rice_q4.fits.fz,full,one,astropy-nomemmap,exact,32,210.48,347.77,181.44,15.22,9.23,
+s_f32_rice_q4.fits.fz,full,one,fitsio-py,exact,32,351.15,434.53,323.7,13.3,9.23,
+s_f32_rice_q4.fits.fz,full,one,fitsio-pure,exact,32,158.22,200.89,137.46,13.32,9.23,
+s_f32_rice_q4.fits.fz,full,one,fitsrs,unsupported,,,,,,9.23,"unsupported: the library returns stored numbers only (BSCALE=1, BZERO=0, BLANK=true)"
+s_f32_rice_q4.fits.fz,full,one,nom-tam-fits,within 1 ulp,32,381.13,533.85,286.81,56.7,9.23,
+s_f32_rice_q4.fits.fz,full,one,wcstools,unsupported,,,,,,9.23,unsupported: tile-compressed image
+s_f32_rice_q4.fits.fz,full,one,astrogo-fitsio,unsupported,,,,,,9.23,unsupported: tile-compressed images are not read (the HDU is a binary table for this library)
+s_f32_rice_q4.fits.fz,full,one,crabfits-api-1t,exact,32,62.82,99.35,57.77,3.65,9.23,
+s_f32_rice_q4.fits.fz,full,one,fits-well-rayon-1,exact,32,140.64,162.57,119.21,12.34,9.23,

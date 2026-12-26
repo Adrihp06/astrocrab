@@ -13,6 +13,7 @@ all_sky = true
 name = "2MASS"
 ra = "RAJ2000"
 dec = "DEJ2000"
+magnitude = { column = "Jmag", band = "J" }
 
 [[canaries]]
 kind = "known"

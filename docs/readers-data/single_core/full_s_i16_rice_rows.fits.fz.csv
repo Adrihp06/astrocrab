@@ -1,0 +1,14 @@
+case,op,regime,config,validated,n,median_ms,p95_ms,min_ms,mad_ms,load1,note
+s_i16_rice_rows.fits.fz,full,one,cfitsio,exact,32,104.31,125.21,93.01,6.36,10.26,
+s_i16_rice_rows.fits.fz,full,one,cfitsio-debian,exact,32,123.81,146.38,98.1,10.92,10.26,
+s_i16_rice_rows.fits.fz,full,one,gnuastro-lib,exact,32,135.15,199.43,111.71,16.98,10.26,
+s_i16_rice_rows.fits.fz,full,one,astropy,exact,32,136.91,217.9,122.0,8.62,10.26,
+s_i16_rice_rows.fits.fz,full,one,astropy-nomemmap,exact,32,187.34,991.98,126.32,59.02,10.26,
+s_i16_rice_rows.fits.fz,full,one,fitsio-py,exact,32,333.07,1050.84,287.88,38.85,10.26,
+s_i16_rice_rows.fits.fz,full,one,fitsio-pure,exact,32,123.28,175.05,107.71,15.01,10.26,
+s_i16_rice_rows.fits.fz,full,one,fitsrs,wrong size,,,,,,10.26,
+s_i16_rice_rows.fits.fz,full,one,nom-tam-fits,exact,32,393.67,558.82,286.74,49.42,10.26,
+s_i16_rice_rows.fits.fz,full,one,wcstools,unsupported,,,,,,10.26,unsupported: tile-compressed image
+s_i16_rice_rows.fits.fz,full,one,astrogo-fitsio,unsupported,,,,,,10.26,unsupported: tile-compressed images are not read (the HDU is a binary table for this library)
+s_i16_rice_rows.fits.fz,full,one,crabfits-api-1t,exact,32,66.07,82.61,57.23,6.64,10.26,
+s_i16_rice_rows.fits.fz,full,one,fits-well-rayon-1,exact,32,113.69,154.12,98.57,12.53,10.26,

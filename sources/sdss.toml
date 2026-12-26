@@ -17,6 +17,7 @@ ra = "RA_ICRS"
 dec = "DE_ICRS"
 error = ["e_RA_ICRS", "e_DE_ICRS"]
 class = "class"
+magnitude = { column = "rmag", band = "r" }
 
 [classes]
 galaxy = ["3"]

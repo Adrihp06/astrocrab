@@ -10,6 +10,10 @@ pub struct Image {
     pub height: f64,
     /// Middle of the exposure
     pub date: Option<DateTime<Utc>>,
+    /// Part (HDU) of the file that holds the pixels and the place in the sky
+    pub part: usize,
+    /// Header of that part, with the keywords of the first one that it lacks
+    pub header: Header,
     sky: Sky,
 }
 
@@ -22,6 +26,69 @@ pub struct Summary {
     /// Circle that holds the whole image
     pub radius_arcsec: f64,
     pub date: Option<String>,
+}
+
+/// Refuses an output file that would write over a FITS image: the image that is being read (by its name, by a link to it or
+/// by a hard link), any existing file that begins as a FITS file does, and any name that looks like a FITS image. A report,
+/// a table or a picture never needs to replace an image, and a path typed twice by mistake must not destroy one.
+pub fn refuse_over_image(what: &str, input: &str, out: &std::path::Path) -> Result<(), String> {
+    let name = out.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let looks = [".fits", ".fit", ".fts", ".fz", ".fits.gz", ".fit.gz", ".fts.gz"].iter().any(|e| name.ends_with(e));
+    let shown = out.display();
+    if looks {
+        return Err(format!(
+            "--{what}: {shown} is named like a FITS image, and this command never writes one: use another name"
+        ));
+    }
+    if std::fs::metadata(out).is_err() {
+        return Ok(());
+    }
+    if same_file(input, out) {
+        return Err(format!(
+            "--{what}: {shown} is the image that is being read: this command never writes over an image"
+        ));
+    }
+    let mut head = [0u8; 9];
+    let fits = std::fs::File::open(out).and_then(|mut f| std::io::Read::read_exact(&mut f, &mut head)).is_ok()
+        && &head == b"SIMPLE  =";
+    if fits {
+        return Err(format!("--{what}: {shown} is a FITS image already: this command never writes over one"));
+    }
+    Ok(())
+}
+
+/// Whether two names are one file: the same name, a link to it, or a hard link. A name that does not exist is none.
+pub fn same_file(a: impl AsRef<std::path::Path>, b: impl AsRef<std::path::Path>) -> bool {
+    let (a, b) = (a.as_ref(), b.as_ref());
+    let (Ok(x), Ok(y)) = (std::fs::metadata(a), std::fs::metadata(b)) else { return false };
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        (x.dev(), x.ino()) == (y.dev(), y.ino())
+    }
+    // Volume and file index, which a hard link, a junction or a short name share and a path does not.
+    #[cfg(windows)]
+    {
+        let _ = (x, y);
+        same_file::is_same_file(a, b).unwrap_or(false)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = (x, y);
+        std::fs::canonicalize(a).ok().zip(std::fs::canonicalize(b).ok()).is_some_and(|(p, q)| p == q)
+    }
+}
+
+/// Refuses an output that is a file that the command reads (a list, a table, an answer to replay), by any name.
+pub fn refuse_over_input(what: &str, input: impl AsRef<std::path::Path>, out: &std::path::Path) -> Result<(), String> {
+    if same_file(&input, out) {
+        return Err(format!(
+            "--{what}: {} is an input of this command ({}), which never writes over its inputs",
+            out.display(),
+            input.as_ref().display()
+        ));
+    }
+    Ok(())
 }
 
 pub fn open(path: &str) -> Result<Image, String> {
@@ -47,10 +114,11 @@ fn image<S: ReadAt>(f: &Fits<S>) -> Result<Image, String> {
         }
     };
     let date = date(&parts[i].header.with(&parts[0].header)).map_err(|e| e.to_string())?;
-    Ok(Image { width: size(1)?, height: size(2)?, date, sky: f.sky(i).map_err(|e| e.to_string())? })
+    let header = if i == 0 { parts[0].header.clone() } else { parts[i].header.with(&parts[0].header) };
+    Ok(Image { width: size(1)?, height: size(2)?, date, part: i, header, sky: f.sky(i).map_err(|e| e.to_string())? })
 }
 
-fn date(h: &Header) -> crabfits::Result<Option<DateTime<Utc>>> {
+pub(crate) fn date(h: &Header) -> crabfits::Result<Option<DateTime<Utc>>> {
     let mjd = |days: f64| DateTime::from_timestamp_millis(((days - 40587.0) * 86_400_000.0).round() as i64);
     let half = TimeDelta::milliseconds(
         (h.float("EXPTIME")?.or(h.float("EXPOSURE")?).unwrap_or(0.0).clamp(0.0, 86_400.0) * 500.0) as i64,
@@ -71,7 +139,24 @@ fn date(h: &Header) -> crabfits::Result<Option<DateTime<Utc>>> {
     Ok(NaiveDate::parse_from_str(day, "%Y-%m-%d").ok().zip(hour).map(|(d, t)| d.and_time(t).and_utc() + half))
 }
 
+/// The keyword that gave the date of `date`, if it gave one.
+pub fn date_key(h: &Header) -> Option<&'static str> {
+    for key in ["MJD-OBS", "OBSMJD"] {
+        if h.float(key).ok().flatten().is_some_and(|d| d > 0.0) {
+            return Some(key);
+        }
+    }
+    date(h).ok().flatten()?;
+    let whole = h.text("DATE-OBS").is_some_and(|t| t.contains('T'));
+    Some(if whole { "DATE-OBS" } else { "DATE-OBS and a time keyword" })
+}
+
 impl Image {
+    /// Where the pixels are in the sky, for the transforms that `at` does not offer.
+    pub fn sky(&self) -> &Sky {
+        &self.sky
+    }
+
     /// Position of a pixel. As in FITS and DS9, the centre of the first one is (1, 1).
     pub fn at(&self, x: f64, y: f64) -> Result<Position, String> {
         let inside = |v: f64, size: f64| (0.5..=size + 0.5).contains(&v);

@@ -13,6 +13,7 @@ all_sky = true
 name = "AllWISE"
 ra = "RAJ2000"
 dec = "DEJ2000"
+magnitude = { column = "W1mag", band = "W1" }
 
 [[canaries]]
 kind = "known"

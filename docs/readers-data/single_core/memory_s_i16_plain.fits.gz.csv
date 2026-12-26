@@ -1,0 +1,14 @@
+case,op,regime,config,base_mib,peak_mib,cpu_s,extra_mib
+s_i16_plain.fits.gz,full,one,cfitsio,35.8,99.9,0.159,64.1
+s_i16_plain.fits.gz,full,one,cfitsio-debian,42.1,106.3,0.164,64.2
+s_i16_plain.fits.gz,full,one,gnuastro-lib,45.8,110.1,0.18,64.3
+s_i16_plain.fits.gz,full,one,astropy,52.1,148.3,0.769,96.2
+s_i16_plain.fits.gz,full,one,astropy-nomemmap,52.1,148.1,1.52,96.0
+s_i16_plain.fits.gz,full,one,fitsio-py,68.6,164.8,1.239,96.2
+s_i16_plain.fits.gz,full,one,fitsio-pure,59.5,104.9,0.223,45.4
+s_i16_plain.fits.gz,full,one,fitsrs,2.8,2.8,0.002,0.0
+s_i16_plain.fits.gz,full,one,nom-tam-fits,86.9,239.2,0.85,152.3
+s_i16_plain.fits.gz,full,one,wcstools,37.7,37.8,0.111,0.1
+s_i16_plain.fits.gz,full,one,astrogo-fitsio,2.3,2.3,0.003,0.0
+s_i16_plain.fits.gz,full,one,crabfits-api-1t,35.6,99.7,0.174,64.1
+s_i16_plain.fits.gz,full,one,fits-well-rayon-1,2.8,2.9,0.002,0.1

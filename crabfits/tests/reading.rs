@@ -336,3 +336,70 @@ fn a_header_cannot_ask_for_all_the_memory() {
     }
     assert!(Fits::new(bytes).unwrap().image(1).and_then(|i| i.read::<f32>()).is_err());
 }
+
+/// A plain image of 16-bit integers, 37 x 29 (not a multiple of any block), written here.
+fn plain_i16(extra: &[&str], cells: &[i16]) -> Vec<u8> {
+    let mut cards =
+        vec!["SIMPLE  =                    T", "BITPIX  =                   16", "NAXIS   =                    2"];
+    cards.extend(["NAXIS1  =                   37", "NAXIS2  =                   29"]);
+    cards.extend(extra);
+    let mut b = header(&cards);
+    b.extend(cells.iter().flat_map(|c| c.to_be_bytes()));
+    b.resize(b.len().next_multiple_of(2880), 0);
+    b
+}
+
+/// Reading into a vector that is already there (what `moving` does for the second exposure and after) gives exactly what
+/// a new vector gives, even if the old one is full of other numbers: every pixel is written, with BLANK, scale, extremes
+/// and a part of the image that starts and ends away from the edges.
+#[test]
+fn reading_into_an_old_vector_is_the_same_as_a_new_one() {
+    let mut cells: Vec<i16> = (0..37 * 29).map(|i: i32| (i * 977 % 65536 - 32768) as i16).collect();
+    cells[0] = i16::MIN;
+    cells[1] = i16::MAX;
+    cells[500] = -999;
+    for extra in [
+        &[][..],
+        &["BLANK   =                 -999"],
+        &["BSCALE  =                  1.5", "BZERO   =                250.25", "BLANK   =                 -999"],
+    ] {
+        let f = Fits::new(plain_i16(extra, &cells)).unwrap();
+        let image = f.image(0).unwrap();
+        let whole: Vec<std::ops::Range<usize>> = vec![0..37, 0..29];
+        for ranges in [whole, vec![3..30, 5..24], vec![36..37, 28..29]] {
+            let new = image.region::<f32>(&ranges).unwrap();
+            for dirt in [f32::NAN, 12345.0, -0.0] {
+                let mut old = vec![dirt; new.len()];
+                image.region_into::<f32>(&ranges, &mut old).unwrap();
+                let (a, b): (Vec<u32>, Vec<u32>) =
+                    (new.iter().map(|x| x.to_bits()).collect(), old.iter().map(|x| x.to_bits()).collect());
+                assert_eq!(a, b, "{extra:?} {ranges:?} over {dirt}");
+            }
+            let mut small = vec![0f32; new.len() + 1];
+            assert!(image.region_into::<f32>(&ranges, &mut small).is_err(), "a vector of another size is refused");
+        }
+    }
+    // BLANK is NaN in f32, and the integers of the file are exact in f32
+    let f = Fits::new(plain_i16(&["BLANK   =                 -999"], &cells)).unwrap();
+    let v = f.image(0).unwrap().read::<f32>().unwrap();
+    assert!(v[500].is_nan() && v[0] == -32768.0 && v[1] == 32767.0 && v[2] == cells[2] as f32);
+}
+
+/// Every sample: into an old vector equals new, for compressed and plain, and a cut file fails both ways.
+#[test]
+fn every_sample_reads_into_an_old_vector_the_same() {
+    for name in PACKED {
+        let f = open(sample(name)).unwrap();
+        let image = f.image(1).unwrap();
+        let ranges: Vec<_> = image.shape().iter().map(|n| 0..*n).collect();
+        let new = image.region::<f32>(&ranges).unwrap();
+        let mut old = vec![f32::NAN; new.len()];
+        image.region_into::<f32>(&ranges, &mut old).unwrap();
+        let (a, b): (Vec<u32>, Vec<u32>) =
+            (new.iter().map(|x| x.to_bits()).collect(), old.iter().map(|x| x.to_bits()).collect());
+        assert_eq!(a, b, "{name}");
+    }
+    let cells = vec![7i16; 37 * 29];
+    let bytes = plain_i16(&[], &cells);
+    assert!(Fits::new(bytes[..2880 + 100].to_vec()).and_then(|f| f.image(0)?.read::<f32>()).is_err(), "cut data");
+}

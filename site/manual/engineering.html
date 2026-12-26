@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Development &amp; tests — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><aside><strong>On this page</strong><a href="#follow-a-request">Follow a request</a><a href="#test-a-change">Test a change</a><a href="#reproduce-measurements">Reproduce measurements</a><a href="#keep-sources-healthy">Keep sources healthy</a><a href="#refresh-this-manual">Refresh this manual</a><a href="#releases">Releases</a></aside><main id="content"><p class="edition">Astrocrab 0.6.3</p><h1>Development &amp; tests</h1>
+<h2 id="follow-a-request">Follow a request</h2>
+<p>Start in <code>src/main.rs</code>. Clap parses the command and dispatches local streams, TNS import, detection, cutouts and the viewer before the shared Tokio runtime. The other paths load source definitions and open the engine. Follow one position through these modules.</p>
+<div aria-label="Development &amp; tests table 1" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Boundary</th>
+<th>Code and invariant</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Input</td>
+<td>geo validates coordinates and moves stars. fits reads WCS through crabfits. table selects columns and uncertainty units. resolve turns a name into a position.</td>
+</tr>
+<tr>
+<td>Scheduling</td>
+<td>engine groups fields, shares compatible requests and runs backups. unknown settles detections by stages. region filters by source capability.</td>
+</tr>
+<tr>
+<td>Transport</td>
+<td>net limits requests, trace records attempts, votable validates returned tables and skybot handles moving objects. registry and sweep extend the search.</td>
+</tr>
+<tr>
+<td>Decision</td>
+<td>model crosses rows and decides the verdict before filtering. host ranks galaxies independently. Avoid turning parser failures into empty results.</td>
+</tr>
+<tr>
+<td>Persistence</td>
+<td>store manages SQLite and check history. local and archive refresh copies. bulk and transits read snapshots. past handles TNS history and ephemeris compares signals.</td>
+</tr>
+<tr>
+<td>Pixels</td>
+<td>detect separates background, filtering, segmentation and measurement. Development cutout separates panel projection, survey requests and PNG drawing.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Read <a href="design.html">design decisions</a> and the <a href="crabfits.html">FITS reader</a> before changing contracts. The code is <a href="https://github.com/Adrihp06/astrocrab/blob/v0.6.2/LICENSE">MIT licensed</a>. Credit catalogue authors separately.</p>
+<h2 id="test-a-change">Test a change</h2>
+<p>Install stable Rust with rustfmt and Clippy. From the matching checkout run the Linux CI commands. The recorded-answer tests can run offline once dependencies are cached. Cargo may need the network to fetch them first.</p>
+<pre><code class="language-sh">cargo fmt <span class="flag">--all</span> <span class="flag">--check</span>
+cargo clippy <span class="flag">--locked</span> <span class="flag">--workspace</span> <span class="flag">--all-targets</span> -- <span class="flag">-D</span> warnings
+cargo test <span class="flag">--locked</span> <span class="flag">--workspace</span>
+cargo test <span class="flag">--locked</span> <span class="flag">-p</span> crabfits
+</code></pre>
+<p>The last command also runs on Windows and macOS in CI. For a smaller loop use <code>cargo test --locked --test tables</code>, or target failures, known_at, local_match, local_transits, detect, unknown or development cutout. Document fixture provenance under tests/samples. Include malformed, empty and successful answers. Keep live requests separate from regression tests.</p>
+<h2 id="reproduce-measurements">Reproduce measurements</h2>
+<p>For the <a href="benchmark.html">catalogue study</a>, use Python 3 and the intended release executable on PATH. This obtains reference data and sends positions online. Keep inputs, seed, binary revision, time and failed sources with the score.</p>
+<pre><code class="language-sh">python3 scripts/benchmark.py sample truth.json positions.csv
+astrocrab batch positions.csv &gt; answers.jsonl
+python3 scripts/benchmark.py score truth.json answers.jsonl
+</code></pre>
+<p>Keep tuning and evaluation galaxies separate. The <a href="hosts.html">host split</a> is spent. A new rule needs a fresh blinded test. Compare rules on identical recorded responses before repeating any live survey.</p>
+<p>For <a href="detect.html#how-well-it-finds">detection</a>, see scripts/detect_benchmark.py. Use Python 3.11+, NumPy, SciPy and Astropy with ASTROCRAB, GNUASTRO, SEXTRACTOR and WORK configured. Use made for synthetic tests, quality for injected sources and negative frames, outside for an online comparison and speed for timing. Record CPU limits, threads, image units and input density. Read the <a href="cutout.html#time">cutout timings</a> for sampling differences.</p>
+<h2 id="keep-sources-healthy">Keep sources healthy</h2>
+<p>Check a changed definition against known and empty positions and inspect <a href="operations.html#troubleshooting">failures</a>. The supplied user service expects ~/.cargo/bin/astrocrab. Review the unit and timer before installing them under ~/.config/systemd/user. It rotates 100 registry checks, accepts exit 3 and leaves quarantine visible as a failure.</p>
+<pre><code class="language-sh">mkdir <span class="flag">-p</span> ~/.config/systemd/user
+cp systemd/astrocrab-check.* ~/.config/systemd/user/
+systemctl <span class="flag">--user</span> daemon-reload
+systemctl <span class="flag">--user</span> enable <span class="flag">--now</span> astrocrab-check.timer
+</code></pre>
+<p>The separate scripts/daily-check.sh requires authenticated gh, jq and ASTROCRAB_ISSUES_REPO. It can open and close GitHub issues. ASTROCRAB_BIN and ASTROCRAB_ROTATE override defaults. Use plain check for local diagnostics.</p>
+<h2 id="refresh-this-manual">Refresh this manual</h2>
+<p>Edit Markdown in docs and docs/manual. Refresh the captured help from the intended development executable before regenerating. See docs/site.md for build and offline checks. The manual describes Astrocrab 0.6.3. Its CLI help is captured from the build named by the integration, and <code>scripts/manual.py --verify</code> fails if the binary differs. Compare against the public 0.6.2 build with <code>--release</code>, which prints new and changed commands. The version string alone cannot prove binary provenance.</p>
+<h2 id="releases">Releases</h2>
+<p><code>.github/workflows/release.yml</code> builds seven archives, named exactly as in the <a href="install.html">install guide</a>. A push to main or to a <code>release/**</code> branch runs the whole workflow as a dry run; only a pushed <code>v*</code> tag publishes, with <code>contents: write</code> on the publish job alone. The <code>musl</code> builds are the server flavour; the others use <code>--features desktop</code>.</p>
+<ul>
+<li><code>scripts/package.sh TARGET BIN_DIR OUT</code> packs one archive. <code>scripts/check-package.sh ARCHIVE [desktop]</code> checks it as a user meets it: layout, <code>--version</code> against Cargo.toml, <code>--help</code>, an offline <code>identify</code> from a saved answer and <code>view --html --no-open</code> under CI. <code>scripts/check-release.sh DIR</code> checks the published set and writes <code>SHA256SUMS</code>.</li>
+<li>The real window is tested apart, in the <code>window</code> job, under Xvfb on the two Linux desktop archives (<code>scripts/check-window.sh</code>). The other platforms build and run the command line only.</li>
+<li>A <code>cargo-install</code> job installs both flavours and runs them.</li>
+<li>Linux GNU archives are built on Ubuntu 22.04 so they load on glibc 2.35 or newer.</li>
+</ul>
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

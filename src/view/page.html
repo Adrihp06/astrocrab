@@ -1,0 +1,77 @@
+<!doctype html>
+<!-- astrocrab view {{VERSION}} -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="{{CSP}}">
+<meta name="referrer" content="no-referrer">
+<title>{{TITLE}} · astrocrab</title>
+<style>{{STYLE}}</style>
+</head>
+<body>
+<div class="app">
+<header>
+<div class="logo"><img src="{{LOGO}}" alt="" width="32" height="29"><span>astrocrab</span></div>
+<b class="file" title="{{TITLE}}">{{TITLE}}</b>
+<button type="button" id="b-keys" aria-pressed="false" aria-controls="help" title="Keyboard help (?)">Keys</button>
+</header>
+<main>
+<section class="stage">
+<div class="tools" role="toolbar" aria-label="Image controls">
+<button type="button" id="b-out" aria-label="Zoom out" title="Zoom out (−)">−</button>
+<output id="zoomtext" aria-label="Zoom level"></output>
+<button type="button" id="b-in" aria-label="Zoom in" title="Zoom in (+)">+</button>
+<button type="button" id="b-fit" title="Show the whole field (0)">Fit</button>
+<button type="button" id="b-inv" aria-pressed="false" title="Invert brightness (I)">Invert</button>
+<details id="layers" class="layers"><summary title="Marks drawn over the image">Marks</summary>
+<div class="menu">
+<button type="button" id="b-det" aria-pressed="false" title="Show or hide all detections (D)">Detections</button>
+<button type="button" id="b-cat" aria-pressed="false" title="Show or hide all catalogue objects (C)">Catalogue</button>
+<button type="button" id="b-lab" aria-pressed="false" title="Show or hide labels (L)">Labels</button>
+<p class="hint">Marks near the pointer always show. Circle: detection. Dashed square: catalogue only. Diamond: ambiguous.</p>
+</div></details>
+</div>
+<div id="vp" tabindex="0" role="application" aria-label="Image. Arrow keys move the pixel cursor, Enter selects it, plus and minus zoom, 0 fits, question mark lists the keys.">
+<canvas id="cimg" aria-hidden="true"></canvas>
+<canvas id="cov" aria-hidden="true"></canvas>
+<div id="help" hidden>
+<h2>Keys</h2>
+<dl>
+<dt>Arrows</dt><dd>Move the pixel cursor (Shift: 10 pixels)</dd>
+<dt>Enter</dt><dd>Select the pixel under the cursor</dd>
+<dt>+ − 0</dt><dd>Zoom in, zoom out, fit</dd>
+<dt>[ ]</dt><dd>Previous or next source</dd>
+<dt>Alt + arrows</dt><dd>Pan the image</dd>
+<dt>I D C L</dt><dd>Invert, detections, catalogue, labels</dd>
+<dt>/</dt><dd>Find a source by name</dd>
+<dt>Esc</dt><dd>Back to the list, or close this</dd>
+</dl>
+</div>
+</div>
+<div class="stats"><span id="st-left"></span><span id="st-mid"></span><span id="st-right"></span></div>
+</section>
+<aside id="panel" aria-label="Sources">
+<div class="find">
+<button type="button" id="b-back" hidden title="Back to the list (Esc)">← List</button>
+<input id="q" type="text" aria-label="Find a source by name" aria-controls="results" autocomplete="off" spellcheck="false" placeholder="Find by name  ( / )">
+<button type="button" id="b-prev" aria-label="Previous source" title="Previous source ([)">‹</button>
+<button type="button" id="b-next" aria-label="Next source" title="Next source (])">›</button>
+</div>
+<div id="listwrap">
+<p id="count" class="count"></p>
+<div id="lhead" class="lhead"><span class="n">ID</span><span class="m">Nearby entry</span><span class="s">S/N</span></div>
+<div id="listbox" tabindex="0" aria-label="Marks, brightest first" aria-describedby="lhead">
+<ul id="results" role="listbox" aria-label="Marks, brightest first"></ul>
+</div>
+<p id="listnote" class="note"></p>
+</div>
+<div id="detail" hidden></div>
+</aside>
+</main>
+<div id="live" class="sr" role="status" aria-live="polite"></div>
+</div>
+<script type="application/json" id="data">{{DATA}}</script>
+<script>{{SCRIPT}}</script>
+</body>
+</html>

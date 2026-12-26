@@ -1,0 +1,26 @@
+{
+ "c_flags": "-O3 -DNDEBUG, no -march=native",
+ "cargo": "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+ "cfitsio": "CFITSIO 4.6.2 (HEASARC tarball, ./configure CFLAGS=-O3, static libcfitsio.a, no curl)",
+ "cpu": "AMD Ryzen 7 7735U with Radeon Graphics",
+ "crabfits_commit": "7d67f8e",
+ "date": "2026-12-26 21:11:12 +0000",
+ "gcc": "gcc (Debian 14.2.0-19) 14.2.0",
+ "gnuastro": "Fits (GNU Astronomy Utilities) 0.23",
+ "go": "go version go1.25.5 linux/amd64",
+ "governor": "powersave",
+ "java": "openjdk version \"21.0.13.1\" 2026-11-17 LTS",
+ "kernel": "Linux-6.12.121+deb13-amd64-x86_64-with-glibc2.41",
+ "loadavg_start": [
+  2.30810546875,
+  3.8671875,
+  5.30078125
+ ],
+ "logical_cpus": 16,
+ "page_cache": "warm: files are read before timing; the system cache is never dropped",
+ "pip": "astropy           8.0.3\nastropy-iers-data 0.2026.12.21.0.35.56\nfitsio            1.4.2\nnumpy             2.5.5",
+ "python": "Python 3.14.5",
+ "ram": "19777 MB total, 12825 MB available",
+ "rust_profile": "release: opt-level 3, lto thin, codegen-units 1, no target-cpu=native",
+ "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)"
+}

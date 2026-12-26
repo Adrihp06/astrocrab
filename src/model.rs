@@ -96,6 +96,28 @@ pub struct Row {
     /// Apparent ellipse, for galaxies.
     pub shape: Option<Shape>,
     pub redshift: Option<f64>,
+    /// What the catalogue publishes about the size and shape, with nothing filled in
+    pub outline: Option<Outline>,
+    /// The brightness that a catalogue publishes, in the one band that its configuration names
+    pub magnitude: Option<Magnitude>,
+}
+
+/// A magnitude as a catalogue publishes it. The band is the one of the column that was read, never a guess.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Magnitude {
+    pub value: f64,
+    pub band: String,
+}
+
+/// Size and shape as a catalogue publishes them. A value that it does not give is `None`, never a default.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct Outline {
+    /// Major axis, in arcminutes (D25, D26...)
+    pub diameter_arcmin: Option<f64>,
+    /// Minor axis over major axis
+    pub axis_ratio: Option<f64>,
+    /// Degrees from north to east
+    pub angle: Option<f64>,
 }
 
 impl Row {
@@ -112,6 +134,8 @@ impl Row {
             date: None,
             shape: None,
             redshift: None,
+            outline: None,
+            magnitude: None,
         }
     }
 }

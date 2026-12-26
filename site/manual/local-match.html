@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Position matching — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><aside><strong>On this page</strong><a href="#what-goes-in">What goes in</a><a href="#what-comes-out">What comes out</a><a href="#status">Status</a><a href="#exit-code">Exit code</a></aside><main id="content"><p class="edition">Astrocrab 0.6.3</p><h1>Position matching</h1>
+<p><code>astrocrab local match</code> compares many positions with the copies kept on this computer. It uses no network, creates no file and changes none.
+<code>astrocrab local update</code> is the one that downloads. It sends no position.</p>
+<p>Only <strong>TNS</strong> (<code>tns</code>) and the <strong>confirmed exoplanets</strong> of the NASA Exoplanet Archive (<code>exoplanets</code>) have a copy. <code>absent</code> says nothing about
+any other catalogue: Gaia, SIMBAD, variable stars, asteroids...</p>
+<pre><code class="language-sh">astrocrab local update
+astrocrab local match <span class="flag">--need</span> tns=2026-12-24T11:00:00Z &lt; positions.jsonl &gt; answers.jsonl
+</code></pre>
+<h2 id="what-goes-in">What goes in</h2>
+<p>One JSON object per line, in the standard input:</p>
+<div aria-label="Position matching table 1" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>text, given back as it is. It can be repeated</td>
+</tr>
+<tr>
+<td><code>ra</code>, <code>dec</code></td>
+<td>degrees (J2000), 0 to 360 and -90 to 90</td>
+</tr>
+<tr>
+<td><code>error_arcsec</code></td>
+<td>optional, 1 sigma, 0.01 to 60. 1 by default. It only serves to choose the radius</td>
+</tr>
+<tr>
+<td><code>radius_arcsec</code></td>
+<td>optional, over 0 and up to 7200, the edge included. By default 30, or <code>5 * hypot(error, 2) + 1</code> if that is wider</td>
+</tr>
+</tbody>
+</table></div>
+<p>A field with another name is an error, so that a slip does not go unnoticed.</p>
+<h2 id="what-comes-out">What comes out</h2>
+<p>First a header, always, and then <strong>one line for each line read, in the same order</strong>, blank and wrong ones included. All carry
+<code>schema</code> (<code>astrocrab.local-match</code>), <code>version</code> (1) and <code>type</code> (<code>header</code> or <code>result</code>). New fields can appear within a version.</p>
+<p>The header (cut):</p>
+<pre><code class="language-json">{"type":"header","snapshot":"7f7e926b571bcd2a","astrocrab":"0.6.2","utc":"2026-12-24T15:13:42Z","scope":"Only TNS and...",
+ "sources":{"tns":{"status_without_match":"incomplete","problems":["hourly_gap"],"until":"2026-12-22T00:00:00Z",
+  "hour":"2026-12-23T01:00:00Z","gaps":[{"from":"2026-12-22T00:00:00Z","to":"2026-12-23T00:00:00Z"}],"required_until":null,
+  "stale_after_hours":72,"rows":217639,"fingerprint":"rows1-sha256:0bd2..."},"exoplanets":{}}}
+</code></pre>
+<ul>
+<li><code>until</code>: the copy is complete up to here (<code>tns_until</code> in the base). For exoplanets, when the table was downloaded.</li>
+<li><code>hour</code>: the end of the last hour held (<code>tns_hour</code>). Only for TNS.</li>
+<li><code>gaps</code>: where hours are missing between both. No hour inside is guaranteed, though some may be there.</li>
+<li><code>status_without_match</code>: what a position without matches gets.</li>
+<li><code>fingerprint</code>: SHA-256 of the rows of that source. It changes if any of them does. The cutoffs are not in it.</li>
+<li><code>snapshot</code>: made from everything under <code>sources</code>. Each result carries it: that is the link to its header.</li>
+</ul>
+<p>A result:</p>
+<pre><code class="language-json">{"schema":"astrocrab.local-match","version":1,"type":"result","snapshot":"7f7e926b571bcd2a","line":1,"id":"a","error":null,
+ "radius_arcsec":30.0,"sources":{
+  "exoplanets":{"status":"absent","problems":[],"matches":[]},
+  "tns":{"status":"found","problems":[],"matches":[{"source":"tns","key":"129698","name":"SN 2023ixf","class":"SN II",
+   "kind":"supernova","discovery_date":"2023-05-19 17:27:15.000","position":{"ra":210.910674637,"dec":54.3116510708},
+   "separation_arcsec":0.0104736}]}}}
+</code></pre>
+<ul>
+<li><code>line</code> counts from 1. <code>error</code> says what is wrong with the line; <code>id</code> is <code>null</code> if it could not be read.</li>
+<li><code>matches</code> has <strong>every</strong> object within the radius, by separation and then by key. More than one means that the position is ambiguous:
+  nothing is chosen, and there is no verdict and no host galaxy.</li>
+<li><code>discovery_date</code> is when the object was <strong>discovered</strong>, not when TNS published it: do not use it as "known at that time";
+  for that there is <a href="known-at.html"><code>--known-at</code></a>. For
+  exoplanets it is only a year.</li>
+<li>Positions are those of the catalogue, without proper motion: the planets of a very fast star can be out of the radius.</li>
+</ul>
+<h2 id="status">Status</h2>
+<p>For each source, never merged. The first that applies:</p>
+<div aria-label="Position matching table 2" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Status</th>
+<th>When</th>
+<th><code>problems</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>error</code></td>
+<td>the line is wrong: nothing was searched</td>
+<td><code>bad_request</code></td>
+</tr>
+<tr>
+<td><code>found</code></td>
+<td>there is at least one match, <strong>whatever the state of the copy</strong></td>
+<td>those of the copy</td>
+</tr>
+<tr>
+<td><code>error</code></td>
+<td>there is no copy of this source, or it says that it ends in the future</td>
+<td><code>no_copy</code>, <code>cutoff_in_the_future</code></td>
+</tr>
+<tr>
+<td><code>stale</code></td>
+<td>the copy ends more than 72 hours ago (TNS) or 30 days ago (exoplanets)</td>
+<td><code>stale</code></td>
+</tr>
+<tr>
+<td><code>incomplete</code></td>
+<td>hours are missing, or it does not reach the <code>--need</code> of the caller</td>
+<td><code>hourly_gap</code>, <code>before_required_cutoff</code></td>
+</tr>
+<tr>
+<td><code>absent</code></td>
+<td>none of the above</td>
+<td>always empty</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>problems</code> has all that apply, not only the one that decides, and it also goes with <code>found</code>: a match in an old copy is <code>found</code> with <code>["stale"]</code>.
+<code>absent</code> means "not listed up to <code>until</code>", not "up to now".</p>
+<h2 id="exit-code">Exit code</h2>
+<p><code>match</code>: 0 if every line has its answer, even if some are wrong; 1 if there is no base, it is damaged or it cannot be read (the reason goes to the
+standard error, and nothing to the output), or if reading or writing fails halfway; 2 if the arguments are wrong. The state of the copies is
+judged once, at the <code>utc</code> of the header: use a new run for each batch.</p>
+<p><code>update</code>: 0 if nothing failed, 3 if some download did. TNS is asked for the daily file at most every 30 minutes, and exoplanets every 3 days.
+An hourly file that is not out yet is not a failure: look at <code>until</code>, or use <code>--need</code>.</p>
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

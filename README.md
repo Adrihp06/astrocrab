@@ -16,6 +16,11 @@ who lists it, and which sources could not answer.
 
 </div>
 
+[Development manual](site/manual/index.html) · [Build and verify the static site](docs/site.md)
+
+Open the manual locally in a browser. It covers 0.6.3, including
+[cutout](docs/cutout.md) and [view](docs/view.md).
+
 ```console
 $ astrocrab look 187.27792 2.05239
 IDENTIFIED: vsx lists it as AGN
@@ -68,7 +73,9 @@ astrocrab batch positions.csv > answers.jsonl          # many at once: RA,DEC,NA
 astrocrab image photo.fits                             # where a FITS image looks at, and when
 astrocrab batch pixels.csv --image photo.fits          # detections of that image: X,Y,NAME,ERROR
 astrocrab unknown objects.cat --image photo.fits --observatory I41   # what nobody explains, from a table of SExtractor, Gnuastro...
+astrocrab cutout photo.fits 50.369096 18.055963 -o check.png       # compare with a public survey
 astrocrab detect photo.fits > sources.csv              # find the stars and small galaxies of an image: no network
+astrocrab identify photo.fits --pixel 50 35 --report r.html   # what is at a pixel: measure it, ask the services, write a report
 astrocrab local match < positions.jsonl                # thousands at once, against the local copies only: no network
 astrocrab local transits < signals.jsonl               # known planets and TESS candidates by TIC, period and epoch: no network
 astrocrab sources                                      # the sources and their health
@@ -111,6 +118,14 @@ It also reads the [tables](docs/tables.md) of SExtractor, Gnuastro and any other
 `astrocrab unknown` takes such a table, with up to thousands of detections, and shows only those that nobody explains. Apart from them, and never mixed, those that
 could not be known because an essential source failed. It asks for the whole image at once, so 2,000 detections of a real one took about 150 requests and 40 to 100 seconds.
 Six were left, and all six were cosmic rays: **what nobody has is not a discovery**. The whole contract, and what it can miss: [unknown](docs/unknown.md).
+
+Use [cutout](docs/cutout.md) to compare a detection with the same place in a public survey. It also reads the list from `unknown --json`.
+
+Use [identify](docs/identify.md) to go from a pixel of an image to a measured source and what the catalogues say about it, with a report in HTML, Markdown or JSON. `look --report` writes the same kind of report from a position.
+
+To look at an image and choose a source without installing anything, `astrocrab view photo.fits` writes one local HTML page and opens it in your browser: zoom, pan, click a pixel, find a source by name, see the saved catalogues around it and copy the exact `identify` command. It works offline and never makes a request from the page. See [view](docs/view.md).
+
+To take marks and tables to other programs (Siril, PixInsight, DS9, TOPCAT, Aladin, Gnuastro, Astropy, N.I.N.A.) or to click in DS9 and get a report, see [interchange](docs/interchange.md), which also says what was tested in the application and what only as a format.
 
 `astrocrab detect` finds the sources of an image by itself, in 0.1 to 2 seconds for 9 million pixels: position and its error, flux, size, shape and warnings.
 It is made for stars and small galaxies, not for faint extended light: [detect](docs/detect.md).

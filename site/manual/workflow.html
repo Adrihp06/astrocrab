@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Observing workflows — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><aside><strong>On this page</strong><a href="#verify-the-frame">Verify the frame</a><a href="#investigate-a-point">Investigate a point</a><a href="#review-a-single-exposure">Review a single exposure</a><a href="#work-offline">Work offline</a><a href="#review-a-deep-field-with-care">Review a deep field with care</a></aside><main id="content"><p class="edition">Astrocrab 0.6.3</p><h1>Observing workflows</h1>
+<h2 id="verify-the-frame">Verify the frame</h2>
+<p>Start with the <a href="../index.html#tutorial">four-step FITS tutorial</a> to inspect a real image, read its CSV and look up detection d6. This guide continues with the image metadata and your own exposures.</p>
+<p>Download <a href="../sky.fits">sky.fits</a>, a real 256 × 256 r-band <a href="https://www.legacysurvey.org/viewer/fits-cutout?ra=150.1&amp;dec=2.2&amp;layer=ls-dr10&amp;pixscale=0.262&amp;size=256&amp;bands=r">Legacy Surveys DR10 cutout</a>. Credit <strong>Legacy Surveys / D. Lang (Perimeter Institute)</strong>. The viewer supplied the cropped sky image. The FITS download is unchanged. See <a href="https://www.legacysurvey.org/acknowledgment/">terms</a> and <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
+<pre><code class="language-sh">astrocrab detect sky.fits <span class="flag">--json</span> &gt; detections.jsonl
+</code></pre>
+<p>The JSONL command writes the same 72 detections with flags as arrays. For d6 the centroid error is 0.0522 arcseconds. The tutorial uses 0.3 arcseconds as an approximate allowance for image placement. When reading this CSV, batch combines the two <a href="tables.html#position-errors">in quadrature</a>. The stack has no usable observation time. Do not assign a single asteroid epoch to it. Try the <a href="tutorial.html">three-star exercise</a> to check a file conversion.</p>
+<p>A World Coordinate System (WCS) maps pixels into sky positions. The supported projections are TAN with optional SIP or TPV distortion and the TPV convention. Check the <a href="crabfits.html">reader limits</a> before using mosaics. Image inspects the first part with CTYPE1 and CRVAL1. Detect uses the first image or the specified HDU, and the first plane. For mixed HDUs make sure the header, detections and pixels describe the same chip. Pixel centres start at (1,1).</p>
+<p>Image tries MJD-OBS then OBSMJD, otherwise DATE-OBS with a time or separate TIME-OBS, UT or UTC-OBS. It adds half of EXPTIME or EXPOSURE in seconds (clamped to 0–86400, missing means zero). A calendar day alone gives no time. A missing WCS requires plate solving for sky work, though detection can still return pixel measurements.</p>
+<h2 id="investigate-a-point">Investigate a point</h2>
+<p>Use the position from the <a href="../index.html#example">SN 2023ixf lookup</a> to compare a point query with a search for galaxies nearby.</p>
+<p>Use J2000 coordinates in decimal degrees, RA 0–360 (360 wraps to zero), Dec −90 to +90. For sexagesimal input give RA in hours and Dec in degrees. Quote values containing spaces. Give UTC timestamps with a time zone and use the three-character IAU observatory code. 500 means the centre of Earth. A wrong site or time can displace an asteroid by many match radii.</p>
+<pre><code class="language-sh">astrocrab look 210.910675 +54.311651 <span class="flag">--error</span> 0.5 <span class="flag">--json</span> &gt; sn.json
+astrocrab region 210.910675 +54.311651 <span class="flag">--radius</span> 5m <span class="flag">--type</span> galaxy
+</code></pre>
+<p>These send requests. Compare the <a href="answers.html">host and matches</a> with the surrounding galaxies. A region can merge compatible classes from different sources within 2 arcseconds. The online answer can change between calls.</p>
+<h2 id="review-a-single-exposure">Review a single exposure</h2>
+<p>For your own solved ZTF exposure named ztf.fits with valid timing at I41, run the following in a fresh working directory. Substitute your own site. Check coordinate and date diagnostics before the online step. Choose batch for a verdict per detection or unknown for a shorter candidate list. Both send positions online. After detection, run only the query you need.</p>
+<pre><code class="language-sh">astrocrab image ztf.fits
+astrocrab detect ztf.fits &gt; detections.csv
+</code></pre>
+<p>For individual verdicts, save the JSON lines and join them to your table by row. Check for <a href="formats.html#automate-a-batch">row errors and missing coverage</a>.</p>
+<pre><code class="language-sh">astrocrab batch detections.csv <span class="flag">--image</span> ztf.fits <span class="flag">--observatory</span> I41 &gt; answers.jsonl
+</code></pre>
+<p>For unexplained detections, use the field search instead.</p>
+<pre><code class="language-sh">astrocrab unknown detections.csv <span class="flag">--image</span> ztf.fits <span class="flag">--observatory</span> I41 <span class="flag">--json</span> &gt; unknown.jsonl
+</code></pre>
+<p>Inspect the summary and any rejected rows. Create local PNGs first, then compare with a survey only if sharing coordinates is acceptable.</p>
+<pre><code class="language-sh">astrocrab cutout ztf.fits <span class="flag">--list</span> unknown.jsonl <span class="flag">--no-survey</span> <span class="flag">-o</span> local
+astrocrab cutout ztf.fits <span class="flag">--list</span> unknown.jsonl <span class="flag">--limit</span> 5 <span class="flag">-o</span> comparisons
+</code></pre>
+<p>Check red gaps, flags, other epochs, astrometry and an independent exposure before acting on <a href="unknown.html">unknown groups</a>. Compare the original pixels for measurements.</p>
+<h2 id="work-offline">Work offline</h2>
+<p>Once online, run <code>astrocrab local update</code> on the computer that will hold the copies. Then disconnect. Bash examples below never send targets.</p>
+<pre><code class="language-sh">echo '{"id":"sn","ra":210.910675,"dec":54.311651}' | astrocrab local match &gt; nearby.jsonl
+echo '{"id":"star","tic":307210830,"period_days":3.69,"epoch":1356.2,"epoch_system":"BTJD"}' | astrocrab local transits &gt; signals.jsonl
+</code></pre>
+<p>Read each header before the results. Check freshness, snapshot, per-line errors and source problems. <a href="local-match.html">Position matching</a> cannot exclude a Gaia star. <a href="local-transits.html">Transit comparison</a> can agree with a false positive. For a retrospective study use <a href="known-at.html">TNS history</a>.</p>
+<h2 id="review-a-deep-field-with-care">Review a deep field with care</h2>
+<p>A faint source in a deep image tempts a conclusion. Slow down, because each of these alone is a common cause of a false signal:</p>
+<ol>
+<li><strong>Run <a href="doctor.html">doctor</a>.</strong> A wrong date, scale or WCS moves every position. Look at saturation and empty zones.</li>
+<li><strong>Check the subtraction.</strong> A residual from <a href="compare.html">compare</a> is calibrated against its own noise, but the reference has its own
+   depth and PSF. A reference shallower than the science image cannot show what it did not record. Read the "reference adequacy" line and
+   the flux limit. Look at the negative residuals: if negatives are as common as positives at your threshold, noise is the first suspect.</li>
+<li><strong>Read the catalogues as coverage, not as a verdict.</strong> "Not listed" means a service covered the place and listed nothing. If a service
+   did not answer, or does not cover the place, nothing can be said. No catalogue is complete at the depth of a deep image.</li>
+<li><strong>Ask for a second, independent exposure</strong> of another night, and a reference of another band. One signal in one exposure may be a
+   cosmic ray, a satellite, a defect or an artefact of registration. Use <a href="moving.html">moving</a> when the exposures are dated.</li>
+<li><strong>Inspect the pixels</strong> with <a href="view.html">view</a> or <a href="cutout.html">cutout</a>, against the survey, at the same scale.</li>
+</ol>
+<p>Finding nothing in a catalogue, or one signal, is a reason to look again. It is not a discovery, and Astrocrab never labels it as one.</p>
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

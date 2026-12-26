@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Other programs — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><aside><strong>On this page</strong><a href="#what-each-file-is-for">What each file is for</a><a href="#siril">Siril</a><a href="#pixinsight">PixInsight</a><a href="#ds9">DS9</a><a href="#topcat-aladin-and-samp">TOPCAT, Aladin and SAMP</a><a href="#gnuastro-both-ways">Gnuastro, both ways</a><a href="#python-and-astropy">Python and Astropy</a><a href="#nina">N.I.N.A.</a><a href="#before-you-share-a-report">Before you share a report</a><a href="#what-was-run">What was run</a></aside><main id="content"><p class="edition">Astrocrab 0.6.3</p><h1>Other programs</h1>
+<p>Astrocrab writes plain files that other programs read, and sends them by SAMP. Positions are ICRS decimal degrees. Pixels follow FITS: the
+<strong>centre of the first pixel is 1,1</strong> and y grows <strong>upwards</strong>. Nothing here says that an object is new: a match is a coincidence of positions,
+and a catalogue that did not answer is not an absence.</p>
+<p>Everything below can be tried with the files in <code>examples/interchange/</code> (and the zip made by <code>scripts/interchange_examples.sh</code>).</p>
+<h2 id="what-each-file-is-for">What each file is for</h2>
+<div aria-label="Other programs table 1" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Command</th>
+<th>File</th>
+<th>Read by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>annotate IMG --siril marks.csv</code></td>
+<td><code>ra,dec,name,diameter,mag,type</code> (degrees, diameter in arcmin)</td>
+<td>Siril <code>show -list=marks.csv</code> (GUI console only)</td>
+</tr>
+<tr>
+<td><code>annotate IMG --ds9 marks.reg</code></td>
+<td>DS9 regions in <code>image</code> coordinates, with a comment naming the image size and part</td>
+<td>DS9 (Region &gt; Open)</td>
+</tr>
+<tr>
+<td><code>annotate IMG --votable marks.vot</code></td>
+<td>VOTable 1.4: 32 typed columns, units, UCDs, null values, <code>image_*</code> PARAMs</td>
+<td>TOPCAT, Aladin, Astropy</td>
+</tr>
+<tr>
+<td><code>annotate IMG --ecsv marks.ecsv</code></td>
+<td>ECSV 1.0, same columns</td>
+<td>Astropy (<code>Table.read</code>)</td>
+</tr>
+<tr>
+<td><code>annotate IMG --gnuastro marks.txt</code></td>
+<td>Gnuastro text table, <code># Column N: NAME [unit, type, blank] comment</code></td>
+<td><code>asttable</code> and the rest of Gnuastro</td>
+</tr>
+<tr>
+<td><code>annotate IMG --csv marks.full.csv</code></td>
+<td>the 54-column CSV</td>
+<td>spreadsheets, <code>examples/interchange/pixinsight/AstrocrabMarks.js</code></td>
+</tr>
+<tr>
+<td><code>samp table|image|point</code></td>
+<td>nothing written: tells the programs of a SAMP hub to load a file or point at a position</td>
+<td>TOPCAT, Aladin, DS9</td>
+</tr>
+<tr>
+<td><code>identify IMG --ds9</code></td>
+<td>nothing written: asks DS9 for a click and runs <code>identify</code> there</td>
+<td>DS9 + <code>xpaget</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>An export never overwrites its input image (or any input file, under any name, hard links included): it fails and keeps the original.</p>
+<p>Columns of the typed tables: <code>id name label mark kind catalogue_class ra dec x y position_basis error_arcsec snr flux flux_error fwhm_pixels
+ellipticity angle_deg mag mag_error mag_from redshift diameter_arcmin axis_ratio position_angle_deg catalogue_sources match_name match_kind
+match_separation_arcsec match_confidence group flags</code>. Unknown numbers are <code>NaN</code> (floats), <code>-1</code> (integers, declared as <code>null</code> in the VOTable) or
+empty text (<code>-</code> in Gnuastro text). A detection that matches a catalogue object keeps both: <code>name</code> is the detection, <code>match_name</code> the object, and
+<code>match_separation_arcsec</code> and <code>match_confidence</code> say how close and how sure.</p>
+<h2 id="siril">Siril</h2>
+<p><code>astrocrab annotate image.fits --siril marks.csv</code>, then in the Siril GUI, with the plate-solved image loaded, type <code>show -list=/full/path/marks.csv</code>
+in the console. Siril documents <code>show</code> as GUI-only: it cannot run in a script, from <code>-s</code> or in pipe mode (<code>-p</code>): both answer "This command cannot
+be used in a script".</p>
+<p>What Siril 1.4.6 did with our file (real GUI, see "What was run"):</p>
+<ul>
+<li><code>ra</code> and <code>dec</code> are decimal degrees; the console prints them in sexagesimal and they match (<code>d1</code> 150.1011266, +2.1907410 is 10 00 24.3 +02 11 26.7).</li>
+<li><code>diameter</code> is the <strong>diameter in arcminutes</strong> and is only the catalogue's (never a measured FWHM): 0.3 arcmin on the 0.262 arcsec/pixel test image drew
+  a circle of 34 pixel radius, as it should. A row without diameter is drawn as a cross.</li>
+<li><code>mag</code> only when a catalogue published it. <strong>Siril prints an empty <code>mag</code> as <code>mag:0.0</code></strong>: that 0.0 is how Siril shows "no magnitude", it is not a
+  value from any source and it is not our file's (the cell is empty). A detection never gets a catalogue magnitude as its own.</li>
+<li>Names: accents and other scripts (<code>Café ñandú Æøå</code>, <code>Ωmega 日本</code>) arrive intact (the box glyphs of the CJK in a screenshot are only the missing font of the
+  test display), as do spaces, <code>~</code>, <code>=</code>, <code>;</code>, <code>#</code>, <code>[ ]</code>, <code>{ }</code>. Siril drops <code>"</code> and <code>'</code>.</li>
+<li><strong>Siril does not read CSV quoting.</strong> It splits a line at every comma, and one line with a comma in the name made it refuse the <strong>whole list</strong>
+  ("Malformed line found", nothing drawn). So that <code>--siril</code> file always loads, the <code>name</code> and <code>type</code> columns of <strong>this file only</strong> write <code>,</code> as <code>;</code> and
+  <code>"</code> as <code>'</code> (<code>Foo, bar</code> is shown as <code>Foo; bar</code>). The exact catalogue name stays unchanged in <code>--csv</code>, <code>--votable</code>, <code>--ecsv</code>, <code>--gnuastro</code> and the JSON report.</li>
+</ul>
+<h2 id="pixinsight">PixInsight</h2>
+<p><code>examples/interchange/pixinsight/AstrocrabMarks.js</code>: open the <strong>same</strong> image, make it the active window, run the script and pick the full CSV
+(<code>--csv</code>). It draws on a <strong>new window</strong>, a copy; the original is never changed. Axes: <code>px = x - 0.5</code>, <code>py = H - y + 0.5</code>, because the
+file's first row is at the bottom and PixInsight counts from the top-left corner with the first pixel centred at 0.5. If your image has been
+flipped, set <code>FLIPPED = true</code> at the top. The script refuses the CSV (and draws nothing) if marks fall outside the image, the usual sign of
+the wrong image. <strong>It has not been run in PixInsight</strong> (see the table).</p>
+<h2 id="ds9">DS9</h2>
+<p><code>annotate IMG --ds9 marks.reg</code>, then Region &gt; Open on the same image and part. The first lines of the file state the image size and part. DS9
+treats a header without <code>RADESYS</code> as ICRS, so asking it for FK5 shifts positions by about 0.02 arcsec; compare in ICRS.</p>
+<h3 id="click-in-ds9-then-identify">Click in DS9, then <code>identify</code></h3>
+<pre><code class="language-console">$ ds9 sky.fits &amp;                        # or: ds9 <span class="flag">-title</span> mine sky.fits
+$ astrocrab identify sky.fits <span class="flag">--ds9</span>     # click on the source; Escape in DS9 cancels
+$ astrocrab identify sky.fits <span class="flag">--ds9</span> mine <span class="flag">--ds9-wait</span> 120 <span class="flag">--report</span> out.html
+</code></pre>
+<p>Astrocrab runs <code>xpaget NAME iexam any "{'$x|$y|$width|$height|$filename'}"</code> (an argument list, never a shell). Before waiting it checks that DS9
+shows <strong>this file and part</strong> (same size and WCS keywords), that <strong>block is 1</strong> (else it tells you <code>xpaset -p NAME block to 1</code>), that a frame is
+loaded, and the frame again after the click, so a click on another frame or file is refused. The pixel is DS9's <code>image</code> coordinate, origin 1,1,
+exactly what <code>--pixel</code> takes. With several viewers (<code>xpaget xpans</code>) it asks you to choose with the name. Escape cancels (exit 1, no report). If
+DS9 is busy or XPA fails, the error says so. After a cancel DS9 stays blocked until one click or key: that is DS9's own behaviour. DS9 cannot
+open paths that contain <code>;</code>, <code>[</code>, <code>{</code> or <code>"</code>, so those cannot be used with <code>--ds9</code>.</p>
+<p>The report then lists the object found with links per catalogue, matches and separations, no-coverage, and nearby candidates. For the
+web image <code>sky.fits</code> the NED objects COSMOS 1622959 (0.15") and COSMOS 1622958 (1.42") are two objects: they are never joined with "=". The
+host-galaxy block states the <em>preferred by geometry</em> galaxy and, whenever the position is also inside another galaxy's extent, lists it with its
+separation and radii, and says that the preference is not a physical identification.</p>
+<h2 id="topcat-aladin-and-samp">TOPCAT, Aladin and SAMP</h2>
+<p>Start TOPCAT or Aladin (they run a hub, or join one), then:</p>
+<pre><code class="language-console">$ astrocrab samp clients
+$ astrocrab samp table marks.vot                  # TOPCAT and Aladin load it
+$ astrocrab samp table marks.vot <span class="flag">--to</span> topcat      # only TOPCAT
+$ astrocrab samp image sky.fits <span class="flag">--to</span> ds9
+$ astrocrab samp point 150.1057 2.1932
+</code></pre>
+<p>SAMP 1.3 Standard Profile, written with the standard library only. It refuses a hub that is not on this computer (loopback), checks that a table
+is XML and an image starts with <code>SIMPLE  =</code>, and sends <code>file:///...</code> with the path percent-encoded (spaces, <code>#</code>, <code>%</code>, accents). It sends the
+address of a file, not the data. Exit 0 all answered, 2 some refused, 3 no hub or nobody listens. <code>--lockfile</code>, or <code>SAMP_HUB=std-lockurl:file://PATH</code>,
+or <code>~/.samp</code>.</p>
+<p>Aladin 12.060 answers <code>table.load.votable</code>, <code>coord.pointAt.sky</code> and <code>samp.app.ping</code> at once, but <strong>never answers <code>image.load.fits</code></strong>: <code>samp image</code>
+waits for <code>--timeout</code> seconds and reports <code>no_reply</code>, and whether the image appears in Aladin varies from run to run. An independent client with the
+standard library sees the same silence, so it is not the file URL or our message; use <code>--timeout 5</code> to not wait, and look at Aladin. DS9 answers.</p>
+<h2 id="gnuastro-both-ways">Gnuastro, both ways</h2>
+<pre><code class="language-console">$ astrocrab annotate sky.fits <span class="flag">--gnuastro</span> marks.txt
+$ asttable marks.txt <span class="flag">-c</span> ra,dec,name --range=snr,20,1e9 <span class="flag">-o</span> bright.fits      # also .txt
+$ astrocrab batch bright.fits            # reads positions and names back; no changes needed
+</code></pre>
+<p><code>batch</code> and <code>unknown</code> read Gnuastro text and FITS tables (docs/tables.md). Strings in Gnuastro text are fixed width and ASCII, so non-ASCII
+letters become <code>?</code> there (the VOTable and ECSV keep them).</p>
+<h2 id="python-and-astropy">Python and Astropy</h2>
+<p><code>examples/interchange/python/astrocrab.py</code> calls the CLI with <code>subprocess.run([...], shell=False)</code>, returns parsed JSON, and tells apart exit 0,
+3 (partial: some service did not answer) and errors. A file name with spaces, quotes or <code>;</code> is one argument. <code>example.py</code> writes the tables,
+reads the VOTable and ECSV with Astropy, and runs <code>identify</code>.</p>
+<pre><code class="language-python">from astrocrab import Astrocrab, read_votable
+a = Astrocrab()
+paths = a.annotate_tables("sky.fits", "out")
+table = read_votable(paths["votable"])          # units and UCDs kept
+report = a.identify("sky.fits", pixel=(50, 35)).data
+</code></pre>
+<h2 id="nina">N.I.N.A.</h2>
+<p>N.I.N.A. documents its <strong>External Script</strong> instruction as "an instruction to start a custom executable file from your file system". It does not
+document arguments or placeholders, so none is assumed: <code>examples/interchange/nina/astrocrab-after-capture.{sh,cmd}</code> take the image as their first
+argument, or the newest FITS in a folder you edit, and run <code>annotate --offline</code> (no network during a session) writing new files. Test the script from a
+terminal; then point the instruction at it. The Windows <code>.cmd</code> and the instruction inside N.I.N.A. were not run.</p>
+<h2 id="before-you-share-a-report">Before you share a report</h2>
+<p>A report written with <code>--report</code> (HTML, Markdown or JSON) shows the paths that were used when it was made. If they are absolute they can contain
+your user name or the name of your computer. Save reports with relative paths, from the folder of the image, and read them before sending them
+to anyone. The HTML page of <code>view</code> keeps file names only, never folders.</p>
+<h2 id="what-was-run">What was run</h2>
+<p>"Format" means the file was parsed back by our tests or by a library against its specification. "Application" means the named program really ran on
+the output (all under Xvfb, from the official Debian packages extracted without privileges, and removed afterwards).</p>
+<div aria-label="Other programs table 2" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Format tests</th>
+<th>Application tests actually run</th>
+<th>Not verified</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Siril 1.4.6 (official AppImage)</td>
+<td>CSV columns and degrees against the Siril annotation docs (<code>tests/annotate.rs</code>); names with commas, quotes and other punctuation (<code>names_that_are_not_safe_are_text_everywhere_and_nothing_else</code>)</td>
+<td>real GUI under Xvfb, <code>show -list=</code> typed in its console: 72 detections drawn, positions equal to ours, diameters in arcmin, accents kept; a comma in a name <strong>failed the whole import</strong> (fixed, see Siril) and the file written by the fixed program loads <strong>74 of 74 rows</strong> with names holding commas, quotes, <code>;</code>, <code>#</code>, brackets and braces (<code>scripts/interchange_siril.sh</code>)</td>
+<td>Siril on Windows/macOS; the python and SPCC parts of Siril (it tried to update them by itself). 1.2.6 was only started in an earlier run</td>
+</tr>
+<tr>
+<td>PixInsight</td>
+<td>geometry and CSV reading of the script, with a node mock (<code>scripts/interchange_pixinsight_mock.js</code>)</td>
+<td>none (proprietary, not available)</td>
+<td>the PJSR calls (<code>Graphics</code>, <code>ImageWindow</code>, <code>File.readLines</code>) follow the public reference but were never run</td>
+</tr>
+<tr>
+<td>DS9 8.6</td>
+<td>regions header and values (<code>tests/interchange.rs</code>)</td>
+<td>real DS9 + XPA: regions loaded and compared; <code>identify --ds9</code> with a real click, frame changes, wrong file, block, Escape, several viewers, paths with spaces, XPA errors: 32/32 (<code>scripts/interchange_ds9.py</code>)</td>
+<td>DS9 on macOS or Windows; XPA over the network (only <code>local</code>)</td>
+</tr>
+<tr>
+<td>TOPCAT 4.10.3 / VOTable</td>
+<td>VOTable 1.4 read by Astropy with <code>verify=exception</code>; STILTS (TOPCAT's engine) reads it, nulls blank</td>
+<td>real TOPCAT GUI: <code>samp table</code> replied ok, table shown with 72 rows and 32 columns (<code>scripts/interchange_topcat.sh</code>, screenshot saved)</td>
+<td>other TOPCAT versions</td>
+</tr>
+<tr>
+<td>Aladin 12.060</td>
+<td>as above</td>
+<td>real Aladin with an isolated home: <code>samp table</code> ok (replied in 0.6 s), <code>samp point</code> ok, <code>samp.app.ping</code> ok; <code>image.load.fits</code> <strong>gets no reply</strong> (30 to 90 s waited) and loaded the image in some runs and not in others (fresh instance, 70 s later still the start screen). An independent client written with the standard library (<code>scripts/interchange_samp.py</code> style, asynchronous <code>call</code>) sees the same silence, so it is Aladin's behaviour, not our message (<code>url</code>, <code>name</code>, <code>image-id</code>, valid <code>file://</code> URL); <code>samp image</code> reports <code>no_reply</code> and says that the program may still have done it</td>
+<td>Aladin Lite (browser); why Aladin does not answer <code>image.load.fits</code></td>
+</tr>
+<tr>
+<td>SAMP</td>
+<td>XML-RPC with a hub written for tests (<code>tests/interchange.rs</code>: file URL with spaces and <code>#</code>, unregisters, no listener, dead hub, remote hub refused)</td>
+<td>Astropy hub and receiver, 19/19 (<code>scripts/interchange_samp.py</code>); TOPCAT and Aladin as above</td>
+<td>JSON/other profiles; web profile</td>
+</tr>
+<tr>
+<td>Gnuastro 0.23</td>
+<td>text format written and read by our tests</td>
+<td>real <code>asttable</code> reads our text (32 columns, 72 rows), filters, writes text and FITS; <code>astrocrab batch</code> reads both back with the same names and positions, 9/9 (<code>scripts/interchange_gnuastro.py</code>)</td>
+<td>other Gnuastro programs on our files</td>
+</tr>
+<tr>
+<td>Astropy 8.0.3</td>
+<td></td>
+<td>VOTable and ECSV read with <code>Table</code>, equal values; the helper <code>astrocrab.py</code> run</td>
+<td></td>
+</tr>
+<tr>
+<td>N.I.N.A.</td>
+<td>the script logic, with an odd file name (spaces, <code>;</code>, <code>'</code>)</td>
+<td>none</td>
+<td>the instruction itself, its arguments, Windows</td>
+</tr>
+</tbody>
+</table></div>
+<p>The scripts end only the processes they started, by the PID recorded at start (see <code>scripts/interchange_topcat.sh</code>), never by name.</p>
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

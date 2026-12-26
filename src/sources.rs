@@ -37,12 +37,21 @@ pub struct Columns {
     pub pmdec: Option<String>,
     pub epoch: Option<String>,
     pub redshift: Option<String>,
+    /// A magnitude, in one band: the column, and the name of the band that it is of
+    pub magnitude: Option<MagnitudeColumn>,
     /// Parallax and its error. With `pm_error`, they tell a star of our Galaxy.
     pub parallax: Option<[String; 2]>,
     /// Errors of `pmra` and `pmdec`
     pub pm_error: Option<[String; 2]>,
     #[serde(default)]
     pub shape: ShapeColumns,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MagnitudeColumn {
+    pub column: String,
+    pub band: String,
 }
 
 /// Ellipse of a galaxy, in the ways the catalogues write it.
@@ -233,6 +242,7 @@ impl Source {
             let mut names = vec![&c.name, &c.ra, &c.dec, &self.table, &self.frame];
             names.extend(&c.error);
             names.extend([&c.class, &c.pmra, &c.pmdec, &c.epoch, &c.redshift].into_iter().flatten());
+            names.extend(c.magnitude.iter().map(|m| &m.column));
             names.extend(c.parallax.iter().chain(&c.pm_error).flatten());
             names.extend(c.shape.names());
             if names.iter().any(|n| !n.chars().all(|c| c.is_ascii_alphanumeric() || "_.".contains(c))) {

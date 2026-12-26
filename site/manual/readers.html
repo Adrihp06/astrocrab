@@ -1,0 +1,975 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reader comparison — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><aside><strong>On this page</strong><a href="#what-was-measured">What was measured</a><a href="#results">Results</a><a href="#releasing-the-previous-image">Releasing the previous image</a><a href="#reading-a-series-a-separate-ab">Reading a series: a separate A/B</a><a href="#limits">Limits</a><a href="#more-measurements-and-sources">More measurements and sources</a><a href="#reproduce">Reproduce</a></aside><main id="content"><p class="edition">Astrocrab 0.6.3</p><h1>Reader comparison</h1>
+<p>This page compares how long different programs take to <strong>read the pixels of one FITS image</strong> into memory, and how much memory the read peaks at. It
+is a technical sample, not a verdict. It says nothing about the speed of <code>detect</code>, of the viewer or of the desktop window, and it does not
+name a best reader: where two results are within 10 % or within 2 MAD of each other, treat them as a tie. No claim is made about the median, the tail or the memory in general.</p>
+<h2 id="what-was-measured">What was measured</h2>
+<ul>
+<li><strong>Task.</strong> Open the file, read the whole image of the first HDU into a new array of 32-bit floats with physical values (BSCALE, BZERO and BLANK
+  applied), close the file. Every reader that appears in a table did exactly this, and its output equalled an independent exact check (a separate
+  parser in Python) before its time was accepted. A reader that is missing from a table was left out of that case for one of three reasons: it does not support the file kind, its output was different from the independent check, or
+  the harness did not run it there. The full report says which. A missing row says nothing else about the reader.</li>
+<li><strong>Files.</strong> Ten simulated images of 4096 × 4096 pixels, made by a deterministic script of the project, one per case below. They are fixed files, not
+  random draws per run.</li>
+<li><strong>Timing.</strong> 32 samples per reader and file, taken in interleaved rounds, one thread, one logical CPU (number 8 of an AMD Ryzen 7 7735U, governor
+  powersave), warm page cache (the files are read before timing and the system cache is never dropped). The harnesses in Rust, C and Python kept the previous
+  result alive while the next read ran. <strong>Median</strong> and <strong>p95</strong> are of those 32 times; <strong>MAD</strong> is the median absolute deviation.</li>
+<li><strong>Load.</strong> The machine was busy: the one-minute load average at the runs ranged from 3.2 to 28.1. The numbers are comparable within a table, not
+  across tables, other machines or other versions.</li>
+<li><strong>Memory.</strong> Peak resident set size (RSS) of a separate process that does <strong>one</strong> read, median of 5, same CPU.</li>
+<li><strong>Versions.</strong> Astrocrab reader (crabfits) at commit <code>7d67f8e</code>; fits-well 0.5.0, fitsio-pure 0.31.3, fitsrs 0.4.1; CFITSIO 4.6.2 built
+  with <code>-O3</code> (static) and the Debian 4.6.2 package; Gnuastro 0.23 <code>gal_fits_img_read_to_type</code>; Astropy 8.0.3 with and without memmap (NumPy 2.5.5); fitsio 1.4.2 (Python);
+  nom.tam.fits 1.23.1 on JDK 21; WCSTools 3.9.7; astrogo/fitsio 0.3.0 (Go); Python 3.14.5, rustc 1.100.0 (opt-level 3, thin LTO, no <code>target-cpu=native</code>), gcc 14.2.0 (<code>-O3</code>), Go 1.25.5; Linux 6.12.121, 19.8 GB of memory.
+  The full record is <a href="https://github.com/Adrihp06/astrocrab/blob/v0.6.3/docs/readers-data/environment.json"><code>docs/readers-data/environment.json</code></a>.</li>
+</ul>
+<p>These are the consolidated results <strong>before</strong> the last adjustment of the series reader of Astrocrab. The separate A/B of that adjustment is below and is not mixed with these tables: here each read is one image.</p>
+<h2 id="results">Results</h2>
+<p>Times are in milliseconds, memory in MiB, one table per file, readers sorted by median. The same 102 rows (one per reader and file, with the sample count and the load average) are in the
+<a href="../examples/readers/single-core-full-read.csv">downloadable CSV</a>.</p>
+<!--TABLES-->
+<h3 id="16-bit-integer-uncompressed">16-bit integer, uncompressed</h3>
+<p>File <code>s_i16_plain.fits</code>, 4096 × 4096 pixels. Sorted by median.</p>
+<div aria-label="Reader comparison table 1" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Reader</th>
+<th style="text-align: right;">Median ms</th>
+<th style="text-align: right;">p95 ms</th>
+<th style="text-align: right;">MAD ms</th>
+<th style="text-align: right;">Peak RSS MiB</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>crabfits (Astrocrab), 1 thread</td>
+<td style="text-align: right;">13.47</td>
+<td style="text-align: right;">14.41</td>
+<td style="text-align: right;">0.32</td>
+<td style="text-align: right;">67.5</td>
+</tr>
+<tr>
+<td>fits-well 0.5.0, 1 rayon thread</td>
+<td style="text-align: right;">13.63</td>
+<td style="text-align: right;">15.77</td>
+<td style="text-align: right;">0.29</td>
+<td style="text-align: right;">68.2</td>
+</tr>
+<tr>
+<td>CFITSIO 4.6.2, C, -O3, static</td>
+<td style="text-align: right;">14.8</td>
+<td style="text-align: right;">18.07</td>
+<td style="text-align: right;">0.37</td>
+<td style="text-align: right;">68</td>
+</tr>
+<tr>
+<td>Astropy 8.0.3, memmap</td>
+<td style="text-align: right;">15.32</td>
+<td style="text-align: right;">16.7</td>
+<td style="text-align: right;">0.27</td>
+<td style="text-align: right;">147.2</td>
+</tr>
+<tr>
+<td>Astropy 8.0.3, no memmap</td>
+<td style="text-align: right;">19.82</td>
+<td style="text-align: right;">21.97</td>
+<td style="text-align: right;">0.78</td>
+<td style="text-align: right;">147.3</td>
+</tr>
+<tr>
+<td>CFITSIO 4.6.2, C, Debian package</td>
+<td style="text-align: right;">20.13</td>
+<td style="text-align: right;">22.03</td>
+<td style="text-align: right;">0.53</td>
+<td style="text-align: right;">74.7</td>
+</tr>
+<tr>
+<td>WCSTools (C)</td>
+<td style="text-align: right;">23.25</td>
+<td style="text-align: right;">24.2</td>
+<td style="text-align: right;">0.61</td>
+<td style="text-align: right;">98</td>
+</tr>
+<tr>
+<td>Gnuastro 0.23, C library</td>
+<td style="text-align: right;">26.81</td>
+<td style="text-align: right;">27.95</td>
+<td style="text-align: right;">0.25</td>
+<td style="text-align: right;">110.1</td>
+</tr>
+<tr>
+<td>fitsio-pure 0.31.3 (Rust)</td>
+<td style="text-align: right;">29.39</td>
+<td style="text-align: right;">31.4</td>
+<td style="text-align: right;">0.46</td>
+<td style="text-align: right;">99</td>
+</tr>
+<tr>
+<td>fitsio 1.4.2 (Python, CFITSIO)</td>
+<td style="text-align: right;">33.3</td>
+<td style="text-align: right;">34.74</td>
+<td style="text-align: right;">0.45</td>
+<td style="text-align: right;">132.5</td>
+</tr>
+<tr>
+<td>astrogo/fitsio (Go)</td>
+<td style="text-align: right;">45.73</td>
+<td style="text-align: right;">49.02</td>
+<td style="text-align: right;">0.66</td>
+<td style="text-align: right;">132.6</td>
+</tr>
+<tr>
+<td>fitsrs 0.4.1 (Rust)</td>
+<td style="text-align: right;">142.73</td>
+<td style="text-align: right;">145.54</td>
+<td style="text-align: right;">0.48</td>
+<td style="text-align: right;">67.1</td>
+</tr>
+<tr>
+<td>nom-tam-fits (Java)</td>
+<td style="text-align: right;">168.66</td>
+<td style="text-align: right;">222.8</td>
+<td style="text-align: right;">30.23</td>
+<td style="text-align: right;">237.9</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="16-bit-integer-with-bscale-bzero-and-blank">16-bit integer with BSCALE, BZERO and BLANK</h3>
+<p>File <code>s_i16_bscale_blank.fits</code>, 4096 × 4096 pixels. Sorted by median.</p>
+<div aria-label="Reader comparison table 2" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Reader</th>
+<th style="text-align: right;">Median ms</th>
+<th style="text-align: right;">p95 ms</th>
+<th style="text-align: right;">MAD ms</th>
+<th style="text-align: right;">Peak RSS MiB</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>crabfits (Astrocrab), 1 thread</td>
+<td style="text-align: right;">21.02</td>
+<td style="text-align: right;">45.76</td>
+<td style="text-align: right;">0.78</td>
+<td style="text-align: right;">67.5</td>
+</tr>
+<tr>
+<td>CFITSIO 4.6.2, C, -O3, static</td>
+<td style="text-align: right;">26.73</td>
+<td style="text-align: right;">30.68</td>
+<td style="text-align: right;">1.05</td>
+<td style="text-align: right;">68</td>
+</tr>
+<tr>
+<td>CFITSIO 4.6.2, C, Debian package</td>
+<td style="text-align: right;">27.12</td>
+<td style="text-align: right;">31.59</td>
+<td style="text-align: right;">1.15</td>
+<td style="text-align: right;">74.6</td>
+</tr>
+<tr>
+<td>Gnuastro 0.23, C library</td>
+<td style="text-align: right;">30.65</td>
+<td style="text-align: right;">38.88</td>
+<td style="text-align: right;">3.8</td>
+<td style="text-align: right;">79</td>
+</tr>
+<tr>
+<td>fitsio-pure 0.31.3 (Rust)</td>
+<td style="text-align: right;">35.74</td>
+<td style="text-align: right;">45.25</td>
+<td style="text-align: right;">2.59</td>
+<td style="text-align: right;">98.9</td>
+</tr>
+<tr>
+<td>Astropy 8.0.3, no memmap</td>
+<td style="text-align: right;">47.03</td>
+<td style="text-align: right;">362.08</td>
+<td style="text-align: right;">3.81</td>
+<td style="text-align: right;">147.6</td>
+</tr>
+<tr>
+<td>fits-well 0.5.0, 1 rayon thread</td>
+<td style="text-align: right;">58.48</td>
+<td style="text-align: right;">66.07</td>
+<td style="text-align: right;">3.75</td>
+<td style="text-align: right;">68.1</td>
+</tr>
+<tr>
+<td>nom-tam-fits (Java)</td>
+<td style="text-align: right;">481.21</td>
+<td style="text-align: right;">614.52</td>
+<td style="text-align: right;">63.78</td>
+<td style="text-align: right;">236.1</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="unsigned-16-bit-bzero-32768">unsigned 16-bit (BZERO 32768)</h3>
+<p>File <code>s_u16_bzero.fits</code>, 4096 × 4096 pixels. Sorted by median.</p>
+<div aria-label="Reader comparison table 3" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Reader</th>
+<th style="text-align: right;">Median ms</th>
+<th style="text-align: right;">p95 ms</th>
+<th style="text-align: right;">MAD ms</th>
+<th style="text-align: right;">Peak RSS MiB</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>crabfits (Astrocrab), 1 thread</td>
+<td style="text-align: right;">16.92</td>
+<td style="text-align: right;">24.51</td>
+<td style="text-align: right;">1.91</td>
+<td style="text-align: right;">67.3</td>
+</tr>
+<tr>
+<td>CFITSIO 4.6.2, C, -O3, static</td>
+<td style="text-align: right;">22.42</td>
+<td style="text-align: right;">41.23</td>
+<td style="text-align: right;">2.88</td>
+<td style="text-align: right;">67.9</td>
+</tr>
+<tr>
+<td>CFITSIO 4.6.2, C, Debian package</td>
+<td style="text-align: right;">26.88</td>
+<td style="text-align: right;">45.77</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">74.7</td>
+</tr>
+<tr>
+<td>fitsio-pure 0.31.3 (Rust)</td>
+<td style="text-align: right;">31.72</td>
+<td style="text-align: right;">36.22</td>
+<td style="text-align: right;">1.17</td>
+<td style="text-align: right;">99</td>
+</tr>
+<tr>
+<td>WCSTools (C)</td>
+<td style="text-align: right;">32.37</td>
+<td style="text-align: right;">40.33</td>
+<td style="text-align: right;">4.15</td>
+<td style="text-align: right;">97.9</td>
+</tr>
+<tr>
+<td>Gnuastro 0.23, C library</td>
+<td style="text-align: right;">35.4</td>
+<td style="text-align: right;">42.64</td>
+<td style="text-align: right;">1.3</td>
+<td style="text-align: right;">110</td>
+</tr>
+<tr>
+<td>Astropy 8.0.3, no memmap</td>
+<td style="text-align: right;">40.26</td>
+<td style="text-align: right;">53.62</td>
+<td style="text-align: right;">2.52</td>
+<td style="text-align: right;">147.4</td>
+</tr>
+<tr>
+<td>fits-well 0.5.0, 1 rayon thread</td>
+<td style="text-align: right;">55.01</td>
+<td style="text-align: right;">77.53</td>
+<td style="text-align: right;">5.23</td>
+<td style="text-align: right;">68.3</td>
+</tr>
+<tr>
+<td>fitsio 1.4.2 (Python, CFITSIO)</td>
+<td style="text-align: right;">66.98</td>
+<td style="text-align: right;">110.31</td>
+<td style="text-align: right;">8.18</td>
+<td style="text-align: right;">132.5</td>
+</tr>
+<tr>
+<td>nom-tam-fits (Java)</td>
+<td style="text-align: right;">443.11</td>
+<td style="text-align: right;">716.4</td>
+<td style="text-align: right;">45.5</td>
+<td style="text-align: right;">239</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="32-bit-float-uncompressed">32-bit float, uncompressed</h3>
+<p>File <code>s_f32_plain.fits</code>, 4096 × 4096 pixels. Sorted by median.</p>
+<div aria-label="Reader comparison table 4" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Reader</th>
+<th style="text-align: right;">Median ms</th>
+<th style="text-align: right;">p95 ms</th>
+<th style="text-align: right;">MAD ms</th>
+<th style="text-align: right;">Peak RSS MiB</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>crabfits (Astrocrab), 1 thread</td>
+<td style="text-align: right;">19.43</td>
+<td style="text-align: right;">22.13</td>
+<td style="text-align: right;">0.27</td>
+<td style="text-align: right;">67.3</td>
+</tr>
+<tr>
+<td>Astropy 8.0.3, memmap</td>
+<td style="text-align: right;">20.15</td>
+<td style="text-align: right;">21.09</td>
+<td style="text-align: right;">0.24</td>
+<td style="text-align: right;">179.2</td>
+</tr>
+<tr>
+<td>fits-well 0.5.0, 1 rayon thread</td>
+<td style="text-align: right;">20.24</td>
+<td style="text-align: right;">23.49</td>
+<td style="text-align: right;">0.48</td>
+<td style="text-align: right;">68.2</td>
+</tr>
+<tr>
+<td>fitsio 1.4.2 (Python, CFITSIO)</td>
+<td style="text-align: right;">28.29</td>
+<td style="text-align: right;">30.54</td>
+<td style="text-align: right;">0.57</td>
+<td style="text-align: right;">125.4</td>
+</tr>
+<tr>
+<td>Astropy 8.0.3, no memmap</td>
+<td style="text-align: right;">29.42</td>
+<td style="text-align: right;">35.56</td>
+<td style="text-align: right;">0.99</td>
+<td style="text-align: right;">179.3</td>
+</tr>
+<tr>
+<td>CFITSIO 4.6.2, C, Debian package</td>
+<td style="text-align: right;">32.12</td>
+<td style="text-align: right;">116.37</td>
+<td style="text-align: right;">0.65</td>
+<td style="text-align: right;">74.6</td>
+</tr>
+<tr>
+<td>CFITSIO 4.6.2, C, -O3, static</td>
+<td style="text-align: right;">32.13</td>
+<td style="text-align: right;">36.23</td>
+<td style="text-align: right;">1.52</td>
+<td style="text-align: right;">68</td>
+</tr>
+<tr>
+<td>Gnuastro 0.23, C library</td>
+<td style="text-align: right;">32.89</td>
+<td style="text-align: right;">97.2</td>
+<td style="text-align: right;">1.84</td>
+<td style="text-align: right;">79.3</td>
+</tr>
+<tr>
+<td>WCSTools (C)</td>
+<td style="text-align: right;">37.12</td>
+<td style="text-align: right;">40.25</td>
+<td style="text-align: right;">0.63</td>
+<td style="text-align: right;">130</td>
+</tr>
+<tr>
+<td>fitsio-pure 0.31.3 (Rust)</td>
+<td style="text-align: right;">48.66</td>
+<td style="text-align: right;">54.6</td>
+<td style="text-align: right;">1.28</td>
+<td style="text-align: right;">131</td>
+</tr>
+<tr>
+<td>astrogo/fitsio (Go)</td>
+<td style="text-align: right;">56.41</td>
+<td style="text-align: right;">69.19</td>
+<td style="text-align: right;">3.01</td>
+<td style="text-align: right;">196.6</td>
+</tr>
+<tr>
+<td>fitsrs 0.4.1 (Rust)</td>
+<td style="text-align: right;">91.75</td>
+<td style="text-align: right;">96.62</td>
+<td style="text-align: right;">1.26</td>
+<td style="text-align: right;">67</td>
+</tr>
+<tr>
+<td>nom-tam-fits (Java)</td>
+<td style="text-align: right;">135.21</td>
+<td style="text-align: right;">225.17</td>
+<td style="text-align: right;">27.49</td>
+<td style="text-align: right;">189.7</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="16-bit-integer-whole-file-gzip">16-bit integer, whole file gzip</h3>
+<p>File <code>s_i16_plain.fits.gz</code>, 4096 × 4096 pixels. Sorted by median.</p>
+<div aria-label="Reader comparison table 5" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Reader</th>
+<th style="text-align: right;">Median ms</th>
+<th style="text-align: right;">p95 ms</th>
+<th style="text-align: right;">MAD ms</th>
+<th style="text-align: right;">Peak RSS MiB</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>crabfits (Astrocrab), 1 thread</td>
+<td style="text-align: right;">136.38</td>
+<td style="text-align: right;">172.41</td>
+<td style="text-align: right;">16.43</td>
+<td style="text-align: right;">99.7</td>
+</tr>
+<tr>
+<td>CFITSIO 4.6.2, C, Debian package</td>
+<td style="text-align: right;">136.78</td>
+<td style="text-align: right;">159.92</td>
+<td style="text-align: right;">3.32</td>
+<td style="text-align: right;">106.3</td>
+</tr>
+<tr>
+<td>CFITSIO 4.6.2, C, -O3, static</td>
+<td style="text-align: right;">139.02</td>
+<td style="text-align: right;">179.4</td>
+<td style="text-align: right;">13.52</td>
+<td style="text-align: right;">99.9</td>
+</tr>
+<tr>
+<td>Gnuastro 0.23, C library</td>
+<td style="text-align: right;">148.28</td>
+<td style="text-align: right;">159.93</td>
+<td style="text-align: right;">5.2</td>
+<td style="text-align: right;">110.1</td>
+</tr>
+<tr>
+<td>fitsio-pure 0.31.3 (Rust)</td>
+<td style="text-align: right;">150.76</td>
+<td style="text-align: right;">177.98</td>
+<td style="text-align: right;">8.61</td>
+<td style="text-align: right;">104.9</td>
+</tr>
+<tr>
+<td>Astropy 8.0.3, no memmap</td>
+<td style="text-align: right;">285.64</td>
+<td style="text-align: right;">371.95</td>
+<td style="text-align: right;">18.8</td>
+<td style="text-align: right;">148.1</td>
+</tr>
+<tr>
+<td>Astropy 8.0.3, memmap</td>
+<td style="text-align: right;">286.5</td>
+<td style="text-align: right;">374.42</td>
+<td style="text-align: right;">11.36</td>
+<td style="text-align: right;">148.3</td>
+</tr>
+<tr>
+<td>nom-tam-fits (Java)</td>
+<td style="text-align: right;">366.72</td>
+<td style="text-align: right;">588.84</td>
+<td style="text-align: right;">55.62</td>
+<td style="text-align: right;">239.2</td>
+</tr>
+<tr>
+<td>fitsio 1.4.2 (Python, CFITSIO)</td>
+<td style="text-align: right;">405.11</td>
+<td style="text-align: right;">710.64</td>
+<td style="text-align: right;">46.54</td>
+<td style="text-align: right;">164.8</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="16-bit-integer-tile-compressed-rice-row-tiles">16-bit integer, tile-compressed Rice, row tiles</h3>
+<p>File <code>s_i16_rice_rows.fits.fz</code>, 4096 × 4096 pixels. Sorted by median.</p>
+<div aria-label="Reader comparison table 6" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Reader</th>
+<th style="text-align: right;">Median ms</th>
+<th style="text-align: right;">p95 ms</th>
+<th style="text-align: right;">MAD ms</th>
+<th style="text-align: right;">Peak RSS MiB</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>crabfits (Astrocrab), 1 thread</td>
+<td style="text-align: right;">66.07</td>
+<td style="text-align: right;">82.61</td>
+<td style="text-align: right;">6.64</td>
+<td style="text-align: right;">68.3</td>
+</tr>
+<tr>
+<td>CFITSIO 4.6.2, C, -O3, static</td>
+<td style="text-align: right;">104.31</td>
+<td style="text-align: right;">125.21</td>
+<td style="text-align: right;">6.36</td>
+<td style="text-align: right;">68.1</td>
+</tr>
+<tr>
+<td>fits-well 0.5.0, 1 rayon thread</td>
+<td style="text-align: right;">113.69</td>
+<td style="text-align: right;">154.12</td>
+<td style="text-align: right;">12.53</td>
+<td style="text-align: right;">87.1</td>
+</tr>
+<tr>
+<td>fitsio-pure 0.31.3 (Rust)</td>
+<td style="text-align: right;">123.28</td>
+<td style="text-align: right;">175.05</td>
+<td style="text-align: right;">15.01</td>
+<td style="text-align: right;">83.1</td>
+</tr>
+<tr>
+<td>CFITSIO 4.6.2, C, Debian package</td>
+<td style="text-align: right;">123.81</td>
+<td style="text-align: right;">146.38</td>
+<td style="text-align: right;">10.92</td>
+<td style="text-align: right;">74.9</td>
+</tr>
+<tr>
+<td>Gnuastro 0.23, C library</td>
+<td style="text-align: right;">135.15</td>
+<td style="text-align: right;">199.43</td>
+<td style="text-align: right;">16.98</td>
+<td style="text-align: right;">110.3</td>
+</tr>
+<tr>
+<td>Astropy 8.0.3, memmap</td>
+<td style="text-align: right;">136.91</td>
+<td style="text-align: right;">217.9</td>
+<td style="text-align: right;">8.62</td>
+<td style="text-align: right;">162.8</td>
+</tr>
+<tr>
+<td>Astropy 8.0.3, no memmap</td>
+<td style="text-align: right;">187.34</td>
+<td style="text-align: right;">991.98</td>
+<td style="text-align: right;">59.02</td>
+<td style="text-align: right;">147.6</td>
+</tr>
+<tr>
+<td>fitsio 1.4.2 (Python, CFITSIO)</td>
+<td style="text-align: right;">333.07</td>
+<td style="text-align: right;">1050.84</td>
+<td style="text-align: right;">38.85</td>
+<td style="text-align: right;">132.8</td>
+</tr>
+<tr>
+<td>nom-tam-fits (Java)</td>
+<td style="text-align: right;">393.67</td>
+<td style="text-align: right;">558.82</td>
+<td style="text-align: right;">49.42</td>
+<td style="text-align: right;">265</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="16-bit-integer-tile-compressed-rice-128-pixel-tiles">16-bit integer, tile-compressed Rice, 128-pixel tiles</h3>
+<p>File <code>s_i16_rice_t128.fits.fz</code>, 4096 × 4096 pixels. Sorted by median.</p>
+<div aria-label="Reader comparison table 7" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Reader</th>
+<th style="text-align: right;">Median ms</th>
+<th style="text-align: right;">p95 ms</th>
+<th style="text-align: right;">MAD ms</th>
+<th style="text-align: right;">Peak RSS MiB</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>crabfits (Astrocrab), 1 thread</td>
+<td style="text-align: right;">72.68</td>
+<td style="text-align: right;">101.86</td>
+<td style="text-align: right;">7.97</td>
+<td style="text-align: right;">68.1</td>
+</tr>
+<tr>
+<td>CFITSIO 4.6.2, C, Debian package</td>
+<td style="text-align: right;">132.19</td>
+<td style="text-align: right;">205.29</td>
+<td style="text-align: right;">14.16</td>
+<td style="text-align: right;">76.4</td>
+</tr>
+<tr>
+<td>CFITSIO 4.6.2, C, -O3, static</td>
+<td style="text-align: right;">146.39</td>
+<td style="text-align: right;">169.07</td>
+<td style="text-align: right;">13.83</td>
+<td style="text-align: right;">70.1</td>
+</tr>
+<tr>
+<td>Gnuastro 0.23, C library</td>
+<td style="text-align: right;">146.92</td>
+<td style="text-align: right;">169.79</td>
+<td style="text-align: right;">14.88</td>
+<td style="text-align: right;">110.3</td>
+</tr>
+<tr>
+<td>fitsio-pure 0.31.3 (Rust)</td>
+<td style="text-align: right;">147.54</td>
+<td style="text-align: right;">184.47</td>
+<td style="text-align: right;">16.21</td>
+<td style="text-align: right;">82.4</td>
+</tr>
+<tr>
+<td>fits-well 0.5.0, 1 rayon thread</td>
+<td style="text-align: right;">151.34</td>
+<td style="text-align: right;">204.69</td>
+<td style="text-align: right;">26.24</td>
+<td style="text-align: right;">87.3</td>
+</tr>
+<tr>
+<td>Astropy 8.0.3, memmap</td>
+<td style="text-align: right;">164.21</td>
+<td style="text-align: right;">441.81</td>
+<td style="text-align: right;">35.43</td>
+<td style="text-align: right;">162.8</td>
+</tr>
+<tr>
+<td>Astropy 8.0.3, no memmap</td>
+<td style="text-align: right;">311.82</td>
+<td style="text-align: right;">519.03</td>
+<td style="text-align: right;">121.24</td>
+<td style="text-align: right;">147.6</td>
+</tr>
+<tr>
+<td>nom-tam-fits (Java)</td>
+<td style="text-align: right;">370.21</td>
+<td style="text-align: right;">579.58</td>
+<td style="text-align: right;">35.82</td>
+<td style="text-align: right;">304.6</td>
+</tr>
+<tr>
+<td>fitsio 1.4.2 (Python, CFITSIO)</td>
+<td style="text-align: right;">385.72</td>
+<td style="text-align: right;">748.33</td>
+<td style="text-align: right;">87.26</td>
+<td style="text-align: right;">132.9</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="16-bit-integer-tile-compressed-gzip-1">16-bit integer, tile-compressed GZIP 1</h3>
+<p>File <code>s_i16_gzip1.fits.fz</code>, 4096 × 4096 pixels. Sorted by median.</p>
+<div aria-label="Reader comparison table 8" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Reader</th>
+<th style="text-align: right;">Median ms</th>
+<th style="text-align: right;">p95 ms</th>
+<th style="text-align: right;">MAD ms</th>
+<th style="text-align: right;">Peak RSS MiB</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>crabfits (Astrocrab), 1 thread</td>
+<td style="text-align: right;">186.98</td>
+<td style="text-align: right;">222.56</td>
+<td style="text-align: right;">16.37</td>
+<td style="text-align: right;">68.8</td>
+</tr>
+<tr>
+<td>fits-well 0.5.0, 1 rayon thread</td>
+<td style="text-align: right;">224.8</td>
+<td style="text-align: right;">447.53</td>
+<td style="text-align: right;">26.8</td>
+<td style="text-align: right;">92.2</td>
+</tr>
+<tr>
+<td>CFITSIO 4.6.2, C, -O3, static</td>
+<td style="text-align: right;">234.12</td>
+<td style="text-align: right;">384.06</td>
+<td style="text-align: right;">17.36</td>
+<td style="text-align: right;">68.1</td>
+</tr>
+<tr>
+<td>CFITSIO 4.6.2, C, Debian package</td>
+<td style="text-align: right;">285.25</td>
+<td style="text-align: right;">380.34</td>
+<td style="text-align: right;">14.51</td>
+<td style="text-align: right;">74.9</td>
+</tr>
+<tr>
+<td>fitsio-pure 0.31.3 (Rust)</td>
+<td style="text-align: right;">294.36</td>
+<td style="text-align: right;">488.65</td>
+<td style="text-align: right;">52.7</td>
+<td style="text-align: right;">88.1</td>
+</tr>
+<tr>
+<td>Gnuastro 0.23, C library</td>
+<td style="text-align: right;">315.04</td>
+<td style="text-align: right;">428.97</td>
+<td style="text-align: right;">45.81</td>
+<td style="text-align: right;">110.3</td>
+</tr>
+<tr>
+<td>nom-tam-fits (Java)</td>
+<td style="text-align: right;">657.67</td>
+<td style="text-align: right;">991.82</td>
+<td style="text-align: right;">88.66</td>
+<td style="text-align: right;">317.3</td>
+</tr>
+<tr>
+<td>Astropy 8.0.3, memmap</td>
+<td style="text-align: right;">662.94</td>
+<td style="text-align: right;">1289.22</td>
+<td style="text-align: right;">72.54</td>
+<td style="text-align: right;">168.2</td>
+</tr>
+<tr>
+<td>Astropy 8.0.3, no memmap</td>
+<td style="text-align: right;">670.34</td>
+<td style="text-align: right;">1460.71</td>
+<td style="text-align: right;">151.3</td>
+<td style="text-align: right;">148</td>
+</tr>
+<tr>
+<td>fitsio 1.4.2 (Python, CFITSIO)</td>
+<td style="text-align: right;">1036.18</td>
+<td style="text-align: right;">1512.76</td>
+<td style="text-align: right;">102.82</td>
+<td style="text-align: right;">132.9</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="32-bit-float-tile-compressed-rice-quantised-q4">32-bit float, tile-compressed Rice, quantised (q4)</h3>
+<p>File <code>s_f32_rice_q4.fits.fz</code>, 4096 × 4096 pixels. Sorted by median.</p>
+<div aria-label="Reader comparison table 9" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Reader</th>
+<th style="text-align: right;">Median ms</th>
+<th style="text-align: right;">p95 ms</th>
+<th style="text-align: right;">MAD ms</th>
+<th style="text-align: right;">Peak RSS MiB</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>crabfits (Astrocrab), 1 thread</td>
+<td style="text-align: right;">62.82</td>
+<td style="text-align: right;">99.35</td>
+<td style="text-align: right;">3.65</td>
+<td style="text-align: right;">68</td>
+</tr>
+<tr>
+<td>CFITSIO 4.6.2, C, -O3, static</td>
+<td style="text-align: right;">120.75</td>
+<td style="text-align: right;">180.02</td>
+<td style="text-align: right;">8.37</td>
+<td style="text-align: right;">68.1</td>
+</tr>
+<tr>
+<td>Gnuastro 0.23, C library</td>
+<td style="text-align: right;">121.12</td>
+<td style="text-align: right;">140.15</td>
+<td style="text-align: right;">7.32</td>
+<td style="text-align: right;">79.5</td>
+</tr>
+<tr>
+<td>CFITSIO 4.6.2, C, Debian package</td>
+<td style="text-align: right;">124.87</td>
+<td style="text-align: right;">134.85</td>
+<td style="text-align: right;">6.33</td>
+<td style="text-align: right;">74.8</td>
+</tr>
+<tr>
+<td>fits-well 0.5.0, 1 rayon thread</td>
+<td style="text-align: right;">140.64</td>
+<td style="text-align: right;">162.57</td>
+<td style="text-align: right;">12.34</td>
+<td style="text-align: right;">81.6</td>
+</tr>
+<tr>
+<td>fitsio-pure 0.31.3 (Rust)</td>
+<td style="text-align: right;">158.22</td>
+<td style="text-align: right;">200.89</td>
+<td style="text-align: right;">13.32</td>
+<td style="text-align: right;">77.5</td>
+</tr>
+<tr>
+<td>Astropy 8.0.3, memmap</td>
+<td style="text-align: right;">183.92</td>
+<td style="text-align: right;">377.11</td>
+<td style="text-align: right;">11.94</td>
+<td style="text-align: right;">140.8</td>
+</tr>
+<tr>
+<td>Astropy 8.0.3, no memmap</td>
+<td style="text-align: right;">210.48</td>
+<td style="text-align: right;">347.77</td>
+<td style="text-align: right;">15.22</td>
+<td style="text-align: right;">141.2</td>
+</tr>
+<tr>
+<td>fitsio 1.4.2 (Python, CFITSIO)</td>
+<td style="text-align: right;">351.15</td>
+<td style="text-align: right;">434.53</td>
+<td style="text-align: right;">13.3</td>
+<td style="text-align: right;">126</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="32-bit-float-tile-compressed-gzip-2-lossless">32-bit float, tile-compressed GZIP 2, lossless</h3>
+<p>File <code>s_f32_gzip2_lossless.fits.fz</code>, 4096 × 4096 pixels. Sorted by median.</p>
+<div aria-label="Reader comparison table 10" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Reader</th>
+<th style="text-align: right;">Median ms</th>
+<th style="text-align: right;">p95 ms</th>
+<th style="text-align: right;">MAD ms</th>
+<th style="text-align: right;">Peak RSS MiB</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>crabfits (Astrocrab), 1 thread</td>
+<td style="text-align: right;">264.97</td>
+<td style="text-align: right;">363.34</td>
+<td style="text-align: right;">16.93</td>
+<td style="text-align: right;">70.4</td>
+</tr>
+<tr>
+<td>fits-well 0.5.0, 1 rayon thread</td>
+<td style="text-align: right;">323.59</td>
+<td style="text-align: right;">663.34</td>
+<td style="text-align: right;">41.39</td>
+<td style="text-align: right;">117.5</td>
+</tr>
+<tr>
+<td>CFITSIO 4.6.2, C, -O3, static</td>
+<td style="text-align: right;">348.14</td>
+<td style="text-align: right;">465.4</td>
+<td style="text-align: right;">47.72</td>
+<td style="text-align: right;">68.3</td>
+</tr>
+<tr>
+<td>Gnuastro 0.23, C library</td>
+<td style="text-align: right;">377.1</td>
+<td style="text-align: right;">721.7</td>
+<td style="text-align: right;">52.93</td>
+<td style="text-align: right;">79.4</td>
+</tr>
+<tr>
+<td>CFITSIO 4.6.2, C, Debian package</td>
+<td style="text-align: right;">388.11</td>
+<td style="text-align: right;">744.96</td>
+<td style="text-align: right;">92.88</td>
+<td style="text-align: right;">74.8</td>
+</tr>
+<tr>
+<td>fitsio-pure 0.31.3 (Rust)</td>
+<td style="text-align: right;">454.48</td>
+<td style="text-align: right;">617.83</td>
+<td style="text-align: right;">70.7</td>
+<td style="text-align: right;">113.5</td>
+</tr>
+<tr>
+<td>nom-tam-fits (Java)</td>
+<td style="text-align: right;">848.04</td>
+<td style="text-align: right;">1366.19</td>
+<td style="text-align: right;">123.38</td>
+<td style="text-align: right;">380.4</td>
+</tr>
+<tr>
+<td>Astropy 8.0.3, memmap</td>
+<td style="text-align: right;">1281.82</td>
+<td style="text-align: right;">2423.43</td>
+<td style="text-align: right;">189.62</td>
+<td style="text-align: right;">161.6</td>
+</tr>
+<tr>
+<td>fitsio 1.4.2 (Python, CFITSIO)</td>
+<td style="text-align: right;">1448.98</td>
+<td style="text-align: right;">4026.62</td>
+<td style="text-align: right;">259.42</td>
+<td style="text-align: right;">126</td>
+</tr>
+<tr>
+<td>Astropy 8.0.3, no memmap</td>
+<td style="text-align: right;">1559.6</td>
+<td style="text-align: right;">2585.11</td>
+<td style="text-align: right;">491.75</td>
+<td style="text-align: right;">161.7</td>
+</tr>
+</tbody>
+</table></div>
+<!--/TABLES-->
+<h2 id="releasing-the-previous-image">Releasing the previous image</h2>
+<p>The harnesses in Rust, C and Python keep the previous result alive while the next read runs. A separate interleaved test released it first
+(<code>READERS_DROP=1</code>, 16-bit image, one CPU): <code>crabfits</code> 16.78 ms, <code>fits-well</code> 17.42, CFITSIO C 17.73 and Astropy memmap 18.08. That is a practical tie.</p>
+<h2 id="reading-a-series-a-separate-ab">Reading a series: a separate A/B</h2>
+<p>For the routine that reuses memory when <code>moving</code> reads several frames of the same size, a separate A/B was measured on 4096 × 4096 images, one thread. The times are for reading <strong>another frame into a reused array,
+from the second frame on</strong>, and are of the read routine only, not of the whole command. They vary with the machine and its load.</p>
+<div aria-label="Reader comparison table 11" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Run</th>
+<th>Median before → after</th>
+<th>p95 before → after</th>
+<th style="text-align: right;">Reads per variant</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>16-bit integer</td>
+<td>heavy load</td>
+<td>48.67 → 14.00 ms</td>
+<td>77.19 → 23.78 ms</td>
+<td style="text-align: right;">300</td>
+</tr>
+<tr>
+<td>32-bit float</td>
+<td>heavy load</td>
+<td>61.78 → 22.02 ms</td>
+<td>83.15 → 33.49 ms</td>
+<td style="text-align: right;">200</td>
+</tr>
+<tr>
+<td>16-bit integer</td>
+<td>lower load</td>
+<td>17.87 → 12.04 ms</td>
+<td>39.10 → 13.76 ms</td>
+<td style="text-align: right;">300</td>
+</tr>
+<tr>
+<td>32-bit float</td>
+<td>lower load</td>
+<td>25.38 → 17.70 ms</td>
+<td>37.13 → 21.36 ms</td>
+<td style="text-align: right;">300</td>
+</tr>
+</tbody>
+</table></div>
+<p>For an isolated image read into a new vector, no demonstrable improvement was found. The whole <code>astrocrab moving</code> command on four real WISE frames was a <strong>tie</strong>
+on two cores, with the same trajectories: the change is not a promise that the whole process is faster. Method, data and the reversible patch are in
+<a href="https://github.com/Adrihp06/astrocrab/blob/v0.6.3/docs/reader-optimisation.md"><code>docs/reader-optimisation.md</code></a> and its data in <a href="https://github.com/Adrihp06/astrocrab/tree/v0.6.3/docs/reader-optimisation-data"><code>docs/reader-optimisation-data/</code></a>.</p>
+<h2 id="limits">Limits</h2>
+<ul>
+<li>One machine, one CPU, one thread, warm cache, simulated files. A cold cache, other CPUs, real images and several threads can order the readers differently.</li>
+<li>These tables are the whole-image read of the first HDU. Regions of an image, HCOMPRESS, unsigned Rice, 8192 × 8192 images and a real WISE file were measured apart, in the supplement linked below, and are not mixed with these samples.</li>
+<li>Reading pixels is not detecting stars: no figure on this page is a figure of <code>detect</code>, <code>view</code> or the desktop window.</li>
+<li>Readers differ in what else they do while reading (checks, copies, memory mapping). The memory column is the whole process, so a Python process carries its interpreter.</li>
+</ul>
+<h2 id="more-measurements-and-sources">More measurements and sources</h2>
+<ul>
+<li>Additional measurements and integrity controls (HCOMPRESS, unsigned Rice, 8192 × 8192 and a real WISE file), kept apart from the ten tables above and
+  never mixed with their samples: <a href="https://github.com/Adrihp06/astrocrab/blob/v0.6.3/docs/readers-extension.md"><code>docs/readers-extension.md</code></a>.</li>
+<li>The full comparison report, with the inventory of readers, the method and the corrections made on the way: <a href="https://github.com/Adrihp06/astrocrab/blob/v0.6.3/docs/readers.md"><code>docs/readers.md</code></a>.</li>
+<li>The study files, driver and harnesses: <a href="https://github.com/Adrihp06/astrocrab/tree/v0.6.3/scripts/readers"><code>scripts/readers/</code></a> and the result files <a href="https://github.com/Adrihp06/astrocrab/tree/v0.6.3/docs/readers-data"><code>docs/readers-data/</code></a>.</li>
+</ul>
+<h2 id="reproduce">Reproduce</h2>
+<p>The commands that regenerate every file and table are in <a href="https://github.com/Adrihp06/astrocrab/blob/v0.6.3/scripts/readers/README.md"><code>scripts/readers/README.md</code></a>. Download the
+<a href="../examples/readers/single-core-full-read.csv">CSV</a> to check these tables. <code>python3 scripts/readers_table.py STUDY.csv</code> rebuilds them from the study file before aggregation.
+The earlier timing table of <a href="crabfits.html">the FITS reader page</a> is kept there as history.</p>
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

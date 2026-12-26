@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TNS history — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><aside><strong>On this page</strong><a href="#the-moment">The moment</a><a href="#what-comes-out">What comes out</a><a href="#status">Status</a><a href="#how-far-it-reaches">How far it reaches</a><a href="#what-is-kept">What is kept</a><a href="#fingerprint">Fingerprint</a></aside><main id="content"><p class="edition">Astrocrab 0.6.3</p><h1>TNS history</h1>
+<p><code>astrocrab local match --known-at</code> answers, offline and without writing: <strong>which TNS objects near this position had TNS already received by
+time T?</strong> It is for looking back without letting anything in from the future. It only knows TNS. The rest is as in <a href="local-match.html">local match</a>.</p>
+<pre><code class="language-sh">astrocrab local update                                # from now on, it also keeps versions
+astrocrab local load-tns tns_public_objects.csv.zip   # optional: an old daily file, .csv.zip or .csv
+astrocrab local match <span class="flag">--known-at</span> 2026-12-21T00:00:00Z &lt; positions.jsonl
+astrocrab local match <span class="flag">--known-at</span> each &lt; positions.jsonl     # every line brings its own `known_at`
+</code></pre>
+<h2 id="the-moment">The moment</h2>
+<ul>
+<li>A date with its zone (<code>Z</code> or <code>+02:00</code>); without a zone it is refused. TNS writes its times in UTC.</li>
+<li><strong>The edge is included</strong>: an object received at exactly T matches. TNS writes whole seconds, and so T counts without its fraction.</li>
+<li>With a date in the option, a line can still bring its own <code>known_at</code>, which wins. With <code>each</code>, a line without it is an error. <code>null</code> is
+  always an error, and so is <code>known_at</code> in a line without the option: a lost date never becomes a question about today.</li>
+<li>What counts is <code>time_received</code>, never <code>discoverydate</code>: AT 2026apgk was discovered on 2026-01-17 and received on 2026-12-22.</li>
+<li><strong>Received is not public.</strong> Of the 59,112 objects received since 2025, 7% were created in TNS over a minute later, 24 over ten minutes
+  and 5 over an hour. See <code>listed</code>.</li>
+</ul>
+<h2 id="what-comes-out">What comes out</h2>
+<p>The same lines as always, <code>version</code> 1, with one more field: <code>known_at</code>. In these lines <code>sources</code> never has matches: <code>tns</code> says <code>error</code> with
+<code>see_known_at</code>, and <code>exoplanets</code>, which has no such date, <code>error</code> with <code>no_past</code>. So a reader that does not know <code>known_at</code> sees an error, and not
+the present.</p>
+<pre><code class="language-json">{"type":"result","line":1,"id":"a","error":null,"radius_arcsec":30.0,
+ "sources":{"exoplanets":{"status":"error","problems":["no_past"],"matches":[]},
+            "tns":{"status":"error","problems":["see_known_at"],"matches":[]}},
+ "known_at":{"time":"2026-12-24T12:30:00Z","status":"found","problems":[],"versions":"continuous",
+  "versions_as_of":"2026-12-24T12:00:00Z","undated":[],"matches":[
+   {"key":"129698","time_received":"2023-05-19T21:42:21Z","listed":"listed",
+    "known":{"as_of":"2026-12-24T12:00:00Z","name":"SN 2023ixf","class":"SN II","kind":"supernova",
+     "position":{"ra":210.910674637,"dec":54.3116510708},"separation_arcsec":0.0104736,"redshift":0.0008,
+     "internal_names":["ZTF23aaklqou","PS23dij"],"reporting_group":null,"source_group":null,
+     "discovery_date":"2023-05-19 17:27:15.000","creation_date":"2023-05-19 21:42:21",
+     "last_modified":"2026-08-31 16:31:37"},
+    "not_known_then":null}]}}
+</code></pre>
+<p>Everything that can change in time is inside one of two boxes, and exactly one of them is filled:</p>
+<ul>
+<li><code>known</code>: a file that ends at or before T had it so. <code>as_of</code> is the last moment, up to T, when it was seen so. It may have changed between
+  <code>as_of</code> and T.</li>
+<li><code>not_known_then</code>: there is no version from that time. These are the values of the first version <strong>after</strong> T, seen at <code>as_of</code>. <strong>They are from
+  the future</strong>: the class, the <code>SN</code> of the name, the aliases, the redshift and the position may all be later than T. The match itself also
+  leans on that later position, because there is no other.</li>
+</ul>
+<p><code>listed</code> says whether the files up to T had the object: <code>listed</code>; <code>withdrawn</code> (it was in one and then no longer; <code>known</code> has its last version);
+<code>not_yet_listed</code> (TNS had received it, but the files did not show it yet); or <code>unknown</code> (nothing to tell it by, as before the first copy). All of them
+match, since all had been received.</p>
+<p><code>matches</code> goes by separation and then by key. An object whose <code>time_received</code> is missing or cannot be read never matches: it is in
+<code>undated</code>, with its original text.</p>
+<h2 id="status">Status</h2>
+<p>The first that applies. <code>problems</code> has all that apply, and also goes with <code>found</code>.</p>
+<div aria-label="TNS history table 1" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Status</th>
+<th>When</th>
+<th><code>problems</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>error</code></td>
+<td>the line is wrong</td>
+<td><code>bad_request</code></td>
+</tr>
+<tr>
+<td><code>found</code></td>
+<td>there is at least one match</td>
+<td>those below</td>
+</tr>
+<tr>
+<td><code>error</code></td>
+<td>there is no whole file in the history, or it says that it ends in the future</td>
+<td><code>no_copy</code>, <code>cutoff_in_the_future</code></td>
+</tr>
+<tr>
+<td><code>incomplete</code></td>
+<td>an older astrocrab changed the present copy and the history did not hear of it</td>
+<td><code>out_of_step</code></td>
+</tr>
+<tr>
+<td><code>incomplete</code></td>
+<td>the history does not reach the <code>--need tns=</code> of the caller</td>
+<td><code>before_required_cutoff</code></td>
+</tr>
+<tr>
+<td><code>incomplete</code></td>
+<td>T is at or after the end of the history; if there are later hours after a hole, also the second</td>
+<td><code>known_at_after_cutoff</code>, <code>hourly_gap</code></td>
+</tr>
+<tr>
+<td><code>incomplete</code></td>
+<td>T is within the last hour of the history</td>
+<td><code>near_cutoff</code></td>
+</tr>
+<tr>
+<td><code>incomplete</code></td>
+<td>there is an object without a readable date in the circle</td>
+<td><code>undated_object</code></td>
+</tr>
+<tr>
+<td><code>absent</code></td>
+<td>none of the above</td>
+<td>always empty</td>
+</tr>
+</tbody>
+</table></div>
+<p>There is no <code>stale</code>: a file has everything that TNS received before it ends and still lists, so its age does not matter for a T that it
+covers. What matters is whether it reaches T, and that is always checked. The last hour is left out because some of what was received then
+may not have been shown yet.</p>
+<p><code>absent</code> means: of what TNS listed at the end of the history, or in any earlier file held here, nothing in the circle had been received by T. It cannot see
+<strong>what was withdrawn before the first copy</strong>, nor what TNS has not made public yet.</p>
+<h2 id="how-far-it-reaches">How far it reaches</h2>
+<p>Presence and versions are two different things. The header has both, under <code>known_at</code>:</p>
+<pre><code class="language-json">"known_at":{"time":"2026-12-20T12:00:00Z","problems":[],"until":"2026-12-24T22:00:00Z","presence_before":"2026-12-24T21:00:00Z",
+ "versions_within":[{"from":"2026-12-20T00:00:00Z","to":"2026-12-20T00:00:00Z"},{"from":"2026-12-24T00:00:00Z","to":"2026-12-24T22:00:00Z"}],
+ "hour":"2026-12-24T22:00:00Z","required_until":null,"objects":217846,"versions":434474,"undated":0,"fingerprint":"history1-sha256:..."}
+</code></pre>
+<ul>
+<li><strong>Presence</strong> is reliable for any T before <code>presence_before</code>, one hour before <code>until</code>, also long before the first copy.</li>
+<li><strong>Class, name, position, aliases and redshift</strong> are reliable only within <code>versions_within</code>, up to the last file (an hour at most). In each answer,
+  <code>versions</code> is <code>continuous</code> inside one of those stretches, <code>gap</code> between or after them, <code>before_first_copy</code> or <code>no_copy</code>, and
+  <code>versions_as_of</code> is the last moment up to T when every object was looked at.</li>
+<li>A gap in presence closes when the next daily file arrives. A gap in versions never does: hourly files are only there for a day. A computer that
+  does not update at night has one each day.</li>
+</ul>
+<h2 id="what-is-kept">What is kept</h2>
+<p><code>local update</code> fills three tables in the same transaction as the usual copy: <code>tns_copy</code> (each file: its end, and when this computer first saw it),
+<code>tns_state</code> (each different version) and <code>tns_seen</code> (from when each object had each one; without a state, it was gone from the daily
+file). Nothing is deleted or changed. A version counts from the end of the file that brought it, or from its <code>lastmodified</code> if that is later.</p>
+<p>It started at 41 MB for 217,872 versions. Some 340 objects a day are new or change, about 25 MB a year.</p>
+<p>An older astrocrab can use the same base. It leaves these tables alone, and then the history says <code>out_of_step</code> until this version runs
+<code>local update</code>, which downloads the daily file again if the history is behind.</p>
+<h3 id="an-old-daily-file">An old daily file</h3>
+<p><code>local load-tns FILE</code> adds it to the history, and never to the present copy. It can be older than everything held (it becomes the first version), in between or
+newer: the order of loading does not change the answers. A file that ends in the future, has fewer than 200,000 objects or lacks over 1% of what the files
+around it have is refused whole. On its own, over a base of an older astrocrab, it gives <code>out_of_step</code>: run <code>local update</code> too.</p>
+<h2 id="fingerprint">Fingerprint</h2>
+<p><code>rows1-sha256</code> of the present copy does not change. <code>history1-sha256</code> is the SHA-256 of: each stretch of <code>versions_within</code> (start and end); and then,
+by key, the key and each of its entries by moment: the moment, one byte (1 with a state, 0 without) and, with a state, the
+texts name, class, redshift, internal names, reporting group, source group, discovery, received, created and modified, and then <code>ra</code> and <code>dec</code>. Moments are
+signed 64-bit seconds since 1970; each text goes after its length in 64 bits; everything is little endian. When this computer saw each file is not in it.
+The same files loaded in another order can give another fingerprint with the same answers.</p>
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

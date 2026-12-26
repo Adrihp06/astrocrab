@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JSON &amp; automation — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><aside><strong>On this page</strong><a href="#choose-a-reader">Choose a reader</a><a href="#lookup-schema-v4">Lookup schema v4</a><a href="#region-schema-v4">Region schema v4</a><a href="#health-reports">Health reports</a><a href="#automate-a-batch">Automate a batch</a></aside><main id="content"><p class="edition">Astrocrab 0.6.3</p><h1>JSON &amp; automation</h1>
+<h2 id="choose-a-reader">Choose a reader</h2>
+<p><a href="records.schema.json">Download the structural JSON Schema</a> (draft 2020-12). Validate one document or one JSONL line at a time. It checks record shape and selected types, permits additional keys and leaves stream order, nested scientific details and units to your reader.</p>
+<p>Treat stdout as data and capture stderr separately. JSONL means one JSON object per line. A pretty-printed JSON document can span many lines. Extra keys may appear. Reject unsupported schema versions and retain the original record when parsing fails.</p>
+<div aria-label="JSON &amp; automation table 1" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Output</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>image --json</td>
+<td>One object with centre (ra, dec), width_pixels, height_pixels, arcsec_per_pixel, radius_arcsec and nullable UTC date.</td>
+</tr>
+<tr>
+<td>detect</td>
+<td><a href="detect.html#what-it-writes">16-column CSV</a> or unversioned JSONL with --json. Same keys, blank values become null and flags become a string array.</td>
+</tr>
+<tr>
+<td>look, find --json</td>
+<td>One outcome. A positive --partial switches to JSONL ending with complete true.</td>
+</tr>
+<tr>
+<td>batch</td>
+<td>JSONL outcomes with name and, for named tables, row. Unusable table entries can instead contain just name, row and error.</td>
+</tr>
+<tr>
+<td>unknown --json</td>
+<td><a href="unknown.html#json">astrocrab.unknown v1</a> header, detection records, summary. Missing summary means interrupted.</td>
+</tr>
+<tr>
+<td>local match</td>
+<td><a href="local-match.html#what-comes-out">astrocrab.local-match v1</a> header and ordered results, optional <a href="known-at.html#what-comes-out">known_at</a>.</td>
+</tr>
+<tr>
+<td>local transits</td>
+<td><a href="local-transits.html">astrocrab.local-transits v1</a> header and ordered results. Check disposition and agreement lists.</td>
+</tr>
+<tr>
+<td>region, check, log, sources --json</td>
+<td>One object per invocation, described below.</td>
+</tr>
+<tr>
+<td>local update, local load-tns, cutout</td>
+<td>Text diagnostics and status. Cutout also writes PNG files.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="lookup-schema-v4">Lookup schema v4</h2>
+<p>Field guide for the serialized objects. A question mark below means nullable, brackets denote arrays. A Position has numeric ra and dec in degrees. Times of observation are UTC. Catalogue dates can preserve provider formatting.</p>
+<pre><code class="language-text">Outcome
+  schema_version = 4, position: Position, error_arcsec: number, date: string
+  verdict: string, reason: string, warning: string?, complete: boolean
+  pending: [string], essential_unanswered: [string], counts: status → count
+  explanations: [kind], filter: [kind], matches: [Match], sources: [Report]
+  host: Best?, possible_hosts: [Host], sweep: Sweep?
+Match
+  source, name, class?, kind, reliable (boolean), position, epoch?, date?
+  separation_arcsec, separation_sigma, compatible (boolean), error_arcsec, chance?
+Host
+  name, sources: [string], position, shape?, redshift?, separation_arcsec
+  separation_kpc?, radii
+Best
+  all Host keys plus sure (boolean) and optional doubt
+Shape
+  radius_arcsec, axis_ratio, angle? (degrees)
+Report
+  source, title, country, essential?, status, detail?, coverage_known (boolean)
+  last_good_check?, ms, optional failure and attempts
+Sweep
+  asked, with_records, empty, failed, seconds, missing_parts: [string]
+  records: [Match], failures: [{service, reason, problem?}]
+</code></pre>
+<p>Status values are match, empty, not_covered, failed, quarantined and pending. Kinds use the <a href="cli-look.html">CLI spellings</a> including hyphens. See <a href="answers.html">decision rules</a> for verdicts. The sweep can be null even when requested in an intermediate record.</p>
+<h2 id="region-schema-v4">Region schema v4</h2>
+<p>The root contains schema_version, position, radius_arcsec, filter, asked (source ids), failed (pairs of id and detail), failures (id to Failure), replaced (main id to backup id) and objects. Each object has name, nullable class, kind, position, nullable date, separation_arcsec and sources. The text limit leaves JSON intact.</p>
+<h2 id="health-reports">Health reports</h2>
+<ul>
+<li>Sources returns sources (source, title, country, essential, last_good_check, quarantine) and registry (counts by state).</li>
+<li>Check returns sources (source, result, detail, quarantined, ms, failure, attempts) and nullable registry (checked, ok, outage, unreadable, unproven, newly_broken). Main results are ok, outage or contract.</li>
+<li>Log returns days, sources (source, asked, ok, rescued, failed, median_ms, usual_problem, failing_since, last_answer) and events (utc, command, source, result, ms, problem, explanation, attempts as text).</li>
+<li>Failure includes problem, explanation, advice, temporary, consequence, failing_since and last_answer. Attempts carry server, asked, problem, detail, http_status, bytes, started_ms, queued_ms, ms and shared. A lookup report omits attempts when none failed. A successful retry can still leave attempts.</li>
+<li>Problem codes include name_not_found, unreachable, insecure, timeout, connection_lost, redirected, page_gone, busy, refused, rejected, server_error, reported_failure, unreadable, too_much, left_alone, stale_copy and internal.</li>
+</ul>
+<h2 id="automate-a-batch">Automate a batch</h2>
+<p>Use unique names for headerless positions. Named table rows provide a second key. After the initial partial delay, another snapshot can follow every five seconds while work continues. Batch can finish out of order and emit more than once for the same row. This Bash example uses jq and sends positions online.</p>
+<pre><code class="language-sh">printf '%s\n' '210.910675,54.311651,sn,0.5' &gt; targets.csv
+astrocrab batch targets.csv <span class="flag">--partial</span> 10 &gt; answers.jsonl 2&gt; requests.log &amp;&amp;
+  jq <span class="flag">-c</span> 'select(.error != null or .complete == true) | {name,row,error,verdict,essential_unanswered}' answers.jsonl
+</code></pre>
+<p>Check for one final record or rejection per input. Save stderr and the process <a href="operations.html#exit-codes">exit code</a>. For local streams join results to the header by snapshot and line number within the file. A bad input line can have a null id. Keep partial data separate from final counts.</p>
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

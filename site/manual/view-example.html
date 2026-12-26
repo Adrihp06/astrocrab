@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Offline view example — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><aside><strong>On this page</strong><a href="#what-was-calculated-beforehand">What was calculated beforehand</a><a href="#what-you-do-in-the-page">What you do in the page</a><a href="#what-the-page-is-not">What the page is not</a></aside><main id="content"><p class="edition">Astrocrab 0.6.3</p><h1>Offline view example</h1>
+<p>This page opens a saved example of the field of <a href="../sky.fits">sky.fits</a>, the Legacy Surveys cutout of this site.</p>
+<p><a href="../examples/view/sky.html">Open the offline view of sky.fits</a></p>
+<p>It is <strong>one static file</strong> (617 KB) made with <code>astrocrab view sky.fits --catalogue field.json --identify d6.json</code>. The page makes no request when
+it opens or when you click: its content security policy (<code>default-src 'none'</code>) makes the browser refuse any. Your own images never
+come to this site. This example is only the one that is already published here.</p>
+<h2 id="what-was-calculated-beforehand">What was calculated beforehand</h2>
+<ul>
+<li>The 72 detections of <code>astrocrab detect</code>, with the image as a picture.</li>
+<li>A catalogue of 239 objects that <code>annotate</code> saved on 26 December 2026. One catalogue service did not answer, and the page repeats that.</li>
+<li>The <code>identify</code> report of source d6 (NED lists COSMOS 1622959 at 0.15 arcseconds and COSMOS 1622958 at 1.42 arcseconds as two objects).</li>
+</ul>
+<h2 id="what-you-do-in-the-page">What you do in the page</h2>
+<p>Choose a source from the list or click a pixel. The page shows the sky position of the pixel (interpolated from a grid of the image's own
+WCS, checked to 0.02 pixel), what was measured, and what the saved catalogue lists nearby. It prints the <code>astrocrab identify</code> command
+for that pixel. <strong>Copy command</strong> copies it. Run that command in a terminal with Astrocrab installed to ask the services. This is the
+step the page never takes by itself.</p>
+<h2 id="what-the-page-is-not">What the page is not</h2>
+<p>It is not the <a href="desktop.html">desktop viewer</a> and it does not classify anything. A detection and a catalogue object closer than the
+matching radius are shown as a coincidence of positions. A mark that only a catalogue lists says nothing about what is there.</p>
+<p>Image credit: <a href="https://www.legacysurvey.org/acknowledgment/">Legacy Surveys / D. Lang (Perimeter Institute)</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, cut to 256 × 256 pixels from DR10, band r. The page shows a contrast stretch and marks added by Astrocrab, and carries the credit in its footer. Catalogue
+records are credited to their services inside the page.</p>
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

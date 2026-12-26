@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unexplained detections — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><aside><strong>On this page</strong><a href="#what-it-needs">What it needs</a><a href="#groups">Groups</a><a href="#json">JSON</a><a href="#how-it-asks">How it asks</a><a href="#how-well-it-does">How well it does</a></aside><main id="content"><p class="edition">Astrocrab 0.6.3</p><h1>Unexplained detections</h1>
+<p><code>astrocrab unknown</code> answers "what is in this image that nobody explains?". It reads the <a href="tables.html">table</a> that a program wrote after finding the objects of an
+image, asks the archives about all of them, and shows what is left.</p>
+<pre><code class="language-console">$ astrocrab unknown objects.cat <span class="flag">--image</span> photo.fits <span class="flag">--observatory</span> I41
+NOBODY HAS IT       1579            50.369096 +18.055963 ±0.30"  pixel 2784.0,2896.0
+NOBODY HAS IT       593             50.964850 +18.648995 ±0.31"  pixel 749.4,811.7  flags: neighbours, blended, aperture-incomplete
+...
+  1185  explained           some source says what it is: 978 star, 181 galaxy, 13 variable, 11 solar-system, 2 active-nucleus
+   718  only listed         it is in catalogues, and nobody says what it is
+    91  doubtful            the sources disagree, or the match is marginal or ambiguous
+     6  nobody has it       every essential source answered, and none has it (1 with flags)
+     0  could not be known  an essential source did not answer
+  2000  in all, in 136 requests and 37 s
+Something that nobody has is not a discovery: ...
+</code></pre>
+<p><strong>Something that nobody has is not a discovery.</strong> It can be an artefact of the image, a cosmic ray, a satellite, or something too faint for the
+surveys. The six of this example, a real image of ZTF, are cosmic rays.</p>
+<h2 id="what-it-needs">What it needs</h2>
+<ul>
+<li>The table, or <code>-</code> for the standard input. <code>--columns</code> if its names are not clear.</li>
+<li><strong>When</strong> the image was taken: from <code>--image</code>, or <code>--date</code>. Without it, it stops: asteroids are the usual false alarm.</li>
+<li><strong>From where</strong>: <code>--observatory</code>, the <a href="https://www.minorplanetcenter.net/iau/lists/ObsCodesF.html">IAU code</a> of the place or of the nearest one. Seen from the centre
+  of the Earth, a common asteroid is several arcseconds off, and would look like something nobody has. <code>500</code> is that centre, if you really want it.</li>
+<li><code>--limit</code>: with more than 5,000 detections it stops before asking anything, and says how many requests it would take.</li>
+</ul>
+<h2 id="groups">Groups</h2>
+<p>Every detection ends in exactly one, given by the same verdict as in <code>look</code> and <code>batch</code>:</p>
+<div aria-label="Unexplained detections table 1" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Group</th>
+<th>Verdict</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>explained</code></td>
+<td><code>identified</code></td>
+<td>some source says what it is</td>
+</tr>
+<tr>
+<td><code>only_listed</code></td>
+<td><code>listed</code></td>
+<td>it is in catalogues, and nobody says what it is</td>
+</tr>
+<tr>
+<td><code>doubtful</code></td>
+<td><code>uncertain</code></td>
+<td>the sources disagree, or the match is marginal or ambiguous</td>
+</tr>
+<tr>
+<td><code>nobody_has_it</code></td>
+<td><code>not_found</code></td>
+<td>every essential source answered, and none has it</td>
+</tr>
+<tr>
+<td><code>could_not_be_known</code></td>
+<td><code>inconclusive</code></td>
+<td>nothing clear, and an essential source did not answer</td>
+</tr>
+</tbody>
+</table></div>
+<p>A source that is not essential can fail and the verdict is still <code>not_found</code>. But it could have it, so each detection says which ones did not answer (<code>unheard</code>), and the
+summary counts them: ask about those again later.</p>
+<p>The last two are shown one by one, and never mixed. The others are only counted; with <code>--json</code> each one has its line.</p>
+<p>What the groups do not say:</p>
+<ul>
+<li><code>explained</code> by a galaxy explains the light, not whether there is something new on top of it. One image cannot tell.</li>
+<li>A new object can fall by chance next to something faint that a survey has, and end up as <code>only_listed</code> or <code>doubtful</code>: see below how often.</li>
+<li>Nothing says that a known star has become brighter: only positions are compared.</li>
+</ul>
+<h2 id="json">JSON</h2>
+<p>With <code>--json</code>, one object per line, each with <code>schema</code> (<code>astrocrab.unknown</code>), <code>version</code> (1) and <code>type</code>:</p>
+<ul>
+<li><code>header</code>: <code>date</code>, <code>observatory</code>, <code>detections</code>, <code>not_asked</code> (rows without a usable position, with their <code>row</code>, <code>name</code> and <code>reason</code>) and <code>requests_expected</code> (<code>least</code>, <code>most</code>);</li>
+<li><code>detection</code>, one for each, as soon as its answer is final and in no special order: <code>row</code>, <code>name</code>, <code>x</code>, <code>y</code>, <code>ra</code>, <code>dec</code>, <code>error_arcsec</code>, <code>flags</code>, <code>group</code>, <code>verdict</code>, <code>reason</code> and
+  <code>kind</code>. Those of the last two groups also have <code>outcome</code>, the same whole answer that <code>batch</code> gives, and
+  <code>unheard</code>;</li>
+<li><code>summary</code>: <code>groups</code> (all five, they add up to <code>detections</code>), <code>explained_as</code>, <code>not_asked</code>, <code>nobody_has_it_with_flags</code>, <code>nobody_has_it_unheard</code>, <code>essential_unanswered</code>, <code>requests</code> and <code>seconds</code>.</li>
+</ul>
+<p>If there is no <code>summary</code>, the run was cut: what is written is still good. The summary comes last because the answers are written as they come.</p>
+<p><code>error_arcsec</code> is never under 0.3": with the bare error of a centroid, known stars would look new.</p>
+<p>It exits with 0 if every detection has its group, whatever it is, and 1 if it could not start or finish.</p>
+<h2 id="how-it-asks">How it asks</h2>
+<ol>
+<li>The sources with few objects in each square degree (SIMBAD, VSX, SkyBoT...), once for the whole image.</li>
+<li>The deep ones (Gaia, NED, Pan-STARRS...), once for each piece of up to 20' across. What failed in the first step is asked again here, by pieces.</li>
+<li>
+<p>Those that only take one position at a time or send too much (ZTF DR24, Euclid, Legacy Surveys), only about what is still open. They identify nothing, and none is essential.</p>
+</li>
+<li>
+<p>If something is still unexplained and some source did not answer about it, that source is asked once more at the end. Those come last.
+   Not TNS nor the exoplanets, which are files copied here: a run downloads each one once, not again for 10 minutes if it fails, and TNS asks
+   for its daily file at most every half hour. A failed download only counts if the copy is old (3 days for TNS, 30 for the exoplanets) or missing.</p>
+</li>
+</ol>
+<p>So whatever ends up in the last two groups has been asked to every source. The other groups can only differ from <code>batch</code> in one thing: <code>only_listed</code> can be <code>doubtful</code> there,
+if one of the sources of the third step has two objects at that place.</p>
+<h2 id="how-well-it-does">How well it does</h2>
+<p>Tried on 25 December 2026 with public science images of ZTF. Whatever was left was looked at by eye:</p>
+<div aria-label="Unexplained detections table 2" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Image</th>
+<th>Detections</th>
+<th>Left</th>
+<th>What they were</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Near the ecliptic (field 557, 2023-11-11)</td>
+<td>2,000 of SExtractor</td>
+<td>6</td>
+<td>cosmic rays</td>
+</tr>
+<tr>
+<td>The same</td>
+<td>2,552 clumps of Gnuastro</td>
+<td>0, and 1 that could not be known</td>
+<td>halo of a saturated star (NED was down)</td>
+</tr>
+<tr>
+<td>Coma cluster (field 626, 2024-02-01)</td>
+<td>1,015 of SExtractor</td>
+<td>0</td>
+<td></td>
+</tr>
+<tr>
+<td>The same</td>
+<td>1,496 clumps of Gnuastro</td>
+<td>0, and 3 that could not be known</td>
+<td>trails and halo of a saturated star (NED was down)</td>
+</tr>
+<tr>
+<td>Milky Way (field 640, 2023-07-09)</td>
+<td>all 29,502 of SExtractor</td>
+<td>1</td>
+<td>a cosmic ray</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>Something new was found.</strong> The Coma image has SN 2024ana, 14 days after its discovery: it comes out as a supernova. Taken out of the recorded answers of TNS, NED, SIMBAD and
+  ALeRCE, it comes out as something nobody has, 11" from its galaxy.</li>
+<li><strong>About one in three would be missed.</strong> Of 300 empty places at random, 207 (69%) came out as <code>nobody_has_it</code> near the ecliptic. In the Milky Way, 189 (63%). The rest had something
+  faint of a survey within reach by chance, and ended up as <code>only_listed</code> or <code>doubtful</code>. On top of a galaxy that is catalogued, a new object ends up as <code>explained</code>.</li>
+<li><strong>Against <code>batch</code></strong>, with the same positions: of 300 detections, no difference. Of 100 empty places, both leave the same 66, and one is <code>only_listed</code> here and <code>doubtful</code> there.
+  Of 40, one is <code>only_listed</code> here and <code>explained</code> there, because Gaia DR4 failed at that moment.</li>
+</ul>
+<div aria-label="Unexplained detections table 3" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Detections of the ecliptic image</th>
+<th><code>unknown</code></th>
+<th><code>batch</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>40</td>
+<td>118 requests, 52 s</td>
+<td>412 requests, 213 s</td>
+</tr>
+<tr>
+<td>300</td>
+<td>408 requests, 42 s</td>
+<td>1,459 requests, 187 s</td>
+</tr>
+<tr>
+<td>2,000</td>
+<td>136 and 153 requests, 37 and 100 s</td>
+<td>not tried: over 4,000 to one archive alone</td>
+</tr>
+</tbody>
+</table></div>
+<p>In the first two rows, both asked TNS for the same file once for each detection (300 of the 408). That fault is fixed, and the third row does not have it.</p>
+<p>The requests depend on the size of the image and on how many are left, not on how many detections there are. Each one left takes up to four more, so an image that is badly placed in the
+sky, where nothing matches, is the worst case: that is what <code>--limit</code> is for.
+In crowded fields the archives cut their answers and are asked by smaller pieces: the 29,502 detections of the Milky Way took 504 requests and 7 minutes. That is as far as it was tried.</p>
+<p>A detector can call it directly: <code>unknown::run</code> takes the archives, the sources, a list of <code>table::Detection</code>, the date and the observatory, and hands over each answer.</p>
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>
