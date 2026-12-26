@@ -1032,7 +1032,9 @@ impl App {
                 i.key_pressed(egui::Key::I),
                 i.key_pressed(egui::Key::Q),
                 i.key_pressed(egui::Key::Escape),
-                i.modifiers.command && i.key_pressed(egui::Key::C),
+                // winit translates the standard platform shortcut into a Copy event.
+                i.events.iter().any(|e| matches!(e, egui::Event::Copy))
+                    || (i.modifiers.command && i.key_pressed(egui::Key::C)),
                 i.key_pressed(egui::Key::Slash) && !i.modifiers.shift,
                 i.key_pressed(egui::Key::Questionmark),
                 i.modifiers.command && i.key_pressed(egui::Key::E),

@@ -13,9 +13,9 @@ static downloads and CGI disabled. Preserve the font licences and credit.
 
 Build the 0.6.3 release candidate (or extract a published release) and check its SHA256SUMS. Run
 `ASTROCRAB=/absolute/path/to/astrocrab sh scripts/check-site.sh`
-with Python 3. The reference CSV comes from a Linux x86_64 build; the public v0.6.2 build also passes. Until v0.6.3 is published no check
-validates its download URLs: they are tested only by `scripts/check-manual.py` for shape, and after publication by the steps in the
-review package (`gh release view v0.6.3`, the seven archives and `SHA256SUMS`).
+with Python 3. The reference CSV comes from a Linux x86_64 build. The offline checks validate the structure of the download links.
+Before deploying, confirm the seven archives and `SHA256SUMS` with `gh release view v0.6.3`, request the URLs listed by
+`scripts/check-manual.py --urls` and verify the downloads against the published sums.
 Batch uses a header-only input in this test to avoid catalogue traffic.
 For independent checks from site/, use TOPCAT's bundled STILTS and Astropy
 Regions in an environment where they are installed.

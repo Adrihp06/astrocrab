@@ -1,6 +1,5 @@
-The desktop viewer is a native window that opens when you run `astrocrab view` on a FITS image, in a build made with the `desktop`
-feature. It shows the same field as the [browser page](view.html): the image, the sources that `detect` measures, the catalogue objects you
-saved, and the measurements of any pixel you click. It is a viewer, not a classifier. It does not say what a source is.
+Open a FITS image in a native window to inspect a point of light and see which catalogues list an object nearby.
+Astrocrab measures sources locally. Each catalogue supplies its own names and classifications.
 
 ## Start
 
@@ -8,21 +7,22 @@ saved, and the measurements of any pixel you click. It is a viewer, not a classi
 astrocrab view sky.fits
 ```
 
-[sky.fits](../sky.fits) is the real Legacy Surveys cutout of this site. The window opens on your computer, reads the file in place
-and writes nothing over it. It opens with the detections already calculated and the marks hidden, so the photometry is clear. Turn
-them on from **Marks** (detections, catalogue, labels). Zoom with the wheel, pan by dragging, and click a source or any pixel to read
-its measurements and its sky position. Nothing is asked of any service when the window opens or while you move the pointer.
-To ask the catalogue services about your selection, press **Query services** (`Q`): this needs your action. `--online` instead asks once for the whole field before the window opens. To forbid any request, give `--offline`.
+Download [sky.fits](../sky.fits) and run the command in the folder where you saved it. The field opens with 72 detections and no marks covering the image.
+
+1. Press `/`, type `d6` and click the matching row. You can also click near FITS pixel `50, 35`. The measured centre is `50.263, 34.660`.
+2. Press `Q` or click **Query services**. The panel lists the objects near that position, their separations and which services replied. Press Esc to cancel.
+3. Press `Ctrl+E` to save the selection in `sky.selection.json` in your current folder. A second save uses `sky.selection-1.json` if the first file already exists.
+
+To try the first and last steps without any network access, start with `astrocrab view sky.fits --offline`. To query the whole field at startup, use `--online`.
 
 ![The native window of Astrocrab showing sky.fits with source d6 selected: the image on the left and, on the right, the Query services button and the rows of a saved answer from DELVE, NED and Legacy.](../desktop-view.png)
 
-The window as it opens with `astrocrab view sky.fits --identify sky-d6.json`. The report (`sky-d6.json`, made with `astrocrab identify`) is local and is not distributed.
-The catalogue rows (DELVE, NED and Legacy) under the **Query services (Q)** button are a **saved answer** of 26 December 2026, 15:21 UTC, as the card says ("nothing was asked now"). They come
-from the catalogues through that report, not from the image alone, and a new query varies with the day and with which services answer.
-Image: [Legacy Surveys / D. Lang (Perimeter Institute)](https://www.legacysurvey.org/acknowledgment/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/),
-cut to 256 × 256 pixels from DR10, band r. The grey levels, the orange ring and the label d6 are added by Astrocrab.
+The screenshot shows d6 after selection. The DELVE, NED and Legacy rows come from a **saved answer** from 26 December 2026 at 15:21 UTC.
+A fresh query may give different results. To reopen your own catalogue answers, use the [guide](guide.html) to create `d6.json` with
+`identify --report`. Run `astrocrab view sky.fits --identify d6.json` and select d6. The `Ctrl+E` file records the viewer selection and has a different format.
 
-Image credit: [Legacy Surveys / D. Lang (Perimeter Institute)](https://www.legacysurvey.org/acknowledgment/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). `sky.fits` is cut to 256 × 256 pixels from Legacy Surveys DR10, band r, and is otherwise unmodified. Any grey-level stretch, circle or label shown in a viewer or picture is added by Astrocrab, not part of the image.
+[Legacy Surveys / D. Lang (Perimeter Institute)](https://www.legacysurvey.org/acknowledgment/) provided the image under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+`sky.fits` is a 256 × 256 pixel cutout from DR10 in the r band. Astrocrab adds the grey stretch, orange ring and label.
 
 ## Which download has the window
 
@@ -45,12 +45,11 @@ Check what you have with `astrocrab view --help`.
 | An HTML page to keep or share | `astrocrab view sky.fits --html`, or `-o review.html`, or `--no-open` |
 | Nothing asked, whatever is pressed | add `--offline` |
 
-`--window` opens the window or fails and says why: it never writes a page instead. Without options, a desktop build with a screen opens the
-window. If there is no window (no `DISPLAY` or `WAYLAND_DISPLAY`, a CI run, or no OpenGL context), it says why on the standard error and
-writes the HTML page instead. `--html`, `-o` and `--no-open` never need a graphical library and never start a window. A build without the
-`desktop` feature has no window: `--window` fails and says how to build one.
+`--window` requests a native window explicitly and reports an error if it cannot open one. By default, Astrocrab writes HTML in CI,
+on Linux when neither `DISPLAY` nor `WAYLAND_DISPLAY` is set, and in server builds. If graphics initialization fails, run again with
+`--no-open -o review.html`. The HTML options work in both builds.
 
-The page can also join what you saved before, and it is the one to share:
+Use `--no-open` to save a self-contained HTML page. Both viewers accept local catalogues and reports.
 
 ```sh
 astrocrab view sky.fits --no-open -o review.html           # write a page, open nothing
@@ -59,8 +58,7 @@ astrocrab view sky.fits --identify d6.json                 # join a saved identi
 astrocrab view sky.fits --online --no-open -o review.html  # ask the services once, keep the page
 ```
 
-An [offline example](view-example.html) of the page for `sky.fits` is part of this site: what it shows was calculated before and saved
-in the file. It is a view of the example, not of your data.
+Try the [interactive example](view-example.html) with the saved measurements and catalogue entries for `sky.fits`.
 
 ## What is precalculated and what you ask
 
@@ -69,28 +67,30 @@ in the file. It is a view of the example, not of your data.
 | Web example on this site | The detections, saved catalogue and one saved report of `sky.fits`, shown by a page that makes no request | No |
 | Your installed program | Detections of your image, always | No |
 | Your installed program | A catalogue you saved (`--catalogue`) or a saved identify report (`--identify`) | No |
-| Your installed program | **Query** in the window, `--online`, or the `astrocrab identify` command | Yes, search parameters only |
+| Your installed program | **Query services**, `--online` or a live `identify` lookup | Yes, search parameters only |
 
-The window never uploads your image. A question reaches the services only when you press Query, or give `--online`, or run the
-`identify` command yourself. What is sent are the search parameters of that command: the sky position and search radius, and the date, observatory or name if you gave them or the command uses them. Never pixels. The window runs the same
-query as `astrocrab identify`, so its answer is the one of the command line, shown with the same groups and the same services.
+**Query services** runs `astrocrab identify` on the selected position in the background. Selecting a different source keeps its results separate.
 
 ## Keyboard and mouse
 
-The mouse works in the window as above (wheel to zoom, drag to pan, click to select). The keys below are those of the browser page;
-`astrocrab view --help` and the window's own help are authoritative where the window differs.
+Use the wheel to zoom around the pointer, drag to pan and click to select. These shortcuts apply to the native window.
+The [browser page](view.html) has its own controls.
 
 | Key | Does |
 |---|---|
-| Arrows, Shift | Move the pixel cursor (10 pixels with Shift) |
-| Enter | Select the pixel under the cursor |
-| `+` `-` `0` | Zoom in, zoom out, fit |
-| `[` `]` | Previous or next source |
+| `+` `-` | Zoom in or out |
+| `0` or `F` | Fit the image to the window |
+| `1` | Show the image at 1:1 |
+| Left and right arrows | Previous or next source in order of increasing X |
 | `I` `D` `C` `L` | Invert, detections, catalogue, labels |
 | `/` | Find a source by name |
-| `Q` | Ask the services about the selection (window only) |
-| `Ctrl+E` | Save the selection (window only) |
-| `?`, Esc | Keys; back to the list |
+| `Q` | Query catalogues for the selection |
+| `Ctrl+C` | Copy coordinates |
+| `Ctrl+E` | Save the selection as JSON |
+| `?` | Show keyboard and mouse controls |
+| Esc | Cancel a query or clear the selection |
+
+On macOS use Command in place of Ctrl. **Copy command** uses the FITS file name. Run the command from the folder that contains the image.
 
 The first pixel is 1,1 as in the FITS standard, and y grows upwards. A click reads the pixel under it, and when several sources are
 near it the viewer lists them and does not pick one.
@@ -105,11 +105,10 @@ missing object then means nothing.
 ## Data and privacy
 
 - The image is only read. It is never written, and a page is never written over a FITS file or over a file that is not a page of this command.
-- The window and the page make no request of their own. Links to catalogues are ordinary links that you click.
-- `--online` and the copied `identify` command send the **search parameters** (position, radius, and date, observatory or name where used) to public services (SIMBAD, NED, VizieR, Legacy Surveys and others,
+- The window can copy a catalogue link for you to open in your browser.
+- **Query services**, `--online` and a live `identify` command send the **search parameters** (position, radius, and date, observatory or name where used) to public services (SIMBAD, NED, VizieR, Legacy Surveys and others,
   listed in [Network & privacy](operations.html#network-and-privacy)). The pixels, the header and the file name stay with you.
-- A saved page holds the image as a picture and the marks. It has no folder names and no header, and it carries a content security
-  policy that makes the browser refuse any request.
+- The HTML page works offline. It includes a picture of your field, positions and any embedded catalogue results. Review the file before sharing it.
 
 ## Difference between a CLI result and a catalogue entry
 

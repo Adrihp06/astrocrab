@@ -12,8 +12,8 @@ was checked and what is still missing. The HTML page of `astrocrab view` is desc
 | Nothing asked, whatever is pressed | add `--offline` |
 
 * `--window` opens the window or fails with the reason. It never writes an HTML page instead, and a declared `CI` does not stop it.
-* Without options, a desktop build with a screen opens the window. If there is no window (no `DISPLAY` or `WAYLAND_DISPLAY`, CI, or the
-  OpenGL context cannot be created), it says why on stderr and writes the HTML page instead, as `view` always did.
+* By default a desktop build opens a window. In CI or with neither `DISPLAY` nor `WAYLAND_DISPLAY` on Linux it explains why it writes
+  an HTML page. If graphics initialization fails, request the page explicitly with `--no-open -o review.html`.
 * `--html`, `--output` and `--no-open` never need a graphical library, in any build, and never start a window.
 * A build without the `desktop` feature has no window: `--window` fails and says how to build one; without options it behaves as before.
 
@@ -128,4 +128,4 @@ program that makes the query (used by the tests with a program that answers late
 ## Requirements on Linux
 
 The window loads libX11 or Wayland, xkbcommon and OpenGL or EGL at run time. A GNU build is needed (the static musl one cannot load
-them). Without a GPU, Mesa llvmpipe gives software rendering. If no window can open, `--window` fails with the reason and the plain command writes the HTML page.
+them). Without a GPU, Mesa llvmpipe gives software rendering. If the graphics driver cannot open a window, use `--no-open -o review.html`.

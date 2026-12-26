@@ -26,7 +26,7 @@ desktop = ["dep:eframe"]
 
 [dependencies]
 # Window and drawing of the `desktop` feature (MIT or Apache-2.0). OpenGL through glow, X11 and Wayland; no second engine.
-eframe = { version = "0.38.1", optional = true, default-features = false, features = ["glow", "default_fonts", "x11", "wayland"] }
+eframe = { version = "0.38.1", optional = true, default-features = false, features = ["glow", "default_fonts", "x11", "wayland", "clipboard"] }
 # Already here through reqwest; used for SHA-256
 aws-lc-rs = { version = "1.20.0", default-features = false }
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "std", "serde"] }
