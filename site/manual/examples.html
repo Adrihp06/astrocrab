@@ -32,14 +32,14 @@ residuals at 5 sigma or more: 1 positive, 1 negative
   positive 1: x 136.23 y 132.05  flux 15097.8270 +- 104.5211  144.4 sigma  chi2 0.14
   negative 1: x 150.68 y 32.59   flux -155.6708 +- 31.6546  -4.9 sigma  chi2 1.15
 </code></pre>
-<p>The positive residual recovers the injected flux (15098 against 15000, 0.7 % higher, within a few errors of 105). The run also lists
-one <strong>negative</strong> residual, at −4.92 sigma in <code>residuals.csv</code>, at the edge of the threshold of the listing. It is left as the program
-measured it: nothing here is removed or tuned. Negative residuals are the control for artefacts, but a source that faded or moved away is also
-negative, so they are not only noise. Both come from the files you download, with the exact executable of this release, and are in your
-own <code>out/residuals.csv</code>.</p>
+<p>The recovered flux is 15,098 counts, 0.7% above the injected 15,000 and within one quoted standard error.
+The <strong>negative</strong> residual crossed the detection threshold at −5.11 sigma in the matched-filter image.
+The subsequent PSF fit gives −4.92 sigma in <code>out/residuals.csv</code>. Compare <code>significance_matched_filter_at_peak</code> with
+<code>significance</code> in <code>out/report.json</code> under <code>residuals.negative_candidates</code>. A negative residual can be a subtraction artefact,
+noise, or a source that faded or moved.</p>
 <p>To see associations, give a small catalogue with the position of the simulated host
 (<a href="../examples/compare/catalogue_galaxy.csv">catalogue_galaxy.csv</a>):</p>
-<pre><code class="language-sh">astrocrab compare science.fits reference.fits <span class="flag">--catalogue</span> catalogue_galaxy.csv <span class="flag">--output</span> out
+<pre><code class="language-sh">astrocrab compare science.fits reference.fits <span class="flag">--catalogue</span> catalogue_galaxy.csv <span class="flag">--output</span> with-host
 </code></pre>
 <pre><code class="language-text">  positive 1: ... flux 15097.8270 +- 104.5211  144.4 sigma  chi2 0.14
       catalogue: Simulated host galaxy at 5.40" (file catalogue_galaxy.csv)
@@ -54,8 +54,8 @@ of positions, not an explanation. In this run the positive residual carries no <
 <pre><code class="language-text">residuals at 5 sigma or more: 0 positive, 0 negative
 no positive residual reaches the threshold. This is not a statement that nothing changed: only what lies inside the compared pixels and above the flux limit was tested.
 </code></pre>
-<p>The 5 sigma limit for a point source is 158 counts. The reference would hide a source fainter than that, and nothing in
-a file of this size says what is below it. See <a href="compare.html">compare</a>.</p>
+<p>The estimated 5 sigma limit for a point source is 158 counts. This control constrains changes only in the area
+covered by both exposures, at the sensitivity of this comparison. See <a href="compare.html">compare</a>.</p>
 <h2 id="moving-four-simulated-exposures">Moving: four simulated exposures</h2>
 <p>Download <a href="../examples/moving/clean_1.fits">clean_1.fits</a>, <a href="../examples/moving/clean_2.fits">clean_2.fits</a>, <a href="../examples/moving/clean_3.fits">clean_3.fits</a> and <a href="../examples/moving/clean_4.fits">clean_4.fits</a> (262 KB each, 1 arcsecond per pixel, header <code>TELESCOP = SIMULATED</code>,
 <code>OBSCODE = 568</code>) with their <a href="../examples/moving/SHA256SUMS">SHA256SUMS</a>. Exposures are 30 minutes apart. A simulated mover crosses the field at

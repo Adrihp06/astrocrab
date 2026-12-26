@@ -30,17 +30,17 @@ residuals at 5 sigma or more: 1 positive, 1 negative
   negative 1: x 150.68 y 32.59   flux -155.6708 +- 31.6546  -4.9 sigma  chi2 1.15
 ```
 
-The positive residual recovers the injected flux (15098 against 15000, 0.7 % higher, within a few errors of 105). The run also lists
-one **negative** residual, at −4.92 sigma in `residuals.csv`, at the edge of the threshold of the listing. It is left as the program
-measured it: nothing here is removed or tuned. Negative residuals are the control for artefacts, but a source that faded or moved away is also
-negative, so they are not only noise. Both come from the files you download, with the exact executable of this release, and are in your
-own `out/residuals.csv`.
+The recovered flux is 15,098 counts, 0.7% above the injected 15,000 and within one quoted standard error.
+The **negative** residual crossed the detection threshold at −5.11 sigma in the matched-filter image.
+The subsequent PSF fit gives −4.92 sigma in `out/residuals.csv`. Compare `significance_matched_filter_at_peak` with
+`significance` in `out/report.json` under `residuals.negative_candidates`. A negative residual can be a subtraction artefact,
+noise, or a source that faded or moved.
 
 To see associations, give a small catalogue with the position of the simulated host
 ([catalogue_galaxy.csv](../examples/compare/catalogue_galaxy.csv)):
 
 ```sh
-astrocrab compare science.fits reference.fits --catalogue catalogue_galaxy.csv --output out
+astrocrab compare science.fits reference.fits --catalogue catalogue_galaxy.csv --output with-host
 ```
 
 ```text
@@ -64,8 +64,8 @@ residuals at 5 sigma or more: 0 positive, 0 negative
 no positive residual reaches the threshold. This is not a statement that nothing changed: only what lies inside the compared pixels and above the flux limit was tested.
 ```
 
-The 5 sigma limit for a point source is 158 counts. The reference would hide a source fainter than that, and nothing in
-a file of this size says what is below it. See [compare](compare.html).
+The estimated 5 sigma limit for a point source is 158 counts. This control constrains changes only in the area
+covered by both exposures, at the sensitivity of this comparison. See [compare](compare.html).
 
 ## Moving: four simulated exposures
 
