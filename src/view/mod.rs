@@ -99,20 +99,6 @@ fn stem(name: &str) -> String {
     name.to_string()
 }
 
-fn same_file(a: &Path, b: &Path) -> bool {
-    let (Ok(x), Ok(y)) = (std::fs::metadata(a), std::fs::metadata(b)) else { return false };
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        (x.dev(), x.ino()) == (y.dev(), y.ino())
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = (x, y);
-        std::fs::canonicalize(a).ok().zip(std::fs::canonicalize(b).ok()).is_some_and(|(p, q)| p == q)
-    }
-}
-
 /// The path of the page, after checking that writing it cannot cost anyone a file.
 fn output_path(o: &Options) -> Result<PathBuf, String> {
     let out = match &o.output {
@@ -131,7 +117,7 @@ fn output_path(o: &Options) -> Result<PathBuf, String> {
     for (what, other) in
         o.catalogue.iter().map(|p| ("--catalogue", p)).chain(o.identify.iter().map(|p| ("--identify", p)))
     {
-        if same_file(&out, other) {
+        if fits::same_file(&out, other) {
             return Err(format!(
                 "--output: {} is the file of {what}: this command never writes over its inputs",
                 out.display()

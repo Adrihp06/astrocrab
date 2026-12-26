@@ -475,7 +475,7 @@ pub fn pair(
     // Density of the catalogue in the field, to say how likely a chance coincidence is.
     let in_field = census.map_or(nc, |c| c.0);
     let outside = census.map_or(outside, |c| c.1);
-    let density = (in_field >= 10).then(|| in_field as f64 / s.area);
+    let density = (in_field >= 10).then_some(in_field as f64 / s.area);
     // Only what has a neighbour is grouped; the rest is alone.
     let mut members: BTreeMap<usize, (Vec<usize>, Vec<usize>)> = BTreeMap::new();
     for k in (0..nd).filter(|k| joined[*k]) {

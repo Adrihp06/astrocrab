@@ -261,7 +261,7 @@ impl Ephemeris {
         for (n, row) in r.records().enumerate() {
             let at = |m: String| format!("--ephemeris {shown}: row {}: {m}", n + 1);
             let row = row.map_err(|e| at(e.to_string()))?;
-            let t = parse_date(&row[utc]).map_err(&at)?;
+            let t = parse_date(&row[utc]).map_err(at)?;
             let num = |c: usize, what: &str| {
                 row[c]
                     .parse::<f64>()

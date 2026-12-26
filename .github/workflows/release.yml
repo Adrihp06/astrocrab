@@ -43,7 +43,7 @@ jobs:
         run: sudo apt-get update -q && sudo apt-get install -yq musl-tools
       - if: contains(matrix.target, 'linux-gnu')
         run: sudo apt-get update -q && sudo apt-get install -yq pkg-config libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev libxi-dev libxrandr-dev libgl1-mesa-dev libegl1-mesa-dev
-      - run: cargo test --locked --target "$TARGET" $FEATURES
+      - run: cargo test --locked --no-fail-fast --target "$TARGET" $FEATURES
       - run: cargo build --release --locked --target "$TARGET" $FEATURES
       - name: Pack
         run: |

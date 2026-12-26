@@ -1,2 +1,8 @@
 *.fits binary
 *.fits.fz binary
+
+# The HTML signature and the inline CSS/JS hashes must match the browser's LF text.
+src/view/page.html text eol=lf
+src/view/page.css text eol=lf
+src/view/page.js text eol=lf
+*.sh text eol=lf

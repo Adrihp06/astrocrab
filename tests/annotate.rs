@@ -236,7 +236,7 @@ impl Png {
                 n += w;
             }
         }
-        (n > 0.0).then(|| (sx / n, sy / n, n))
+        (n > 0.0).then_some((sx / n, sy / n, n))
     }
 
     fn count_in(&self, colour: [u8; 3], x: f64, y: f64, w: f64, h: f64) -> usize {

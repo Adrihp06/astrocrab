@@ -175,12 +175,13 @@ fn no_input_is_ever_written_over() {
     assert!(err(&[i, "-o", i]).contains("FITS image"));
     #[cfg(unix)]
     {
-        let (soft, hard) = (dir.join("soft.html"), dir.join("hard.html"));
+        let soft = dir.join("soft.html");
         std::os::unix::fs::symlink(&image, &soft).unwrap();
-        std::fs::hard_link(&image, &hard).unwrap();
         assert!(err(&[i, "-o", soft.to_str().unwrap()]).contains("image"));
-        assert!(err(&[i, "-o", hard.to_str().unwrap()]).contains("image"));
     }
+    let hard = dir.join("hard.html");
+    std::fs::hard_link(&image, &hard).unwrap();
+    assert!(err(&[i, "-o", hard.to_str().unwrap()]).contains("image"));
     // A name that looks like an image, and any other file that is not a page of this command
     assert!(err(&[i, "-o", dir.join("copy.fits").to_str().unwrap()]).contains("FITS"));
     let notes = dir.join("notes.html");
@@ -192,6 +193,12 @@ fn no_input_is_ever_written_over() {
     std::fs::write(&cat, "ra,dec,name\n150.1,2.2,x\n").unwrap();
     assert!(
         err(&[i, "--catalogue", cat.to_str().unwrap(), "-o", cat.to_str().unwrap()])
+            .contains("never writes over its inputs")
+    );
+    let alias = dir.join("catalogue-link.html");
+    std::fs::hard_link(&cat, &alias).unwrap();
+    assert!(
+        err(&[i, "--catalogue", cat.to_str().unwrap(), "-o", alias.to_str().unwrap()])
             .contains("never writes over its inputs")
     );
     assert_eq!(std::fs::read_to_string(&cat).unwrap(), "ra,dec,name\n150.1,2.2,x\n");
@@ -432,7 +439,10 @@ fn names_from_a_catalogue_cannot_become_markup_or_code() {
     }
     std::fs::write(&cat, csv).unwrap();
     // A file name with a quote, a space and an expansion
-    let image = dir.join("we\"ird <b> 'x'; $(touch pwned).fits");
+    // Windows disallows double quotes and angle brackets in file names.
+    let (stem, escaped) =
+        if cfg!(windows) { ("we&ird", "we&amp;ird") } else { ("we\"ird <b>", "we&quot;ird &lt;b&gt;") };
+    let image = dir.join(format!("{stem} 'x'; $(touch pwned).fits"));
     std::fs::copy(SKY, &image).unwrap();
     let out = dir.join("p.html");
     ok(&[image.to_str().unwrap(), "--catalogue", cat.to_str().unwrap(), "-o", out.to_str().unwrap()]);
@@ -444,9 +454,9 @@ fn names_from_a_catalogue_cannot_become_markup_or_code() {
     let listed: Vec<&str> = d["marks"].as_array().unwrap().iter().map(|m| m["name"].as_str().unwrap()).collect();
     assert!(listed.contains(&"<img src=x onerror=alert(2)>"), "{listed:?}");
     // The title is escaped, and the command quotes the name for a shell
-    assert!(html.contains("&lt;b&gt;") && !html.contains("<title>we\""));
+    assert!(html.contains(escaped) && !html.contains("<title>we\""));
     let cmd = d["command"].as_str().unwrap();
-    assert!(cmd.starts_with("astrocrab identify 'we\"ird <b> '\\''x'\\''; $(touch pwned).fits' --pixel"), "{cmd}");
+    assert!(cmd.starts_with(&format!("astrocrab identify '{stem} '\\''x'\\''; $(touch pwned).fits' --pixel")), "{cmd}");
     assert!(!dir.join("pwned").exists());
 }
 
