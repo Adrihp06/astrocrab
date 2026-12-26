@@ -66,7 +66,9 @@ if [[ -n ${ASTROCRAB_WINDOW_ARGS:-} && $kind == desktop ]]; then
   if [[ -n ${DISPLAY:-} ]]; then
     "$root/scripts/check-window.sh" "$bin" "${args[@]}"
   else
-    xvfb-run -a -s "-screen 0 1280x800x24" "$root/scripts/check-window.sh" "$bin" "${args[@]}"
+    # Leave room for the entire 1280x800 window, including any offset.
+    # XGetImage requires the requested rectangle to fit on screen.
+    WINIT_X11_SCALE_FACTOR=1 xvfb-run -a -s "-screen 0 1920x1200x24 -nolisten tcp" "$root/scripts/check-window.sh" "$bin" "${args[@]}"
   fi
 fi
 echo "ok $base"

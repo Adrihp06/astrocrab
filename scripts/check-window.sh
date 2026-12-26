@@ -20,10 +20,24 @@ for _ in $(seq 1 40); do
   # The window of the viewer itself, by its title; the rest of the screen is Xvfb's black.
   id=$(xwininfo -root -tree | sed -n 's/^ *\(0x[0-9a-f]*\) "Astrocrab View.*/\1/p' | head -1)
   [[ -n $id ]] || continue
-  xwd -id "$id" -silent -out "$work/dump.xwd"
+  # The title can exist before X11 maps the window. Capture only a viewable
+  # window, and retry if its geometry changes between the two X11 requests.
+  LC_ALL=C xwininfo -id "$id" >"$work/geometry" 2>"$work/capture.err" || continue
+  grep -q 'Map State: IsViewable' "$work/geometry" || continue
+  # Read the displayed pixels in the window rectangle from the Xvfb screen.
+  if ! xwd -screen -id "$id" -silent -out "$work/dump.xwd" 2>"$work/capture.err"; then
+    cat "$work/capture.err" >&2
+    continue
+  fi
   if python3 -I "$here/check-window.py" "$work/dump.xwd"; then drawn=yes; break; fi
 done
-[[ $drawn == yes ]] || { echo "nothing was drawn in 40 s" >&2; cat "$work/err" >&2; exit 1; }
+if [[ $drawn != yes ]]; then
+  echo "nothing was drawn in 40 s" >&2
+  [[ ! -s $work/geometry ]] || cat "$work/geometry" >&2
+  [[ ! -s $work/capture.err ]] || cat "$work/capture.err" >&2
+  cat "$work/err" >&2
+  exit 1
+fi
 kill "$pid"
 rc=0; wait "$pid" || rc=$?
 pid=""
