@@ -9,6 +9,12 @@
 // and the usual FONTCONFIG_FILE and LD_LIBRARY_PATH that your Chromium needs. Screenshots go to WORK/shots.
 const { execFileSync, spawnSync } = require("child_process");
 const fs = require("fs"), path = require("path");
+// Generate the identical large field for the desktop checks without a browser.
+if (process.argv[2] === "--field-only") {
+  if (process.argv.length !== 4) throw Error("--field-only requires a new output file");
+  fitsFile(process.argv[3], 3900, 9000, "wx");
+  process.exit(0);
+}
 const need = (k) => { if (!process.env[k]) { console.error("set " + k); process.exit(2); } return process.env[k]; };
 const B = need("ASTROCRAB"), WORK = need("WORK"), { chromium } = require(need("PLAYWRIGHT_CORE"));
 const REPO = path.resolve(__dirname, "..");
@@ -35,12 +41,14 @@ cli(["view", SKY, ...(CAT ? ["--catalogue", CAT] : []), "--identify", REPORT, "-
 const PAGE_CAT = WORK + "/pages/sky-catalogue.html", PAGE_BARE = WORK + "/pages/sky-bare.html";
 cli(["view", SKY, ...(CAT ? ["--catalogue", CAT] : []), "-o", PAGE_CAT, "--no-open"]);
 cli(["view", SKY, "-o", PAGE_BARE, "--no-open"]);
+const PAGE_OFFLINE = WORK + "/pages/sky-offline.html";
+cli(["view", SKY, "--offline", "--threads", "1", "-o", PAGE_OFFLINE, "--no-open"]);
 const cmdText = (page) => page.evaluate(() => document.querySelector("code.cmd")?.textContent || "");
 const ink = (page) => page.evaluate(() => { const c = document.getElementById("cov"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n; });
 const rowsOf = (page) => page.evaluate(() => [...document.querySelectorAll("#results li")].map((o) => o.querySelector(".n").textContent));
 
 // Large fields, written here from a seed: no dependency, no data of anyone.
-function fitsFile(file, side, stars) {
+function fitsFile(file, side, stars, flag = "w") {
   let seed = 7n; const next = () => { seed = (seed * 6364136223846793005n + 1442695040888963407n) & 0xffffffffffffffffn; return Number(seed >> 11n) / 2 ** 53; };
   const px = new Float32Array(side * side);
   for (let i = 0; i < px.length; i += 2) { const r = Math.sqrt(-2 * Math.log(next() + 1e-12)) * 5, t = 2 * Math.PI * next(); px[i] = 100 + r * Math.cos(t); if (i + 1 < px.length) px[i + 1] = 100 + r * Math.sin(t); }
@@ -52,7 +60,7 @@ function fitsFile(file, side, stars) {
   let head = cards.map(([k, v]) => (k.padEnd(8) + "= " + String(v).padStart(20)).padEnd(80)).join("") + "END".padEnd(80);
   head = head.padEnd(Math.ceil(head.length / 2880) * 2880);
   const body = Buffer.alloc(px.length * 4); for (let i = 0; i < px.length; i++) body.writeFloatBE(px[i], i * 4);
-  fs.writeFileSync(file, Buffer.concat([Buffer.from(head, "ascii"), body, Buffer.alloc((2880 - (body.length % 2880)) % 2880)]));
+  fs.writeFileSync(file, Buffer.concat([Buffer.from(head, "ascii"), body, Buffer.alloc((2880 - (body.length % 2880)) % 2880)]), { flag });
 }
 for (const side of [3900, 4500]) { const f = WORK + `/data/big${side}.fits`; fitsFile(f, side, 9000); cli(["view", f, "-o", WORK + `/pages/big${side}.html`, "--no-open"]); }
 // Names that are not names, and a file name that is not a name
@@ -269,8 +277,18 @@ const pixelOf = async (page) => { const t = await text(page, "#detail"); const m
     const j = JSON.parse(r.stdout.toString());
     ok("the copied command works as it is (identify finds d31 at 141.038, 133.967)", r.status === 0 && j.measurement.source?.name === "d31", r.stderr.toString().slice(0, 100));
     ok("the copy was announced", /copied/.test(await text(page, "#live")), await text(page, "#live"));
-    // clicked pixel command
-    await page.keyboard.press("Escape");
+    // A user who asked for offline mode should be able to paste without
+    // adding flags to avoid a remote query.
+    await page.goto(url(PAGE_OFFLINE));
+    await page.fill("#q", "d6"); await page.keyboard.press("Enter");
+    await page.click("text=Copy command");
+    const saved = await page.evaluate(() => navigator.clipboard.readText());
+    const expected = "astrocrab identify sky.fits --offline --threads 1 --pixel 50.263 34.660";
+    ok("offline and thread settings survive Copy command", saved === expected, saved);
+    if (saved === expected) {
+      const report = JSON.parse(cli([...saved.split(" ").slice(1), "--json"], { cwd: path.dirname(SKY) }));
+      ok("the pasted offline command still measures d6", report.measurement.source?.name === "d6");
+    }
     await ctx.close();
   }
 

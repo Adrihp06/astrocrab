@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 pub struct Field<'a> {
     pub sha256: &'a str,
     pub part: usize,
+    pub plane: usize,
     pub width: f64,
     pub height: f64,
     pub grid: Option<&'a Grid>,
@@ -61,10 +62,17 @@ pub fn merge(doc: &Value, file: &str, f: &Field) -> Result<(Target, Value), Stri
         Some(_) => return Err("it was made for another image: the SHA-256 of the file differs".into()),
         None => return Err("it has no checksum of its image, so it cannot be tied to this one".into()),
     }
-    if let Some(p) = doc["image"]["part"].as_u64()
-        && p as usize != f.part
-    {
+    let p = doc["image"]["part"].as_u64().ok_or("missing or invalid FITS part")?;
+    if p != f.part as u64 {
         return Err(format!("it is about part {p} of the file and this page shows part {}", f.part));
+    }
+    // Reports made before explicit plane selection always used the first plane.
+    let plane = match doc["image"].get("plane") {
+        None => 1,
+        Some(p) => p.as_u64().ok_or("invalid FITS plane")?,
+    };
+    if plane != f.plane as u64 {
+        return Err(format!("the report is for plane {plane} and this view shows plane {}", f.plane));
     }
     let (rx, ry) = (number(&doc["request"]["fits"]["x"]), number(&doc["request"]["fits"]["y"]));
     let (Some(rx), Some(ry)) = (rx, ry) else { return Err("it does not say which pixel was asked".into()) };

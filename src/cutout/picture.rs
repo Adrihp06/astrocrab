@@ -33,7 +33,11 @@ pub struct Canvas {
 pub(crate) struct Tone {
     black: f32,
     noise: f32,
-    white: f32,
+    white_signal: f32,
+}
+
+fn signal(v: f32, black: f32, noise: f32) -> f32 {
+    ((v - black) / (2.0 * noise)).max(0.0).asinh()
 }
 
 /// From 2 sigma under the sky to the brightest things, but never beyond 100 sigma: the noise has to be seen, or an
@@ -50,13 +54,16 @@ pub(crate) fn tone(values: &[f32]) -> Option<Tone> {
     };
     let (sky, bright, low) = (at(0.5), at(0.995), at(0.16));
     let noise = if sky > low { sky - low } else { ((bright - sky) / 10.0).max(sky.abs() * 1e-3).max(1e-9) };
-    Some(Tone { black: sky - 2.0 * noise, noise, white: bright.clamp(sky + 10.0 * noise, sky + 100.0 * noise) })
+    let black = sky - 2.0 * noise;
+    let white = bright.clamp(sky + 10.0 * noise, sky + 100.0 * noise);
+    // The white level is the same for every displayed pixel. Preserve the
+    // division in grey() so rounding at an 8-bit boundary stays unchanged.
+    Some(Tone { black, noise, white_signal: signal(white, black, noise) })
 }
 
 impl Tone {
     pub(crate) fn grey(&self, v: f32) -> u8 {
-        let curve = |v: f32| ((v - self.black) / (2.0 * self.noise)).max(0.0).asinh();
-        (curve(v) / curve(self.white) * 255.0).min(255.0) as u8
+        (signal(v, self.black, self.noise) / self.white_signal * 255.0).min(255.0) as u8
     }
 }
 
@@ -279,7 +286,18 @@ mod tests {
         assert!(tone(&[f32::NAN; 9]).is_none());
         for v in [0.0, 5.0, -3.0] {
             let t = tone(&[v; 9]).unwrap();
-            assert!(t.white > t.black && t.grey(v) < 255);
+            assert!(t.white_signal > 0.0 && t.grey(v) < 255);
+        }
+    }
+
+    #[test]
+    fn the_cached_white_level_keeps_the_same_transfer_curve() {
+        let t = tone(&[995.0, 1000.0, 1010.0, 1200.0, 4000.0]).unwrap();
+        let curve = |v: f32| ((v - 980.0) / 30.0).max(0.0).asinh();
+        for i in i16::MIN as i32..=u16::MAX as i32 {
+            let v = i as f32 * 0.125;
+            let previous = (curve(v) / curve(1200.0) * 255.0).min(255.0) as u8;
+            assert_eq!(t.grey(v), previous, "value {v}");
         }
     }
 

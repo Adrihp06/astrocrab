@@ -1,0 +1,32 @@
+{
+  "ref_sha256": "aa2f5630a5b32d33bae984c16729135e1a515e067e7d53a3f499246778572ca1",
+  "cand_sha256": "c3aa3615254a2d4e666b7221b4c92955032d0a6459f9fffba339a5798f277093",
+  "cpu": [
+    8
+  ],
+  "blocks": 12,
+  "reps": 11,
+  "modes": [
+    "full"
+  ],
+  "inputs": {
+    "02659r140-w2-int-1b.fits": "a21cc4408ee89d63d3d8b41cdb4159fc9485e1743da7507ae004e18d729b2d5d",
+    "02659r140-w2-int-1b.fits.gz": "bedf49c2edbfae1225c817364d798110b027470810bac74cfd6936dbe50037b7",
+    "s_f32_gzip2_lossless.fits.fz": "3dbe7d17189e46f8287011bd30fd8bb49a9044872442e75e5886d1cd038235a9",
+    "s_f32_plain.fits": "be3f55c74a996fa0e3bc3e2ec9eb3d3d62a9aa9aed01a037e850c5c969366b70",
+    "s_f32_rice_q4.fits.fz": "c5db74c10106a40bff1c64b417b68c9ef0dd702dd9276baff05247086acc34b2",
+    "s_i16_bscale_blank.fits": "e1ca3f6c8ee96f94144bad0f29027b6ab1fad7cc38c43c499ced06b54752faa1",
+    "s_i16_gzip1.fits.fz": "989e6110647ca057191f8a55c45b72ecb7ca054d61782ee70b0968bc831de063",
+    "s_i16_hcompress.fits.fz": "538a8161c765b551e71bbbef3a616bda88f2f09977cab135631ca9c2354fdea8",
+    "s_i16_plain.fits": "c8ee36e164f76fd10194f5d22622d74e4ef3e9aa1115c9536d6a94cf56d45751",
+    "s_i16_plain.fits.gz": "3f66411dd6fb79f8a0119f541d762f9deac246f16d1c13edbdf1bb57fefd1eaa",
+    "s_i16_rice_rows.fits.fz": "e136546a7f10dbc22ec5e9f58fb4d6edd869eb4bd74ea5fe7dc644a6d89292fa",
+    "s_i16_rice_t128.fits.fz": "de71c0ecb0e1590f7e3c1b2b9ca56dad89c5a501762da603d0f238258217ff34",
+    "s_u16_bzero.fits": "bbc9fe8ced3629a6c9fac5cede8560ee10f51d16fb2ea57f2028490fd10e736d",
+    "s_u16_rice.fits.fz": "289608867e86b8cca15c1eb2339569af028f2a9d9044e67bc9a06844404d0e79",
+    "sky.fits": "f9e9c2bcb764b5b6e77279c29a3855ee9327f86f327daaed16422b92a150aad5",
+    "sky.fits.gz": "0b0f9c4e0b6a9f3185e3ef46214ca2af931cebb8e90aaefc81f693970ee26d8c"
+  },
+  "kernel": "6.12.121+deb13-amd64",
+  "machine": "x86_64"
+}

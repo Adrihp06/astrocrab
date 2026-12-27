@@ -19,6 +19,10 @@
     "astrocrab unknown detections.csv --image ztf.fits --observatory I41 --json > unknown.jsonl",
     "Requires named columns for one exposure. Use - for stdin. Supply the actual site. Date priority is --date, image, then common table date. Multiple dates in the table or conflicting sites require batch. [Groups and interpretation](unknown.html)."
   ],
+  "investigate": [
+    "astrocrab investigate night --catalogue catalogue.csv --review --csv candidates.csv --report evidence.json",
+    "Follow detections across dated exposures. Inspect the [five-frame exercise](night.html) or reuse an `unknown` result or a viewer selection. All checks use local data. [How review entries are selected](investigate.html)."
+  ],
   "image": [
     "astrocrab image field.fits --json",
     "Read the first header with CTYPE1 and CRVAL1. Text gives the corner radius in arcminutes, JSON in arcseconds. [WCS and dates](workflow.html#verify-the-frame)."
@@ -26,6 +30,10 @@
   "detect": [
     "astrocrab detect sky.fits --threads 1 > detections.csv",
     "Threshold 2–1000, FWHM 1–30 pixels, positive minimum size and thread count. HDUs count from zero, pixel centres from one. [Measurements and flags](detect.html)."
+  ],
+  "deep": [
+    "astrocrab deep diffuse.fits --sky-level 100 --scales 9,17,33 --map mask.fits --report layer.json",
+    "Find connected regions of excess light and deficits at several scales. The known sky of 100 applies only to the [synthetic example](deep.html#try-the-example). Use `view diffuse.fits --deep layer.json --offline` to inspect the footprint."
   ],
   "cutout": [
     "astrocrab cutout sky.fits 150.1 2.2 --size 45 --no-survey -o local.png",
@@ -41,11 +49,11 @@
   ],
   "view": [
     "astrocrab view sky.fits --no-open -o sky.view.html",
-    "In a build with the `desktop` feature, `astrocrab view sky.fits` opens a native window (`--window` demands it). `--html`, `-o` or `--no-open` write one local HTML page instead, for sharing. Nothing is asked when it opens; in the window **Query** asks the services, and `--offline` forbids any request. [Desktop viewer](desktop.html) and [page guide](view.html)."
+    "With the `desktop` feature, `view sky.fits` opens a [native viewer](desktop.html) and `view night --offline` opens a [folder](series.html). Use `--window` to require the window. `--html`, `-o` or `--no-open` create an [interactive page](view.html) for one image. `--offline` prevents queries. `--deep` overlays saved diffuse regions."
   ],
   "doctor": [
     "astrocrab doctor sky.fits",
-    "Checks the file, date, scale, WCS, stars, saturation and empty zones. Nothing is written or asked without `--online`. Exit 0 all ok, 2 warnings, 3 a check could not be evaluated, 4 failures. [Every check](doctor.html)."
+    "Checks file integrity, date, scale, WCS, stars, saturation and empty zones. Supply a local catalogue or opt into `--online` to test positions. Exit codes are 0 for a pass, 2 for warnings, 3 for missing checks and 4 for failures. [Image checks](doctor.html) and [proper motion](epochs.html)."
   ],
   "moving": [
     "astrocrab moving a.fits b.fits c.fits --times times.csv",
@@ -53,7 +61,11 @@
   ],
   "compare": [
     "astrocrab compare science.fits reference.fits --output out",
-    "Subtracts a reference and calibrates every residual against its own noise. Exit 0, 2 degraded, 3 survey or service not asked, 4 pair rejected. A residual is a measurement, never a discovery. [Method and controls](compare.html)."
+    "Subtract a reference. Use `--spatial-psf` to test whether a changing kernel improves residuals on reserved stars. Inspect warnings about calibration, sensitivity and shared exposures. Exit codes are 0 for success, 2 for degraded results, 3 for unavailable services and 4 for a rejected pair. [Method and controls](compare.html)."
+  ],
+  "photometry": [
+    "astrocrab photometry night --sky 150 2 --references comparison.csv --radius 5 --csv curve.csv",
+    "Measure flux at a sky position across a series. Stable comparison stars let you check for a change in relative brightness. [Practice data](night.html) and [measurement limits](photometry.html)."
   ],
   "samp": [
     "astrocrab samp clients",

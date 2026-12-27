@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blink, measure and save — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><aside><strong>On this page</strong><a href="#checks-and-timings">Checks and timings</a><a href="#diffuse-light-on-one-frame">Diffuse light on one frame</a></aside><main id="content"><p class="edition">Astrocrab 0.7.0</p><h1>Blink, measure and save</h1>
+<p>Use a desktop build. Start with a directory of calibrated images with celestial WCS.</p>
+<pre><code class="language-sh">astrocrab view night/ <span class="flag">--window</span> <span class="flag">--offline</span>
+astrocrab view cube.fits <span class="flag">--part</span> 1 <span class="flag">--plane</span> 2 <span class="flag">--window</span>
+astrocrab view night/ <span class="flag">--session</span> first.session.json <span class="flag">--window</span>
+</code></pre>
+<p>Files in a directory are in filename order, without recursion. Input files are read-only. HDUs count from zero, planes from one.
+The third FITS axis changes fastest among the higher axes. The viewer rejects a slice whose higher axes change its celestial
+transform. FITS X and Y start at one at the centre of the first pixel. A display block never changes the coordinates used to
+measure a source.</p>
+<div aria-label="Blink, measure and save table 1" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Task</th>
+<th>Control</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Next or previous exposure</td>
+<td>Page Down or Page Up, or use the file menu</td>
+</tr>
+<tr>
+<td>Choose an image extension or plane</td>
+<td>Select the HDU from the menu. Use the bracket keys for planes</td>
+</tr>
+<tr>
+<td>Compare with the last image</td>
+<td>Press B repeatedly. Check the image names and the overlap first</td>
+</tr>
+<tr>
+<td>Find a source</td>
+<td>T opens the list. Filter, type an identifier or class, then sort by ID, signal, flux or width</td>
+</tr>
+<tr>
+<td>Measure a distance</td>
+<td>Select the first point, press R, select the second and read Measure</td>
+</tr>
+<tr>
+<td>Measure local flux</td>
+<td>Set the aperture radius under Measure. Inspect the annulus and warnings before saving</td>
+</tr>
+<tr>
+<td>Change the display</td>
+<td>Use the histogram and bounds under Display. The FITS values stay the same</td>
+</tr>
+<tr>
+<td>Save the selection</td>
+<td>Ctrl+E writes JSON. Save also offers a DS9 image region, a Siril CSV and a PNG up to 129 pixels across</td>
+</tr>
+<tr>
+<td>Resume</td>
+<td>Ctrl+S writes a session. Pass its path to <code>--session</code> with the original file or folder</td>
+</tr>
+</tbody>
+</table></div>
+<p>On macOS use Command for the control shortcuts. <code>investigate --selection</code> and <code>photometry --selection</code> can read an exported selection. A selection made with 0.6.3 has no plane number and refers to the first plane. Invalid plane values are rejected. The PNG is a display image, clipped at the borders. Keep the FITS for photometry.
+Saved files go to the current directory and get a suffix if the name exists. A session stores the active file name, SHA-256,
+HDU, plane, view, pixel, sky position if available, ruler, aperture and display settings. Reopening checks the image and WCS.
+The user must supply the input file or folder. No files are opened from paths in the session. Queries and catalogue matches are
+not replayed. Give <code>--catalogue</code> again to load a local table. An unpaired detection is only relative to the loaded data.</p>
+<p>Frame changes use the sky position, never a detection ID from another image. The blink overlay projects a mesh with the WCS.
+The inspector belongs to the active frame. This assumes accurate image headers. Check the registration with <code>doctor</code> before
+interpreting motion. Without a usable transform, inspect the pixels on each image separately. Query sends search parameters
+only on request. <code>--offline</code> disables the button and is retained on resume.</p>
+<h2 id="checks-and-timings">Checks and timings</h2>
+<p>The isolated X11 test uses the Legacy Surveys DR10 cutout in <code>site/sky.fits</code> and transformed copies. With zoom and pan the
+selected point moved from (50.263, 34.660) to (57.263, 32.660) and then (34.660, 206.737) after a right-angle rotation.
+Astropy recovered the same sky position. The test reopens that session, rejects three altered records, inspects a cube in
+extension one, exports the selection and checks the input hashes. The interaction test uses an offline substitute for Query,
+including late and failed replies. The tests ran in a network namespace without external access.</p>
+<p>Linux Xvfb 1600 × 1000, 1280 × 800 window, llvmpipe with two renderer threads, CPU affinity 0,2,4,6, one reader thread.
+A is the preceding development build with preview, B the series viewer. Paint includes launch and X11 sampling. Readout time
+starts with XWarpPointer and ends when the X11 window contains the exact expected X and Y text. It includes polling and
+excludes the physical display. Each median uses six launches or 80 motions per version and image.</p>
+<div aria-label="Blink, measure and save table 2" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Input</th>
+<th>Build</th>
+<th style="text-align: right;">First image ms</th>
+<th style="text-align: right;">Measured field ms</th>
+<th style="text-align: right;">Peak MiB</th>
+<th style="text-align: right;">Pointer median / p95 ms</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>3900² float</td>
+<td>A</td>
+<td style="text-align: right;">147.64</td>
+<td style="text-align: right;">867.54</td>
+<td style="text-align: right;">249.38</td>
+<td style="text-align: right;">25.43 / 28.86</td>
+</tr>
+<tr>
+<td>3900² float</td>
+<td>B</td>
+<td style="text-align: right;">138.43</td>
+<td style="text-align: right;">908.30</td>
+<td style="text-align: right;">250.39</td>
+<td style="text-align: right;">25.40 / 27.06</td>
+</tr>
+<tr>
+<td>4096² integer</td>
+<td>A</td>
+<td style="text-align: right;">136.47</td>
+<td style="text-align: right;">496.33</td>
+<td style="text-align: right;">213.55</td>
+<td style="text-align: right;">20.53 / 27.28</td>
+</tr>
+<tr>
+<td>4096² integer</td>
+<td>B</td>
+<td style="text-align: right;">154.81</td>
+<td style="text-align: right;">495.95</td>
+<td style="text-align: right;">214.63</td>
+<td style="text-align: right;">20.20 / 22.68</td>
+</tr>
+</tbody>
+</table></div>
+<p>These are single-image peaks. Keeping a second frame costs additional memory. The following test keeps two decoded images
+and replaces the older one on a single logical CPU with a hot file cache. Each of three runs uses 240 timed reads per
+mode and a separate comparison against CFITSIO through fitsio. The first two allocations, detection and rendering are
+outside the steady-state figure. No change to a fresh read is inferred. Page allocation pressure varied between runs.</p>
+<div aria-label="Blink, measure and save table 3" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Input</th>
+<th>p95 ms allocating each time, runs 1 / 2 / 3</th>
+<th>p95 ms reusing the older buffer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>4096² integer</td>
+<td>49.99 / 58.89 / 31.18</td>
+<td>14.40 / 16.76 / 11.06</td>
+</tr>
+<tr>
+<td>4096² float</td>
+<td>67.92 / 63.34 / 33.70</td>
+<td>36.76 / 22.99 / 16.51</td>
+</tr>
+<tr>
+<td>WISE 02659r140 W2</td>
+<td>3.21 / 3.04 / 1.60</td>
+<td>1.63 / 1.49 / 0.81</td>
+</tr>
+</tbody>
+</table></div>
+<p>See <a href="https://github.com/Adrihp06/astrocrab/tree/v0.7.0/docs/series-data">measurements</a> and <a href="reader-latency.html">reader controls</a>. The scripts in <code>scripts/reader-ab/</code> give the
+required arguments at the top. Run <code>session.py</code>, <code>window.py</code>, <code>pointer.py</code> and <code>paint.py</code> in a fresh virtual X display without a
+window manager. <code>pair.py</code> takes the release build of the reader-ab harness. No timing is a test assertion. These measurements
+do not establish GPU performance or desktop behaviour on other operating systems.</p>
+<h2 id="diffuse-light-on-one-frame">Diffuse light on one frame</h2>
+<p>Use <code>astrocrab view frame.fits --deep light.json</code> with the <a href="deep.html">deep</a> report from that file and plane. A positive or negative footprint has its own layer. The inspector reads the pixel under the click separately from any nearby point source. Changing a plane removes the layer. Reopening its matching plane rechecks it. Give the report again when restoring a saved session.</p>
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

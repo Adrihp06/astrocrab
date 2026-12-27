@@ -1,0 +1,4 @@
+image,mode,blocks,p50_delta_pct_all,p50_delta_pct_omit_min,p50_delta_pct_omit_max,p95_delta_pct_all,p95_delta_pct_omit_min,p95_delta_pct_omit_max
+s_f32_plain.fits,full,24,-0.22,-0.44,0.1,-0.78,-1.39,-0.12
+s_i16_plain.fits,full,24,0.12,0.03,0.21,-1.34,-1.85,0.0
+s_u16_bzero.fits,full,24,0.03,-0.81,1.09,0.04,-0.44,1.52

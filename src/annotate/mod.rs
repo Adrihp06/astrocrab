@@ -12,6 +12,7 @@ use crate::detect::{self, Frame, Settings};
 use crate::fits;
 use crate::geo::Position;
 use crate::model::{Kind, clean};
+pub(crate) use catalogue::at_epoch;
 pub use catalogue::{Asked, Cat, ask as ask_services, ask_with as ask_field, load as load_catalogue};
 use draw::Shown;
 use export::{Matched, Record};
@@ -67,6 +68,9 @@ pub struct Options {
     /// Part (HDU) of the file to read. By default, the first one that has an image and a place in the sky
     #[arg(long)]
     part: Option<usize>,
+    /// One-based plane in a cube, axis 3 varying fastest. A two-dimensional image has plane 1
+    #[arg(long, default_value_t = 1)]
+    plane: usize,
     /// The detections of `astrocrab detect` for this same image, saved as CSV, to use instead of measuring them again. The
     /// table must have the columns that `detect` writes; the image is still read for its place in the sky. Nothing is
     /// completed: --threshold and --min-size then say nothing
@@ -203,7 +207,9 @@ fn pixel_angle(sky: &crabfits::Sky, x: f64, y: f64, pa: f64) -> Option<f64> {
 /// some were made
 type Ordered = (Vec<u32>, Vec<Option<(f64, f64)>>, Option<(usize, usize)>);
 
-/// What `astrocrab view` takes from the analysis: the same document that `--report` writes, and the pixels that were read.
+/// Public `analyse` returns the full report document and the pixels that were read.
+/// The internal viewer consumes its rows as they are measured and keeps only the
+/// summary fields here.
 pub struct Captured {
     pub doc: Value,
     pub pixels: Vec<f32>,
@@ -226,16 +232,36 @@ pub fn options_from(args: &[String]) -> Result<Options, String> {
 
 /// The analysis of `run`, as a document and the pixels, without writing or printing anything.
 pub fn analyse(o: &Options, verbose: bool) -> Result<Captured, String> {
+    analyse_open(o, verbose, None)
+}
+
+/// A viewer can supply the already opened image. Only the native window
+/// and pages joining saved reports use the image checksum.
+pub(crate) struct ViewInput<'a> {
+    pub file: fits::Opened,
+    pub image: fits::Image,
+    pub checksum: bool,
+    pub spare: Vec<f32>,
+    pub on_pixels: detect::OnPixels<'a>,
+    pub on_object: &'a mut dyn FnMut(Value),
+}
+
+pub(crate) fn analyse_open(o: &Options, verbose: bool, view: Option<ViewInput<'_>>) -> Result<Captured, String> {
     let mut out = None;
-    let _ = run_with(o, verbose, Some(&mut out))?;
+    let _ = run_with(o, verbose, Some(&mut out), view)?;
     out.ok_or_else(|| "the analysis made no document".to_string())
 }
 
 pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
-    run_with(o, verbose, None)
+    run_with(o, verbose, None, None)
 }
 
-fn run_with(o: &Options, verbose: bool, capture: Option<&mut Option<Captured>>) -> Result<ExitCode, String> {
+fn run_with(
+    o: &Options,
+    verbose: bool,
+    capture: Option<&mut Option<Captured>>,
+    view: Option<ViewInput<'_>>,
+) -> Result<ExitCode, String> {
     let place = |e: String| format!("{}: {e}", o.image);
     for (what, p) in [
         ("png", &o.png),
@@ -262,7 +288,16 @@ fn run_with(o: &Options, verbose: bool, capture: Option<&mut Option<Captured>>) 
              `other` and `unknown` are not types"
         ));
     }
-    let image = fits::open(&o.image)?;
+    let hash_catalogue = view.is_none();
+    let hash_image = view.as_ref().is_none_or(|v| v.checksum);
+    let on_pixels = view.as_ref().and_then(|v| v.on_pixels);
+    let (input, image, spare, mut on_object) = match view {
+        Some(v) => (v.file, v.image, v.spare, Some(v.on_object)),
+        None => {
+            let (file, image) = fits::open_at(&o.image, o.part, o.plane)?;
+            (file, image, Vec::new(), None)
+        }
+    };
     let sky = image.sky();
     let (w, h) = (image.width, image.height);
     let threads = o.threads.map_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()), usize::from);
@@ -336,15 +371,14 @@ fn run_with(o: &Options, verbose: bool, capture: Option<&mut Option<Captured>>) 
         );
         let n = r.dets.len();
         let pixels = if needs_pixels {
-            detect::read_file(&o.image, Some(image.part), threads).map_err(place)?.pixels
+            detect::read_plane(input, Some(image.part), image.plane, threads, spare).map_err(place)?.pixels
         } else {
+            drop(input);
             vec![]
         };
         (r.dets, n, None, pixels, r.has_magnitudes.then(|| "magnitude in the detections file".to_string()))
     } else {
-        let mut data = detect::read_file(&o.image, Some(image.part), threads).map_err(place)?;
-        // Kept as they were read: the picture and the check for missing data use them.
-        let pixels = data.pixels.clone();
+        let mut data = detect::read_plane(input, Some(image.part), image.plane, threads, spare).map_err(place)?;
         let mut frame = Frame {
             width: data.width,
             height: data.height,
@@ -352,7 +386,10 @@ fn run_with(o: &Options, verbose: bool, capture: Option<&mut Option<Captured>>) 
             gain: data.units.gain,
             saturation: data.units.saturation,
         };
-        let found = detect::detect(
+        if let Some(show) = on_pixels {
+            show(&frame);
+        }
+        let found = detect::detect_preserving(
             &mut frame,
             &Settings { threshold: o.threshold, pixels: o.min_size as usize, fwhm: None, threads },
         )
@@ -391,7 +428,7 @@ fn run_with(o: &Options, verbose: bool, capture: Option<&mut Option<Captured>>) 
             notes.push(format!("{unplaced} detections have no position in the sky and are left out"));
         }
         let text = zero.map(|(_, f)| format!("zero point from the image header ({f})"));
-        (dets, found.sources.len(), found.padding, pixels, text)
+        (dets, found.sources.len(), found.padding, data.pixels, text)
     };
 
     lap("reading and detection", &mut steps);
@@ -439,7 +476,11 @@ fn run_with(o: &Options, verbose: bool, capture: Option<&mut Option<Captured>>) 
     }
     if let (Some(file), None) = (&o.catalogue, &lite) {
         let l = catalogue::load(file, threads)?;
-        let sha = if in_the_document { Some(crate::identify::sha256(&file.to_string_lossy())?) } else { None };
+        let sha = if in_the_document && hash_catalogue {
+            Some(crate::identify::sha256(&file.to_string_lossy())?)
+        } else {
+            None
+        };
         catalogue = json!({
             "mode": "file", "file": clean(&file.display().to_string()), "sha256": sha, "format": l.format,
             "objects_read": l.objects.len(),
@@ -484,6 +525,13 @@ fn run_with(o: &Options, verbose: bool, capture: Option<&mut Option<Captured>>) 
         }
     } else if o.offline {
         notes.push("no catalogue was asked (--offline): every mark is a detection, and none says what it is".into());
+    }
+    if let Some(stats) = at_epoch(&mut cats, crate::observations::epoch(&image.header)) {
+        if stats["year"].is_null() {
+            incomplete = true;
+            notes.push("No reliable UTC epoch. Rows with proper motion were left out.".into());
+        }
+        catalogue["proper_motion"] = stats;
     }
     // In the order of the sky, whatever the order of the file or of the answers, so that the marks are the same every time.
     let area = (bounds[1] - bounds[0]) * (bounds[3] - bounds[2]) * spp * spp;
@@ -635,7 +683,9 @@ fn run_with(o: &Options, verbose: bool, capture: Option<&mut Option<Captured>>) 
 
     lap("marks", &mut steps);
     // 5. Records and layout.
-    let mut by_importance: Vec<usize> = (0..ms.len()).collect();
+    // Both viewers place labels at the current zoom. A fixed layout for an
+    // exported annotation has no effect on a viewer's marks.
+    let mut by_importance: Vec<usize> = if on_object.is_some() { Vec::new() } else { (0..ms.len()).collect() };
     let rank = |m: &Mark| match m.class {
         Class::Ambiguous => 0,
         Class::Detection => 1,
@@ -747,13 +797,17 @@ fn run_with(o: &Options, verbose: bool, capture: Option<&mut Option<Captured>>) 
                 confidence: l.confidence,
             });
         }
-        records.push(r);
+        if let Some(emit) = &mut on_object {
+            emit(export::json_of(&r));
+        } else {
+            records.push(r);
+        }
     }
 
     lap("labels and records", &mut steps);
     // 6. Write.
     // The report keeps the catalogue objects of the annotated area: with them it can be read back as a catalogue.
-    let cats_in_view: Vec<&Cat> = if in_the_document {
+    let cats_in_view: Vec<&Cat> = if in_the_document && on_object.is_none() {
         order
             .iter()
             .filter(|i| {
@@ -794,7 +848,7 @@ fn run_with(o: &Options, verbose: bool, capture: Option<&mut Option<Captured>>) 
     let doc = json!({
         "schema": "astrocrab.annotate", "version": 1,
         "image": {
-            "file": clean(&o.image), "sha256": if in_the_document { Some(crate::identify::sha256(&o.image)?) } else { None }, "part": image.part,
+            "file": clean(&o.image), "sha256": if in_the_document && hash_image { Some(crate::identify::sha256(&o.image)?) } else { None }, "part": image.part, "plane": image.plane,
             "width": w, "height": h, "arcsec_per_pixel": round(spp, 5),
             "pixel_convention": "FITS: the centre of the first pixel is 1,1",
             "projection": image.header.text("CTYPE1").map(|t| clean(&t)),

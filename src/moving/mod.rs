@@ -2,10 +2,10 @@
 //! The method and its limits are in docs/moving.md. The exposures are only read.
 mod animate;
 pub(crate) mod frames;
-mod geometry;
+pub(crate) mod geometry;
 mod gif;
 mod known;
-mod link;
+pub(crate) mod link;
 mod report;
 
 use crate::geo::Observatory;

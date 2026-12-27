@@ -77,6 +77,39 @@
   // ---- The view: screen = (x - 0.5) * k + ox, (H + 0.5 - y) * k + oy, in CSS pixels. FITS y grows upwards, the screen downwards.
   // The layers start off: the field is the photometry. What is under the pointer, the keyboard cursor, a tap or the selection shows on demand.
   const S = { k: 1, ox: 0, oy: 0, inv: false, det: false, cat: false, lab: false, sel: -1, pix: null, cands: [], tab: "cat", kc: null, hover: null, ptr: null, help: false };
+  // Paint spans on the exact pixel grid used by the picture. The
+  // measurement for a click always comes from the original FITS row.
+  let diffuse;
+  S.deep = !!D.diffuse;
+  if (D.diffuse) {
+    $("b-deep").hidden = false;
+    $("deep-key").hidden = false;
+    diffuse = document.createElement("canvas");
+    diffuse.width = D.picture.width; diffuse.height = D.picture.height;
+    const mask = new Uint8Array(diffuse.width * diffuse.height);
+    for (const [y, x, last, i] of D.diffuse.spans) {
+      const row = Math.floor((H - y) / BIN) * diffuse.width;
+      const sign = D.diffuse.regions[i].score > 0 ? 1 : 2;
+      for (let c = Math.floor((x - 1) / BIN); c <= Math.floor((last - 1) / BIN); c++) mask[row+c] |= sign;
+    }
+    const dc = diffuse.getContext("2d");
+    const layer = dc.createImageData(diffuse.width, diffuse.height);
+    const colors = [null, [252,136,56,113], [24,204,242,113], [198,113,237,113]];
+    for (let i=0; i<mask.length; i++) if (mask[i]) layer.data.set(colors[mask[i]], i*4);
+    dc.putImageData(layer, 0, 0);
+  }
+  function diffuseAt(p) {
+    if (!S.deep || !p) return null;
+    const rows = D.diffuse.spans;
+    let lo = 0, hi = rows.length;
+    while (lo < hi) {
+      const mid = Math.floor((lo+hi)/2), r = rows[mid];
+      if (r[0] < p.y || (r[0] === p.y && r[1] <= p.x)) lo = mid + 1;
+      else hi = mid;
+    }
+    const span = rows[lo-1];
+    return span && span[0] === p.y && p.x <= span[2] ? D.diffuse.regions[span[3]] : null;
+  }
   const LENS = 46;
   const vp = $("vp"), cimg = $("cimg"), cov = $("cov"), gi = cimg.getContext("2d"), go = cov.getContext("2d");
   let vw = 0, vh = 0, dpr = 1, kFit = 1, pending = false;
@@ -145,6 +178,10 @@
       }
     }
     go.setTransform(dpr, 0, 0, dpr, 0, 0); go.clearRect(0, 0, vw, vh);
+    if (loaded && S.deep) {
+      go.imageSmoothingEnabled = S.k * BIN < 1;
+      go.drawImage(diffuse, S.ox, S.oy, diffuse.width * BIN * S.k, diffuse.height * BIN * S.k);
+    }
     const [xa, ya] = toImg(-20, vh + 20), [xb, yb] = toImg(vw + 20, -20);
     const inBox = (m) => m.x >= xa && m.x <= xb && m.y >= ya && m.y <= yb;
     // On demand: the selection, the candidates of a tap, and everything within a few pixels of the pointer or the keyboard cursor, whatever the layers.
@@ -216,7 +253,7 @@
     S.sel = S.cands.length === 1 ? S.cands[0].m.i : -1;
     S.tab = "cat";
     detail(); schedule();
-    say(S.cands.length === 0 ? "Pixel " + ix + ", " + iy + ", no source" : S.cands.length === 1 ? "Pixel " + ix + ", " + iy + ", source " + S.cands[0].m.name : "Pixel " + ix + ", " + iy + ", " + S.cands.length + " candidates");
+    say(S.cands.length === 0 ? "Pixel " + ix + ", " + iy + ", no point source selected" : S.cands.length === 1 ? "Pixel " + ix + ", " + iy + ", source " + S.cands[0].m.name : "Pixel " + ix + ", " + iy + ", " + S.cands.length + " candidates");
   }
   // how: "list" (from the list, a name or a neighbour: bring it into view, zoomed in if the field is wide), "open" (at start: change nothing), else only keep it on the screen.
   function choose(i, how) {
@@ -332,13 +369,14 @@
   function toggle(name) { S[name] = !S[name]; syncButtons(); schedule(); }
   function syncButtons() {
     const set = (id, v) => $(id).setAttribute("aria-pressed", String(v));
-    set("b-inv", S.inv); set("b-det", S.det); set("b-cat", S.cat); set("b-lab", S.lab); set("b-keys", S.help);
+    set("b-inv", S.inv); set("b-det", S.det); set("b-deep", S.deep); set("b-cat", S.cat); set("b-lab", S.lab); set("b-keys", S.help);
     $("help").hidden = !S.help;
   }
   $("b-in").onclick = () => zoomAt(1.5, vw / 2, vh / 2);
   $("b-out").onclick = () => zoomAt(1 / 1.5, vw / 2, vh / 2);
   $("b-fit").onclick = fit;
   $("b-inv").onclick = () => toggle("inv");
+  $("b-deep").onclick = () => { toggle("deep"); detail(); };
   $("b-det").onclick = () => toggle("det");
   $("b-cat").onclick = () => toggle("cat");
   $("b-lab").onclick = () => toggle("lab");
@@ -372,9 +410,10 @@
     list();
   }
   const meta = (m) => (m.cls === "p" ? "saved report" : m.det ? (m.cls === "a" ? "ambiguous" : m.r.catalogue_match ? m.r.catalogue_match.name : "") : m.cls === "a" ? "ambiguous" : "catalogue only");
+  function count(n, unit, plural = unit + "s") { return n + " " + (n === 1 ? unit : plural); }
   function list() {
     const nd = L.filter((m) => m.det).length;
-    $("count").textContent = found.length === L.length ? L.length + " marks · " + nd + " detections · " + (L.length - nd) + " catalogue or report entries" : found.length + " of " + L.length + (found.length ? "" : " · no mark has this name");
+    $("count").textContent = found.length === L.length ? count(L.length, "mark") + " · " + count(nd,"detection") + " · " + count(L.length - nd,"catalogue or report entry","catalogue or report entries") : found.length + " of " + L.length + (found.length ? "" : " · no mark has this name");
     results.style.height = found.length * ROW + "px";
     const h = box.clientHeight || 300, a = Math.max(0, Math.floor(box.scrollTop / ROW) - 3), b = Math.min(found.length, Math.ceil((box.scrollTop + h) / ROW) + 3);
     const rows = [];
@@ -569,7 +608,7 @@
       box.append(el("p", { class: "note", text: r.magnitude && r.magnitude.value != null ? "Flux is in image units. The magnitude uses the zero point of the header; it is not a catalogue magnitude." : "Flux is in image units. The header has no zero point, so there is no magnitude." }));
       if (r.flags && r.flags.length) box.append(el("p", { class: "note warn", text: "Flags: " + r.flags.join(", ") + "." }));
     } else if (m.cls !== "p") {
-      box.append(el("p", { class: "note", text: "Nothing was measured here: no source of " + (D.catalogue.threshold_sigma || 5) + " σ or more is at this position." }));
+      box.append(el("p", { class: "note", text: "No point detection of " + (D.catalogue.threshold_sigma || 5) + " σ or more at this position." }));
     }
     if (m.cls === "c" || (m.cls === "a" && !m.det)) {
       const s = r.published_shape;
@@ -591,7 +630,7 @@
     box.replaceChildren();
     const cmd = commandFor(m, false), cmdPix = m && S.pix && m.cls !== "p" ? commandFor(m, true) : null;
     const h1 = el("h1", { tabindex: "-1", text: m ? m.name : "Pixel " + S.pix.x + ", " + S.pix.y });
-    const kind = el("p", { class: "kind", text: m ? kindWord(m) + (m.cls === "a" && m.r.ambiguity ? " · " + m.r.ambiguity.members.length + " candidates" : "") : S.cands.length ? S.cands.length + " candidates near this point" : "No source here" });
+    const kind = el("p", { class: "kind", text: m ? kindWord(m) + (m.cls === "a" && m.r.ambiguity ? " · " + m.r.ambiguity.members.length + " candidates" : "") : S.cands.length ? S.cands.length + " candidates near this point" : "No point source selected" });
     const acts = el("div", { class: "actions" });
     if (cmd) acts.append(el("button", { type: "button", class: "primary", title: "Copy: " + cmd, onclick: () => copy(cmd, "Command"), text: "Copy command" }));
     if (cmdPix) acts.append(el("button", { type: "button", class: "second", title: "Copy: " + cmdPix, onclick: () => copy(cmdPix, "Pixel command"), text: "Copy for pixel" }));
@@ -610,6 +649,14 @@
       }
     }
     box.append(el("p", { class: "coords" }, rows));
+    const r = diffuseAt(S.pix);
+    if (r) {
+      box.append(el("h2", { class:"part", text:"Diffuse #" + r.id + " · " + r.sign }),
+        kv([["Area", r.area_px + " px"], ["Score", fx(r.score,2)+" at "+r.scale_px+" px"],
+            ["Footprint flux", fx(r.flux,3)], r.mag_per_arcsec2 == null ? null :
+            ["Mean brightness", fx(r.mag_per_arcsec2,2)+" mag/arcsec²"]]));
+      if (r.flags.length) box.append(el("p", { class:"note warn", text:r.flags.join(", ").replace(/_/g," ") }));
+    }
     // Candidates of a click.
     if (S.cands.length > 1 && !m) {
       box.append(el("h2", { class: "part", text: "Choose one" }));
@@ -664,7 +711,7 @@
   // ---- Start.
   leftText();
   $("st-mid").textContent = SPP ? SPP + "″/px" : "scale unknown";
-  $("st-right").textContent = (D.detections || 0) + " detections";
+  $("st-right").textContent = count(D.detections || 0, "detection");
   syncButtons();
   new ResizeObserver(resize).observe(vp);
   new ResizeObserver(() => list()).observe(box);

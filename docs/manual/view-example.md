@@ -2,7 +2,7 @@ This page opens a saved example of the field of [sky.fits](../sky.fits), the Leg
 
 [Open the offline view of sky.fits](../examples/view/sky.html)
 
-It is **one static file** (617 KB) made with `astrocrab view sky.fits --catalogue field.json --identify d6.json`. The page makes no request when
+It is **one static file** (619 kB) made with `astrocrab view sky.fits --catalogue field.json --identify d6.json`. The page makes no request when
 it opens or when you click: its content security policy (`default-src 'none'`) makes the browser refuse any. Your own images never
 come to this site. This example is only the one that is already published here.
 

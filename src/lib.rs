@@ -1,10 +1,12 @@
 //! Astrocrab: is this object already catalogued? The design is in docs/design.md.
 pub mod annotate;
+mod aperture;
 pub mod archive;
 pub mod bulk;
 pub mod check;
 pub mod compare;
 pub mod cutout;
+pub mod deep;
 pub mod detect;
 pub mod doctor;
 pub mod ds9;
@@ -14,11 +16,14 @@ pub mod fits;
 pub mod geo;
 pub mod host;
 pub mod identify;
+pub mod investigate;
 pub mod local;
 pub mod model;
 pub mod moving;
 pub mod net;
+mod observations;
 pub mod past;
+pub mod photometry;
 pub mod region;
 pub mod registry;
 pub mod report;

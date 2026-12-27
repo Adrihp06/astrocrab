@@ -39,7 +39,7 @@ pub struct Ctx<'a> {
 
 fn frame_json(f: &Frame) -> Value {
     json!({
-        "name": f.name, "sha256": f.sha256, "width": f.w, "height": f.h, "pixel_scale_arcsec": f.scale,
+        "name": f.name, "sha256": f.sha256, "part":f.part, "plane":f.plane, "width": f.w, "height": f.h, "pixel_scale_arcsec": f.scale,
         "filter": f.filter, "wavelength_nm": f.wave, "date_utc": f.date.map(|d| d.to_rfc3339()), "date_keyword": f.date_key,
         "exposure_s": f.exposure_s, "unit": f.unit, "gain": f.gain, "saturation_level": f.saturation,
         "sources_detected": f.found.sources.len(), "star_fwhm_pixels": f.found.fwhm, "stars_for_the_width": f.found.stars,
@@ -165,7 +165,7 @@ pub fn json(c: &Ctx) -> Value {
 pub fn limits() -> Vec<&'static str> {
     vec![
         "The significance rests on the noise of the sky measured in blocks and on a single scatter calibration over the whole difference: near bright sources the real noise is larger, which is why candidates over a reference source are flagged.",
-        "One PSF-matching kernel is used for the whole image; a PSF that changes across the field is measured and warned about, not corrected.",
+        "The default PSF kernel is global. With --spatial-psf four local kernels can be interpolated after a validation check. The detection filter and point-source flux model still use a field-wide profile.",
         "The alignment is a polynomial of the stars' offsets (a pure shift to a full affine fit by default); distortions beyond that are not modelled.",
         "Different bands are refused unless allowed; similar bands still leave a colour term. Photometric scale and background are fitted, not calibrated.",
         "A survey reference is one request around the middle of the image: where the footprint is larger, only that part is compared, and the rest is said as not compared.",
@@ -244,6 +244,15 @@ pub fn text(c: &Ctx, doc: &Value) -> String {
                     a.kernel.sum
                 ),
             );
+            if doc["psf"]["spatial"]["requested"] == true {
+                p(
+                    &mut s,
+                    format!(
+                        "PSF selection: {} ({})",
+                        doc["psf"]["spatial"]["selected"], doc["psf"]["spatial"]["reason"]
+                    ),
+                );
+            }
             p(
                 &mut s,
                 format!(

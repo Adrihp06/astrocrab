@@ -14,5 +14,15 @@ description = "Fast reader of FITS files in safe Rust: images, every tile compre
 unsafe_code = "forbid"
 missing_docs = "warn"
 
+[features]
+default = ["runtime-dispatch"]
+runtime-dispatch = ["dep:multiversion"]
+
 [dependencies]
+sirocco = "0.4.2"
+
+[dev-dependencies]
 flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs"] }
+
+[target.'cfg(target_arch = "x86_64")'.dependencies]
+multiversion = { version = "0.9.2", optional = true }

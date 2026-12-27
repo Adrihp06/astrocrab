@@ -1,5 +1,7 @@
 """Validate the static site's local URLs and collect optional external links."""
 
+import csv
+from statistics import median
 import sys
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -52,7 +54,6 @@ while todo:
                 assert pages[target].find(id=unquote(url.fragment)), (path, url)
 assert seen == set(pages), pages.keys() - seen
 # Regression: the reader page must carry every row of the downloadable CSV, in ten tables.
-import csv
 rows = list(csv.DictReader((root / "examples/readers/single-core-full-read.csv").open()))
 readers_page = pages[root / "manual/readers.html"]
 tables = [t for t in readers_page.select("table") if t.select_one("th") and t.select_one("th").get_text() == "Reader"]
@@ -62,6 +63,90 @@ for r in rows:
     assert any(c[1:3] == [r["median_ms"], r["p95_ms"]] for c in cells), r
 assert all(a["href"].split("/")[-2:][0] != "blob" or "." in a["href"].split("/")[-1]
            for a in readers_page.select('a[href*="github.com/Adrihp06/astrocrab/blob/"]')), "a folder linked with /blob/"
+# The development page links to small, local copies of the benchmark evidence.
+# Full-read latency and single-process RSS come from different experiments.
+data = root / "manual/reader-latency-data"
+sources = root.parent / "docs/reader-latency-data"
+study = pages[root / "manual/reader-latency.html"]
+downloads = {a["download"] for a in study.select("a[download]")}
+assert downloads == {f.name for f in sources.iterdir() if f.is_file()}
+for name in downloads:
+    assert (data / name).read_bytes() == (sources / name).read_bytes(), name
+
+
+
+def csv_rows(name):
+    with (data / name).open() as f:
+        return list(csv.DictReader(f))
+
+
+def check_values(row, expected):
+    numbers = [v for col in row.select("td")[1:] for v in col.get_text().split(" → ")]
+    for actual, value in zip(numbers, expected, strict=True):
+        if value == "":
+            assert actual == "—", row
+        else:
+            # Tables round to two or three decimal places. CSVs keep more digits.
+            places = len(actual.partition(".")[2])
+            assert abs(float(actual) - float(value)) <= 0.5 * 10**-places + 1e-6, (row, value)
+
+
+# Pair each row with its own file, even when two readers' timings are close.
+images = {
+    "INT16": "s_i16_plain.fits",
+    "FLOAT32": "s_f32_plain.fits",
+    "Unsigned 16-bit via BZERO": "s_u16_bzero.fits",
+    "INT16, BSCALE, BZERO and BLANK": "s_i16_bscale_blank.fits",
+    "Rice, INT16 rows": "s_i16_rice_rows.fits.fz",
+    "Rice, INT16, 128 × 128 tiles": "s_i16_rice_t128.fits.fz",
+    "Rice, unsigned 16-bit": "s_u16_rice.fits.fz",
+    "Rice, quantized FLOAT32": "s_f32_rice_q4.fits.fz",
+    "HCOMPRESS, INT16": "s_i16_hcompress.fits.fz",
+    "GZIP_1, INT16": "s_i16_gzip1.fits.fz",
+    "GZIP_2, lossless FLOAT32": "s_f32_gzip2_lossless.fits.fz",
+    "External gzip, INT16": "s_i16_plain.fits.gz",
+    "WISE W2, original": "02659r140-w2-int-1b.fits",
+    "WISE W2, external gzip": "02659r140-w2-int-1b.fits.gz",
+    "Legacy Surveys, original": "sky.fits",
+    "Legacy Surveys, external gzip": "sky.fits.gz",
+}
+primary, reuse, repeat, protocol, cli, window, comparison = study.select("table")
+runs = csv_rows("timings.csv")
+peaks = {r["image"]: r for r in runs if r["series"] == "isolated"}
+assert len(peaks) == 16 and set(peaks) == set(images.values())
+for series, table, count in (("full", primary, 16), ("reuse", reuse, 4), ("repeat", repeat, 3)):
+    results = {r["image"]: r for r in runs if r["series"] == series and r["epoch"] == "subsequent"}
+    table_rows = table.select("tbody tr")
+    assert len(table_rows) == count
+    for row in table_rows:
+        name = images[row.td.get_text()]
+        sample = results.pop(name)
+        values = [sample[k] for k in ("ref_p50_ms", "cand_p50_ms", "ref_p95_ms", "cand_p95_ms")]
+        if series == "full":
+            values += [peaks[name][k] for k in ("ref_peak_mib", "cand_peak_mib")]
+        check_values(row, values)
+
+commands = {(r["command"], r["build"]): r for r in csv_rows("commands.csv")}
+for row in cli.select("tbody tr"):
+    name = row.td.code.get_text().split()[0]
+    pair = [commands.pop((name, version)) for version in ("v0.6.3", "development")]
+    check_values(row, [r[key] for key in ("p50_ms", "p95_ms", "peak_mib") for r in pair])
+assert not commands
+
+frames = csv_rows("window.csv")
+for row, name in zip(window.select("tbody tr"), ("s_i16_plain.fits", "big3900.fits", "02659r140-w2-int-1b.fits", "sky.fits"), strict=True):
+    pair = [[r for r in frames if r["file"] == name and r["variant"] == v] for v in ("A", "B")]
+    assert all(len(group) == 10 for group in pair)
+    detections, = {r["detections"] for group in pair for r in group}
+    values = [median(float(r[k]) for r in group) for k in ("first_ms", "ready_ms", "peak_mib") for group in pair]
+    check_values(row, [*values, detections])
+
+readers = ("crabfits-api-1t", "fits-well-rayon-1", "cfitsio-debian", "gnuastro-lib", "astropy", "astropy-nomemmap")
+contrast = {(r["image"], r["reader"]): r for r in csv_rows("contrast.csv")}
+assert len(contrast) == 13 * len(readers)
+for row, name in zip(comparison.select("tbody tr"), list(images.values())[:13], strict=True):
+    check_values(row, [contrast.pop((name, reader))["p50_ms"] for reader in readers])
+assert not contrast
 print(f"{len(seen)} reachable pages, {len(external)} external URLs")
 if "--urls" in sys.argv:
     print(*sorted(external), sep="\n")

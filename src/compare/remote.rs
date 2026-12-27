@@ -121,6 +121,8 @@ pub fn fetch(sci: &Frame, key: &str, band: Option<&str>, load: &Load, verbose: b
                     role: "reference",
                     name: format!("{} band {}", s.name, name),
                     sha256: None,
+                    part: None,
+                    plane: None,
                     w: pix,
                     h: pix,
                     px: shot.pixels.clone(),

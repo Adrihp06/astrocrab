@@ -98,6 +98,11 @@ its centroid; `Copy for pixel` (shown when a pixel was clicked) gives the pixel 
 page keeps the file name only). The file name is quoted for a shell; if it has characters that cannot be quoted safely (a line
 break, a control character) no command is offered.
 
+The HTML page always works offline. A copied command is a separate CLI invocation.
+Both copy buttons preserve any explicit `--offline`
+and `--threads N` options passed to `view`. Without `--offline`, running
+`identify` can contact public catalogues.
+
 ## Joining a saved point report: `--identify FILE.json`
 
 `identify --report FILE.json` saves what the services said about one point. `view` can show it in the field, on the source it was

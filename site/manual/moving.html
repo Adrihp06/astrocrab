@@ -9,7 +9,7 @@
 <nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
 <a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
 <a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
-<div class="layout"><aside><strong>On this page</strong><a href="#method">Method</a><a href="#known-data-kept-apart-from-the-observation">Known data, kept apart from the observation</a><a href="#outputs-and-exit-codes">Outputs and exit codes</a><a href="#reading-the-numbers">Reading the numbers</a><a href="#controls-and-measurements">Controls and measurements</a><a href="#limits">Limits</a></aside><main id="content"><p class="edition">Astrocrab 0.6.3</p><h1>Moving objects</h1>
+<div class="layout"><aside><strong>On this page</strong><a href="#method">Method</a><a href="#known-data-kept-apart-from-the-observation">Known data, kept apart from the observation</a><a href="#outputs-and-exit-codes">Outputs and exit codes</a><a href="#reading-the-numbers">Reading the numbers</a><a href="#controls-and-measurements">Controls and measurements</a><a href="#limits">Limits</a></aside><main id="content"><p class="edition">Astrocrab 0.7.0</p><h1>Moving objects</h1>
 <pre><code class="language-sh">astrocrab moving lights/*.fits                                   # local: tracks, defects, nothing asked of anyone
 astrocrab moving a.fits b.fits c.fits <span class="flag">--times</span> times.csv          # files with no date, or a simulated sequence
 astrocrab moving lights/*.fits <span class="flag">--ephemeris</span> sat.csv <span class="flag">--ephemeris</span> mb.csv
@@ -23,8 +23,11 @@ of the inputs (also through a link), the <code>--times</code> file or an <code>-
 <ol>
 <li><strong>Detection</strong> in every exposure with the same detector as <code>detect</code> (<code>--threshold</code>, <code>--min-size</code>).</li>
 <li><strong>Time.</strong> The middle of the exposure in UTC (without <code>EXPTIME</code> the middle is not known: the start is used and the report says
-   it may be off by half the exposure): <code>DATE-OBS</code> (or <code>MJD-OBS</code>) plus half of <code>EXPTIME</code>. WISE-style <code>MJD_OBS</code> counts
-   as the middle only if its card comment says so. <code>--times</code> (<code>file,utc[,exposure_s]</code>) supplies times; the report marks
+   it may be off by half the exposure): <code>DATE-OBS</code> (or <code>MJD-OBS</code>) plus half of <code>EXPTIME</code>. WISE-style <code>MJD_OBS</code> and
+   <code>DATE_OBS</code> name the middle only if their card comments say so. Otherwise the reported time is treated as the start.
+   In 0.7.0, the archive times must be readable as UTC and agree to within one second after accounting
+   for the exposure. If they conflict, the exposure is left out and the report gives the reason in <code>no_time_because</code>.
+   <code>--times</code> (<code>file,utc[,exposure_s]</code>) supplies times. The report marks
    them <code>supplied_by_user</code>. A row that matches no input is an error. An exposure without a time is listed and left out.</li>
 <li><strong>Plane.</strong> Detections are projected on the tangent plane around the mean pointing (east and north, arcseconds), so RA = 0
    and the poles are not special. A track is a straight line at a steady rate on that plane.</li>

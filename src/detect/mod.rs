@@ -9,7 +9,7 @@ mod segment;
 
 pub use border::Margins;
 pub use command::{Options, run};
-pub(crate) use command::{from_arcsine, read_file, read_file_into, units};
+pub(crate) use command::{from_arcsine, read_file, read_plane, units};
 use measure::{Bench, Raw, Shape, Stamp, Tools, axes};
 use mesh::Mesh;
 use noise::Noise;
@@ -36,6 +36,9 @@ pub struct Frame<'a> {
     /// Pixels from this value on are not to be trusted
     pub saturation: Option<f32>,
 }
+
+/// A read-only view just after decoding, before the detector can mask pixels.
+pub(crate) type OnPixels<'a> = Option<&'a dyn Fn(&Frame<'_>)>;
 
 impl Frame<'_> {
     fn row(&self, y: usize) -> &[f32] {
@@ -149,14 +152,39 @@ fn each<J: Send, R: Send, S: Default>(
 
 /// Finds and measures. It fails if the image has nothing to measure the noise with.
 pub fn detect(f: &mut Frame, s: &Settings) -> Result<Found, String> {
+    run_detector(f, s, false)
+}
+
+/// Retain the original values and layout for display, masks or a second fit.
+/// Most fields can be measured in place without ever writing to the pixels.
+pub(crate) fn detect_preserving(f: &mut Frame, s: &Settings) -> Result<Found, String> {
+    run_detector(f, s, true)
+}
+
+fn run_detector(input: &mut Frame, s: &Settings, preserve: bool) -> Result<Found, String> {
     let mut steps = vec![];
     let mut clock = Instant::now();
     let mut step = |name| {
         steps.push((name, clock.elapsed()));
         clock = Instant::now();
     };
-    let (mut mesh, padding) = Mesh::new(f, s.threads);
-    if let Some((value, flat)) = padding.filter(|_| mesh.is_some()) {
+    let (mut mesh, padding) = Mesh::new(input, s.threads);
+    let mask = padding.filter(|_| mesh.is_some());
+    let margins = |frame: &Frame, m: &Option<Mesh>| {
+        m.as_ref().map_or_else(Margins::default, |m| border::bad_lines(frame, m.middle.1))
+    };
+    let mut left_out = if mask.is_some() { Margins::default() } else { margins(input, &mesh) };
+    // Only masking and removing faulty lines modify the frame. Copy just
+    // before either edit, and only for a caller that needs the originals.
+    let mut copy;
+    let pixels = if preserve && (mask.is_some() || left_out != Margins::default()) {
+        copy = input.pixels.to_vec();
+        copy.as_mut_slice()
+    } else {
+        &mut *input.pixels
+    };
+    let f = &mut Frame { pixels, ..*input };
+    if let Some((value, flat)) = mask {
         // Whole zones of one value are not sky: those pixels have no data.
         let rows: Vec<&mut [f32]> = f.pixels.chunks_mut(STRIP * f.width).collect();
         let taken = each(
@@ -171,8 +199,8 @@ pub fn detect(f: &mut Frame, s: &Settings) -> Result<Found, String> {
             return Err(format!("most pixels are {value}: with so few counts this method does not work"));
         }
         mesh = Mesh::new(f, s.threads).0;
+        left_out = margins(f, &mesh);
     }
-    let left_out = mesh.as_ref().map_or_else(Margins::default, |m| border::bad_lines(f, m.middle.1));
     let smaller;
     let f = if left_out == Margins::default() {
         &*f
@@ -462,5 +490,51 @@ fn source(f: &Frame, r: &Raw, noise: &Noise, sigma: f64, stars: &Stars) -> Sourc
         ellipticity: 1.0 - (small / large).sqrt(),
         angle: if angle.to_degrees() >= 90.0 { -90.0 } else { angle.to_degrees() },
         flags,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn retaining_a_frame_preserves_pixels_even_with_padding_and_bad_lines() {
+        const W: usize = 384;
+        let settings = Settings { threshold: 5.0, pixels: 3, fwhm: Some(3.0), threads: 2 };
+        let mut seed = 127u32;
+        let mut plain: Vec<f32> = (0..W * W)
+            .map(|i| {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                let d = (i % W) as f32 - 200.0;
+                let e = (i / W) as f32 - 170.0;
+                100.0 + (seed >> 16) as f32 / 32768.0 + 100.0 * (-(d * d + e * e) / 5.0).exp()
+            })
+            .collect();
+        plain[70 * W + 90] = f32::from_bits(0x7fc00042);
+        for padded in [false, true] {
+            for border in [false, true] {
+                let mut pixels = plain.clone();
+                if padded {
+                    pixels[256 * W..320 * W].fill(-99.0);
+                }
+                if border {
+                    for row in pixels.as_chunks_mut::<W>().0 {
+                        row[0] += 1000.0;
+                    }
+                }
+                let bits = |v: &[f32]| v.iter().map(|p| p.to_bits()).collect::<Vec<_>>();
+                let before = bits(&pixels);
+                let mut frame = Frame { width: W, height: W, pixels: &mut pixels, gain: None, saturation: None };
+                let kept = detect_preserving(&mut frame, &settings).unwrap();
+                assert!(bits(frame.pixels) == before);
+                let direct = detect(&mut frame, &settings).unwrap();
+                assert_eq!(direct.padding.is_some(), padded);
+                assert_eq!(direct.left_out.first_columns > 0, border);
+                assert_eq!(direct.sources, kept.sources);
+                assert_eq!(direct.padding, kept.padding);
+                assert_eq!(direct.left_out, kept.left_out);
+                assert!(!kept.sources.is_empty());
+            }
+        }
     }
 }

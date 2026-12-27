@@ -12,6 +12,8 @@ pub struct Image {
     pub date: Option<DateTime<Utc>>,
     /// Part (HDU) of the file that holds the pixels and the place in the sky
     pub part: usize,
+    /// One-based plane, axis 3 varying fastest, then axis 4 and so on.
+    pub plane: usize,
     /// Header of that part, with the keywords of the first one that it lacks
     pub header: Header,
     sky: Sky,
@@ -91,18 +93,72 @@ pub fn refuse_over_input(what: &str, input: impl AsRef<std::path::Path>, out: &s
     Ok(())
 }
 
-pub fn open(path: &str) -> Result<Image, String> {
-    crabfits::open(path).map_err(|e| e.to_string()).and_then(|f| image(&f)).map_err(|e| format!("{path}: {e}"))
+/// An opened file owns the decompressed bytes for an external gzip stream.
+pub(crate) type Opened = Fits<Box<dyn ReadAt + Send>>;
+
+/// Keep the same source for the header and the pixel read. Reopening a .fits.gz
+/// to read even a small window otherwise inflates the entire file a second time.
+pub(crate) fn open_with_pixels(path: &str) -> Result<(Opened, Image), String> {
+    open_at(path, None, 1)
 }
 
-/// The first image of the file that knows its place in the sky.
-fn image<S: ReadAt>(f: &Fits<S>) -> Result<Image, String> {
+pub(crate) fn open_at(path: &str, part: Option<usize>, plane: usize) -> Result<(Opened, Image), String> {
+    let file = crabfits::open(path).map_err(|e| format!("{path}: {e}"))?;
+    let image = image_at(&file, part, plane).map_err(|e| format!("{path}: {e}"))?;
+    Ok((file, image))
+}
+
+pub fn open(path: &str) -> Result<Image, String> {
+    open_with_pixels(path).map(|(_, image)| image)
+}
+
+/// Resolve a flattened, one-based FITS plane without reading neighbouring planes.
+pub(crate) fn plane_ranges(axes: &[usize], plane: usize) -> Result<Vec<std::ops::Range<usize>>, String> {
+    let count = plane_count(axes)?;
+    if !(1..=count).contains(&plane) {
+        return Err(format!("plane {plane} is outside 1..={count}"));
+    }
+    let mut offset = plane - 1;
+    Ok(axes
+        .iter()
+        .map(|n| {
+            let i = offset % n;
+            offset /= n;
+            i..i + 1
+        })
+        .collect())
+}
+
+pub(crate) fn plane_count(axes: &[usize]) -> Result<usize, String> {
+    axes.iter()
+        .try_fold(1usize, |n, &axis| n.checked_mul(axis))
+        .filter(|n| *n > 0)
+        .ok_or_else(|| "empty or oversized FITS plane axis".to_string())
+}
+
+pub(crate) fn image_at<S: ReadAt>(f: &Fits<S>, part: Option<usize>, plane: usize) -> Result<Image, String> {
     let parts = f.parts();
-    let Some(i) = parts.iter().position(|p| p.header.has("CTYPE1") && p.header.has("CRVAL1")) else {
-        return Err("the image does not say where it points (no WCS); solve it first, for instance with \
-                    Astrometry.net"
-            .into());
+    let i = if let Some(i) = part {
+        i
+    } else {
+        parts
+            .iter()
+            .enumerate()
+            .find(|(i, p)| {
+                p.content() == crabfits::Content::Image
+                    && (p.header.has("CTYPE1") || parts[0].header.has("CTYPE1"))
+                    && f.image(*i).is_ok_and(|im| im.shape().len() >= 2)
+            })
+            .map(|(i, _)| i)
+            .ok_or(
+                "the image does not say where it points (no WCS). Solve it first, for instance with Astrometry.net",
+            )?
     };
+    let im = f.image(i).map_err(|e| format!("part {i}: {e}"))?;
+    if im.shape().len() < 2 {
+        return Err(format!("part {i} is not a two-dimensional image"));
+    }
+    plane_ranges(&im.shape()[2..], plane)?;
     // Compressed images keep their real size apart.
     let size = |n: u8| -> Result<f64, String> {
         let h = &parts[i].header;
@@ -113,9 +169,17 @@ fn image<S: ReadAt>(f: &Fits<S>) -> Result<Image, String> {
             _ => Err("the image has no size".into()),
         }
     };
-    let date = date(&parts[i].header.with(&parts[0].header)).map_err(|e| e.to_string())?;
-    let header = if i == 0 { parts[0].header.clone() } else { parts[i].header.with(&parts[0].header) };
-    Ok(Image { width: size(1)?, height: size(2)?, date, part: i, header, sky: f.sky(i).map_err(|e| e.to_string())? })
+    let header = if i == 0 { parts[0].header.clone() } else { parts[i].header.with_primary(&parts[0].header) };
+    let date = date(&header).map_err(|e| e.to_string())?;
+    Ok(Image {
+        width: size(1)?,
+        height: size(2)?,
+        date,
+        part: i,
+        plane,
+        sky: crabfits::Sky::new(&header).map_err(|e| e.to_string())?,
+        header,
+    })
 }
 
 pub(crate) fn date(h: &Header) -> crabfits::Result<Option<DateTime<Utc>>> {
@@ -187,6 +251,48 @@ impl Image {
             date: self.date.map(|d| d.to_rfc3339()),
         }
     }
+}
+
+/// A non-recursive, deterministic list. A saved session may only select an
+/// existing member of the user-supplied list, never a path from the JSON.
+pub(crate) fn paths(inputs: &[String]) -> Result<Vec<String>, String> {
+    let mut files = Vec::new();
+    for input in inputs {
+        let path = std::path::Path::new(input);
+        if path.is_dir() {
+            let at = files.len();
+            for entry in path.read_dir().map_err(|e| format!("{input}: {e}"))? {
+                let entry = entry.map_err(|e| e.to_string())?;
+                if !entry.file_type().map_err(|e| e.to_string())?.is_file() {
+                    continue;
+                }
+                let name = entry.file_name().to_string_lossy().to_lowercase();
+                if name.starts_with('.')
+                    || ![".fits", ".fit", ".fts", ".fz", ".fit.gz", ".fits.gz", ".fts.gz"]
+                        .iter()
+                        .any(|e| name.ends_with(e))
+                {
+                    continue;
+                }
+                files.push(
+                    entry
+                        .path()
+                        .into_os_string()
+                        .into_string()
+                        .map_err(|_| format!("{input}: a FITS file name is not UTF-8"))?,
+                );
+            }
+            if files.len() == at {
+                return Err(format!("{input}: no FITS files in this folder"));
+            }
+            files[at..].sort();
+        } else if path.is_file() {
+            files.push(input.clone());
+        } else {
+            return Err(format!("{input}: expected a FITS file or a folder"));
+        }
+    }
+    Ok(files)
 }
 
 #[cfg(test)]

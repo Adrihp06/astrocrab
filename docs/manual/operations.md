@@ -22,6 +22,8 @@ Start from a complete TOML example. Set id, title, country, protocol, HTTPS urls
 
 Point, region and field queries send sky positions or field centres and radii. Moving-object services receive time and site. Find can send the supplied name to remote resolvers. The program identifies itself and its version. Failed system name resolution can fall back to Cloudflare DNS for the hostname. Main definitions use HTTPS. Some extra registry endpoints in --all use HTTP. Only enable that sweep for coordinates you can share.
 
+The three observing commands `investigate`, `photometry` and `deep` work locally. The viewer stays offline at startup unless you ask for a field query with `--online`. Pressing Q in a desktop window requests a position lookup. Start with `--offline` to prevent it. Saved sessions, exports, HTML pages and JSON reports can contain coordinates, filenames or paths. Inspect the files before sharing them.
+
 FITS pixels stay local. Survey cutouts send position, geometry, band and survey parameters. Use --no-survey to stay offline. Image, detect, log, sources without --update, local match, local transits and local load-tns require no target lookup. The last imports history. Check sends reference queries. Updates fetch catalogues without a target. Local logs omit queried positions. Saved output files and shell history can still reveal them.
 
 ## Exit codes
@@ -30,9 +32,11 @@ FITS pixels stay local. Survey cutouts send position, geometry, band and survey 
 |---|---|
 | 0 | Completed, including negative or inconclusive verdicts, per-row errors, and confirmed absence of survey coverage. |
 | 1 | Application error such as invalid data, missing WCS for image, unknown source, unresolved name or I/O failure. |
-| 2 | CLI parser rejected syntax, required arguments or a constrained option. |
+| 2 | Invalid CLI syntax, or a completed analysis with warnings. Check the output. Examples include an excluded exposure, a missing comparison measurement, an omitted diffuse scale, a degraded subtraction or a diagnostic warning. |
 | 3 | Region has failed sources, check has a non-OK main result without quarantine, local update has a failed refresh, or cutout, identify, annotate or compare has unresolved survey failures. |
-| 4 | At least one checked main source is quarantined. Takes priority over 3. |
+| 4 | A checked main source is quarantined, an image diagnostic failed, or a comparison pair was rejected. In service checks this takes priority over 3. |
+
+See the individual guides for [doctor](doctor.html), [investigate](investigate.html), [photometry](photometry.html), [deep](deep.html), [moving](moving.html) and [compare](compare.html). For these analyses, inspect the saved flags before interpreting an exit code.
 
 Registry rotation counts are separate from the main check exit decision. A completed lookup can still have failures. Inspect JSON before promoting results.
 

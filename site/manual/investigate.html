@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Check a candidate — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><aside><strong>On this page</strong><a href="#what-counts">What counts</a><a href="#catalogues-and-follow-up">Catalogues and follow-up</a><a href="#real-control">Real control</a></aside><main id="content"><p class="edition">Astrocrab 0.7.0</p><h1>Check a candidate</h1>
+<p>A single detection can be a measurement error, a moving object or light already present below a survey's limit. Use individually dated, plate-solved exposures of the same field. Preserve their original detector coordinates. Dithers let you check fixed sensor structure.</p>
+<pre><code class="language-sh">astrocrab investigate night/ <span class="flag">--sky</span> 150.1056981 +2.1931705
+astrocrab investigate night/ <span class="flag">--selection</span> field.selection.json <span class="flag">--report</span> evidence.json
+astrocrab investigate night/ <span class="flag">--catalogue</span> field.csv <span class="flag">--review</span> <span class="flag">--csv</span> shortlist.csv
+astrocrab investigate night/ <span class="flag">--unknown</span> unknown.jsonl <span class="flag">--json</span>
+</code></pre>
+<p>Everything here runs locally. The command accepts files or folders and uses the same HDU and plane numbering as <a href="series.html">view</a>. Give one option to select the positions or omit all three to scan the union of detections. With <code>--selection</code>, one file must match the saved viewer checksum, HDU, plane, pixel and sky position. Keep the same detection threshold and supply an appropriate radius in arcseconds when image scales differ.</p>
+<h2 id="what-counts">What counts</h2>
+<ul>
+<li>The detector measures each exposure separately. The audit keeps the original flux, centroid, formal error, width, S/N and flags. The default matching radius is 1.5 times the median pixel scale. A close neighbour in either direction can make the assignment ambiguous.</li>
+<li>The default repeat criterion is two clean measurements in eligible exposures. Detector coordinates must change by more than three pixels. A repeat with identical pointings stays under <code>sensor_not_tested</code>. The WCS is assumed to be accurate. Check it with <code>doctor</code>.</li>
+<li><code>masked_repeat</code> records positions which recur after a dither but lack enough clean measurements. A detection with positive flux, S/N at least 7 and only <code>bad_pixels</code> (possibly with <code>extended</code>) may contribute a <code>masked_position</code>. Inspect the mask. Centroids and flux can both be biased. These measurements add zero clean votes and cannot promote anything to <code>--review</code>.</li>
+<li>The input order chooses the first eligible representative of coincident exposure intervals. Unknown dates, unknown or invalid durations, non-UTC time systems, known combined frames, common exposure identifiers, duplicate files and equal decoded pixels cannot confirm another measurement. Frame numbers after a colon in the exclusion reason start at one.</li>
+<li>An additional screen compares signs of second differences at up to 4096 fixed pixel locations. At least 512 common nonzero samples with less than 34% disagreement or agreement trigger a shared-noise warning. Rescaled copies can be recognised this way. Reprojection, stacking and unrecorded shared inputs can evade this check. Structured fields can also cause conservative exclusions. Inspect the provenance before interpreting a repeat.</li>
+<li>The <a href="moving.html">motion analysis</a> screens for linear tracks up to 1800 arcseconds per hour. It asks for four detections when four dated exposures exist and three otherwise. <code>--track-frames 3</code> accepts shorter paths at greater risk of chance alignments. Two frames cannot test for a track. A moving source crossing another detection is ambiguous. Sensor patterns, edge, saturation, blends and cosmic-ray flags remain visible.</li>
+<li><code>covered</code> counts eligible frames containing the position with a two-pixel margin. It measures geometric coverage. A gap, saturation or shallow exposure can hide a source. The program does not infer a limiting magnitude from a missed detection.</li>
+</ul>
+<h2 id="catalogues-and-follow-up">Catalogues and follow-up</h2>
+<p>Local files use the <a href="annotate.html">annotate</a> formats. A nearby galaxy is retained as context even if the residual could be a transient. A diameter alone is a circular approximation. Inspect the image or use <code>compare</code> with an independent reference. The local-file check covers only the entries present.</p>
+<p><code>--unknown</code> reads a complete <code>unknown --json</code> stream, including its header and summary. It checks the observation time to one second and checks both the saved pixel and a nearby measured centroid. The old format carries no FITS checksum, so this is a positional cross-check. Service outages, unknown coverage, filters, missing records and stale lookups cannot produce a clean absence. A doubtful lookup stays doubtful.</p>
+<p>The text and CSV option <code>--review</code> selects clean dithered repeats with a local or saved lookup, no matching entry and no known lookup failure. The detailed JSON retains excluded frames, all positions, nearby objects, the motion and detector checks, and suggested follow-up. A shortlist is a set of places to examine. A catalogue miss alone cannot establish novelty.</p>
+<p>Exit 0 means the requested run completed, 1 indicates an input or output error, and 2 marks partial evidence such as an excluded exposure, an incomplete lookup or an exhausted track search. Reports are written only to new files. Inspect <code>motion_screen</code> separately, particularly for pairs. A saved report may contain local paths.</p>
+<h2 id="real-control">Real control</h2>
+<p>With the four <a href="moving.html">WISE W2 observations</a> of 128 Nemesis, the linear screen found one four-frame track at 16.29 arcseconds per hour with an RMS residual of 0.17 arcseconds. The detections have bad-pixel and blend flags. The three-point version also fitted 268 shorter paths. Requiring all four exposures here reduces confusion and can miss a genuine mover that drops out once. This test checks a known object's motion, without asserting an identity from position alone.</p>
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

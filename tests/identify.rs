@@ -35,6 +35,18 @@ fn text(r: &Output) -> String {
     String::from_utf8_lossy(&r.stderr).to_string()
 }
 
+#[test]
+fn thread_budget_preserves_the_measured_source_and_wcs() {
+    let at = |n: &str| json_of(&[SKY, "--pixel", "50", "35", "--threads", n, "--offline"]);
+    let (a, b) = (at("1"), at("4"));
+    assert!(a["measurement"].is_object(), "{a:#}");
+    for key in ["measurement", "image", "query"] {
+        assert_eq!(a[key], b[key], "{key}");
+    }
+    let bad = run(&[SKY, "--pixel", "50", "35", "--threads", "0", "--offline"]);
+    assert!(!bad.status.success() && text(&bad).contains("--threads"));
+}
+
 /// A FITS file with a TAN image: noise, stars at known places, and the extra header cards given.
 fn fits(dir: &Path, name: &str, size: usize, stars: &[(f64, f64, f64)], cards: &[String]) -> String {
     let mut seed = 12345u64;

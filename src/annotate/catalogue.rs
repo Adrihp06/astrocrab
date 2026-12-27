@@ -14,6 +14,7 @@ use std::sync::Arc;
 pub struct Cat {
     pub name: String,
     pub pos: Position,
+    pub motion: Option<crate::geo::Motion>,
     pub kind: Option<Kind>,
     /// The class in the words of the service or file
     pub class: Option<String>,
@@ -38,6 +39,7 @@ impl Cat {
         Self {
             name,
             pos,
+            motion: None,
             kind: None,
             class: None,
             sources: vec![],
@@ -72,8 +74,38 @@ impl Cat {
         put("axis_ratio", self.axis_ratio.map(Value::from));
         put("angle_deg", self.angle.map(Value::from));
         put("error_arcsec", self.error_arcsec.map(Value::from));
+        put("proper_motion", self.motion.map(|m| json!(m)));
         o
     }
+}
+
+/// A record without motion is kept at its catalogue position. An object
+/// with known motion needs a dated image for an epoch-specific association.
+pub(crate) fn at_epoch(cats: &mut Vec<Cat>, year: Option<f64>) -> Option<Value> {
+    let count = cats.iter().filter(|c| c.motion.is_some()).count();
+    if count == 0 {
+        return None;
+    }
+    cats.retain_mut(|c| {
+        if let Some(m) = c.motion {
+            let Some(y) = year else { return false };
+            c.pos = m.at(y);
+        }
+        true
+    });
+    Some(json!({"year":year,"propagated":if year.is_some(){count}else{0},
+        "without_image_epoch":if year.is_none(){count}else{0}, "model":"linear_tangent_plane_mas_yr"}))
+}
+
+fn read_motion(v: &Value) -> Result<Option<crate::geo::Motion>, String> {
+    let m = &v["proper_motion"];
+    if m.is_null() {
+        return Ok(None);
+    }
+    let pos = crate::observations::field_pos(&m["reference"])?;
+    crate::geo::Motion::from_columns(pos, number(m, "ref_epoch"), number(m, "pmra"), number(m, "pmdec"))?
+        .map(Some)
+        .ok_or("missing proper motion values".into())
 }
 
 /// What a file gave, and what it did not.
@@ -102,6 +134,7 @@ fn from_region(o: &Value) -> Result<Cat, String> {
     let (ra, dec) = (number(&o["position"], "ra"), number(&o["position"], "dec"));
     let pos = Position::new(ra.ok_or("no ra")?, dec.ok_or("no dec")?)?;
     let mut c = Cat::new(name, pos);
+    c.motion = read_motion(o)?;
     c.kind = o.get("kind").and_then(Value::as_str).and_then(kind_of);
     c.class = text(o, "class");
     c.sources = o["sources"].as_array().into_iter().flatten().filter_map(Value::as_str).map(clean).collect();
@@ -126,6 +159,7 @@ fn from_annotate(o: &Value) -> Result<Cat, String> {
     let name = text(o, "name").ok_or("no name")?;
     let pos = Position::new(number(o, "ra").ok_or("no ra")?, number(o, "dec").ok_or("no dec")?)?;
     let mut c = Cat::new(name, pos);
+    c.motion = read_motion(o)?;
     c.kind = o.get("kind").and_then(Value::as_str).and_then(kind_of);
     c.class = text(o, "class");
     c.sources = o["sources"].as_array().into_iter().flatten().filter_map(Value::as_str).map(clean).collect();
@@ -159,6 +193,9 @@ struct Columns {
     angle: Option<usize>,
     error: Option<usize>,
     source: Option<usize>,
+    ref_epoch: Option<usize>,
+    pmra: Option<usize>,
+    pmdec: Option<usize>,
 }
 
 impl Columns {
@@ -181,6 +218,9 @@ impl Columns {
             angle: find(&["angle", "angle_deg", "pa"]),
             error: find(&["error_arcsec", "pos_error_arcsec"]),
             source: find(&["source", "sources"]),
+            ref_epoch: find(&["ref_epoch", "epoch_year", "epoch"]),
+            pmra: find(&["pmra", "pm_ra_cosdec_mas_yr", "pmra_mas_yr"]),
+            pmdec: find(&["pmdec", "pm_dec_mas_yr", "pmdec_mas_yr"]),
         })
     }
 
@@ -235,6 +275,14 @@ impl Columns {
         let pos = Position::new(a, d)?;
         let label = cell(self.name).map(clean).filter(|s| !s.is_empty()).unwrap_or_else(|| format!("row {n}"));
         let mut c = Cat::new(label, pos);
+        if self.pmra.is_some() || self.pmdec.is_some() {
+            c.motion = crate::geo::Motion::from_columns(
+                pos,
+                num(self.ref_epoch, "ref_epoch")?,
+                num(self.pmra, "pmra")?,
+                num(self.pmdec, "pmdec")?,
+            )?;
+        }
         // `kind` is Astrocrab's word; `type` is also what Siril calls its column, and is kept as the class.
         c.kind = cell(self.kind).and_then(kind_of);
         c.class = cell(self.class).map(clean);
@@ -406,6 +454,7 @@ pub async fn ask_with(
     let mut objects = vec![];
     for f in r.objects {
         let mut c = Cat::new(clean(&f.name), f.position);
+        c.motion = f.proper_motion;
         c.kind = Some(f.kind);
         c.class = f.class.as_deref().map(clean);
         c.sources = f.sources;
@@ -544,6 +593,10 @@ pub fn load_lite(path: &Path, threads: usize) -> Result<Option<Lite>, String> {
     }
     let head = head.ok_or_else(|| place("the file is empty".into()))?;
     let cols = Columns::of(&head).map_err(place)?;
+    // Motion changes the sky index before pairing. Use the complete rows.
+    if cols.pmra.is_some() || cols.pmdec.is_some() {
+        return Ok(None);
+    }
     let body = &text[at..];
     // Shares of whole lines, one for each thread
     let mut cuts = vec![0usize];

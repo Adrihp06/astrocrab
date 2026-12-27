@@ -8,7 +8,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 tmp=${TMPDIR:-${RUNNER_TEMP:-$HOME/.cache}}; mkdir -p "$tmp"
 work=$(mktemp -d "$tmp/window.XXXXXX")
 pid=""
-cleanup() { [[ -n $pid ]] && kill "$pid" 2>/dev/null || true; rm -rf "$work"; }
+cleanup() { [[ -n $pid ]] && kill "$pid" 2>/dev/null || true; rm -r -- "$work"; }
 trap cleanup EXIT
 export LIBGL_ALWAYS_SOFTWARE=1 CI=true
 "$@" >"$work/out" 2>"$work/err" &
@@ -17,6 +17,9 @@ drawn=no
 for _ in $(seq 1 40); do
   sleep 1
   kill -0 "$pid" 2>/dev/null || { echo "the window program ended on its own"; cat "$work/err" >&2; exit 1; }
+  # A preview is deliberately read-only. Require the measured view and its
+  # final texture before accepting a screen capture.
+  grep -q 'the window is ready' "$work/err" || continue
   # The window of the viewer itself, by its title; the rest of the screen is Xvfb's black.
   id=$(xwininfo -root -tree | sed -n 's/^ *\(0x[0-9a-f]*\) "Astrocrab View.*/\1/p' | head -1)
   [[ -n $id ]] || continue

@@ -1,9 +1,11 @@
-This tutorial follows one real image from download to a reviewed answer. Every command was run on 26 December 2026 with Astrocrab 0.6.3 on
+This tutorial follows a real image from download to a reviewed answer. The offline steps were checked with Astrocrab 0.7.0. Online examples use saved responses from 26 December 2026 for
 [sky.fits](../sky.fits) (a 256 × 256 pixel r-band cutout from Legacy Surveys DR10; credit below). Steps 1 to 5 work offline. Steps 6 and later send
 the **search parameters** (position, radius, date and observatory where used; never pixels) to public services, so their text varies with the day and with which service answers. Exit codes are
 listed in [configuration and errors](operations.html#exit-codes).
 
 Image credit: [Legacy Surveys / D. Lang (Perimeter Institute)](https://www.legacysurvey.org/acknowledgment/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). `sky.fits` is cut to 256 × 256 pixels from Legacy Surveys DR10, band r, and is otherwise unmodified. Any grey-level stretch, circle or label shown in a viewer or picture is added by Astrocrab, not part of the image.
+
+To practice with several exposures without network access, use the [five-frame lesson](night.html).
 
 ## 1. Install and check
 

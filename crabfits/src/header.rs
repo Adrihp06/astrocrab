@@ -132,9 +132,45 @@ impl Header {
     ///
     /// Extensions often leave in the first header what is common to all of them.
     pub fn with(&self, other: &Header) -> Header {
+        self.add_missing(other, |_| true)
+    }
+
+    /// Inherit metadata from a primary HDU without mixing transforms.
+    /// A locally defined matrix is complete in its own convention. Its
+    /// missing off-diagonal entries default to zero, even when the primary
+    /// image is rotated. An extension can still inherit a shared WCS.
+    pub fn with_primary(&self, primary: &Header) -> Header {
+        fn linear(k: &str) -> bool {
+            matches!(
+                k,
+                "PC001001"
+                    | "PC001002"
+                    | "PC002001"
+                    | "PC002002"
+                    | "PC1_1"
+                    | "PC1_2"
+                    | "PC2_1"
+                    | "PC2_2"
+                    | "CD1_1"
+                    | "CD1_2"
+                    | "CD2_1"
+                    | "CD2_2"
+                    | "CROTA1"
+                    | "CROTA2"
+            )
+        }
+        let transform = self.has("CDELT1") || self.has("CDELT2") || self.cards().any(|c| c.valued && linear(c.key));
+        let distortion = transform || self.has("CTYPE1") || self.has("CTYPE2");
+        self.add_missing(primary, |key| {
+            !(transform && linear(key)
+                || distortion && ["A_", "B_", "AP_", "BP_", "PV1_", "PV2_"].iter().any(|p| key.starts_with(p)))
+        })
+    }
+
+    fn add_missing(&self, other: &Header, inherit: impl Fn(&str) -> bool) -> Header {
         let mut text = self.text.clone();
         for (i, c) in other.cards().enumerate() {
-            if c.valued && !c.key.starts_with("NAXIS") && !self.has(c.key) {
+            if c.valued && !c.key.starts_with("NAXIS") && inherit(c.key) && !self.has(c.key) {
                 text += &other.text[i * CARD..(i + 1) * CARD];
             }
         }

@@ -118,6 +118,9 @@ pub fn json_found(f: &Found) -> Value {
         "sources": c.sources, "inside_published_extent": f.inside_extent,
     });
     let o = v.as_object_mut().unwrap();
+    if let Some(m) = c.motion {
+        o.insert("proper_motion".into(), json!(m));
+    }
     if let Some(k) = c.kind {
         o.insert("kind".into(), json!(format!("{k:?}")));
     }

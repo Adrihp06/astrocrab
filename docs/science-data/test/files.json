@@ -1,0 +1,17 @@
+{
+  "sncat.dat.gz": {
+    "source": "https://vizier.cfa.harvard.edu/ftp/cats/B/sn/sncat.dat.gz",
+    "sha256": "9c090f0fcd2e058dd62c4a4faa1842ac93327c01555d86b4731aaf23942b298a",
+    "rows": 6530
+  },
+  "pgc.dat.gz": {
+    "source": "https://vizier.cfa.harvard.edu/ftp/cats/vii/237/pgc.dat.gz",
+    "sha256": "b8b53bfc26394a79e0afa6f57ab6e9f2918268a02805d71dc49adb37f33fd68e",
+    "rows": 983261
+  },
+  "sga.tsv": {
+    "source": "https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/ApJS/269/3/sga2020&-out=PGC,RAJ2000,DEJ2000,D26,b/a,PA,z-LEDA&-out.max=500000",
+    "sha256": "ef36909c8d994d71de4443d542b569294451fe9a4ddae23f0a352e6fcb18c837",
+    "rows": 383620
+  }
+}

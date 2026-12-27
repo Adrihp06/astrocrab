@@ -1,0 +1,62 @@
+diff --git a/src/investigate/mod.rs b/src/investigate/mod.rs
+index 1467cd8..d5c6c95 100644
+--- a/src/investigate/mod.rs
++++ b/src/investigate/mod.rs
+@@ -23,5 +23,5 @@ pub struct Options {
+     input: Inputs,
+     /// Inspect a particular position in degrees or sexagesimal, even if it is empty
+-    #[arg(long,num_args=2,value_names=["RA","DEC"],conflicts_with_all=["unknown","selection"])]
++    #[arg(long,num_args=2,allow_hyphen_values=true,value_names=["RA","DEC"],conflicts_with_all=["unknown","selection"])]
+     sky: Option<Vec<String>>,
+     /// Inspect a target saved by the native viewer. Requires a matching input
+diff --git a/src/observations.rs b/src/observations.rs
+index 5f52a43..e58fbdd 100644
+--- a/src/observations.rs
++++ b/src/observations.rs
+@@ -107,11 +107,12 @@ pub(crate) fn read_selection(path: &Path) -> Result<Value, String> {
+ pub(crate) fn selection(path: &Path, exposures: &[Exposure]) -> Result<Position, String> {
+     let s = read_selection(path)?;
++    // Selections from 0.6.3 always referred to the first plane.
++    let plane = match s.get("plane") {
++        None => 1,
++        Some(p) => p.as_u64().filter(|n| *n > 0).ok_or("invalid FITS plane in viewer selection")?,
++    };
+     let input = exposures
+         .iter()
+-        .find(|f| {
+-            s["sha256"] == f.sha256
+-                && s["part"] == f.image.part
+-                && s["plane"].as_u64().unwrap_or(1) == f.image.plane as u64
+-        })
++        .find(|f| s["sha256"] == f.sha256 && s["part"] == f.image.part && plane == f.image.plane as u64)
+         .ok_or("selection has no matching FITS checksum, HDU and plane in this series")?;
+     let pixel = |axis: &str| s["target_pixel"][axis].as_f64().ok_or("selection has no target pixel");
+diff --git a/src/photometry.rs b/src/photometry.rs
+index ee88eee..44df5fb 100644
+--- a/src/photometry.rs
++++ b/src/photometry.rs
+@@ -17,5 +17,5 @@ pub struct Options {
+     input: Inputs,
+     /// Fixed sky position, degrees or sexagesimal
+-    #[arg(long,num_args=2,value_names=["RA","DEC"],required_unless_present="selection",conflicts_with="selection")]
++    #[arg(long,num_args=2,allow_hyphen_values=true,value_names=["RA","DEC"],required_unless_present="selection",conflicts_with="selection")]
+     sky: Option<Vec<String>>,
+     /// JSON selection exported by the native viewer. Its FITS image must be in the series
+@@ -29,5 +29,5 @@ pub struct Options {
+     radius: f64,
+     /// Comparison star coordinates. Repeat for an ensemble
+-    #[arg(long,num_args=2,value_names=["RA","DEC"],action=clap::ArgAction::Append)]
++    #[arg(long,num_args=2,allow_hyphen_values=true,value_names=["RA","DEC"],action=clap::ArgAction::Append)]
+     comparison: Vec<String>,
+     /// Local table of comparison stars. Accepts the same epoch and motion columns as annotate
+diff --git a/src/view/native.rs b/src/view/native.rs
+index 3bc1030..14c1554 100644
+--- a/src/view/native.rs
++++ b/src/view/native.rs
+@@ -571,4 +571,6 @@ fn style(ctx: &egui::Context) {
+         s.spacing.button_padding = Vec2::new(10.0, 4.0);
+         s.spacing.interact_size.y = 26.0;
++        // A floating scrollbar hides the last digit and unit of right-aligned separations.
++        s.spacing.scroll = egui::style::ScrollStyle::solid();
+         for (t, size) in [
+             (egui::TextStyle::Body, 14.0),

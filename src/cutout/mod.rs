@@ -57,6 +57,7 @@ struct Photo {
     file: Fits<Box<dyn ReadAt + Send>>,
     /// Parts with pixels and a place in the sky, with their size
     parts: Vec<Part>,
+    plane: usize,
 }
 
 /// One place of it.
@@ -73,9 +74,20 @@ struct Piece {
 
 impl Photo {
     fn open(path: &str) -> Result<Self, String> {
-        let file = crabfits::open(path).map_err(|e| e.to_string())?.threads(1);
+        Self::from_file(crabfits::open(path).map_err(|e| e.to_string())?)
+    }
+
+    fn from_file(file: fits::Opened) -> Result<Self, String> {
+        Self::selected(file, None, 1)
+    }
+
+    fn selected(file: fits::Opened, part: Option<usize>, plane: usize) -> Result<Self, String> {
+        let file = file.threads(1);
         let (mut parts, mut why) = (vec![], None);
         for i in (0..file.parts().len()).filter(|i| file.parts()[*i].content() == Content::Image) {
+            if part.is_some_and(|p| p != i) {
+                continue;
+            }
             let image = file.image(i).map_err(|e| e.to_string())?;
             let [width, height, planes @ ..] = image.shape() else { continue };
             if *width == 0 || *height == 0 || planes.contains(&0) {
@@ -89,7 +101,7 @@ impl Photo {
         if parts.is_empty() {
             return Err(why.unwrap_or_else(|| "the file has no images".into()));
         }
-        Ok(Self { file, parts })
+        Ok(Self { file, parts, plane })
     }
 
     /// The part of the file that holds a position, and its pixel there.
@@ -115,7 +127,7 @@ impl Photo {
         let area = places.needs(*width, *height);
         let image = self.file.image(*part).map_err(|e| e.to_string())?;
         let mut ranges = area.to_vec();
-        ranges.extend(image.shape()[2..].iter().map(|_| 0..1));
+        ranges.extend(fits::plane_ranges(&image.shape()[2..], self.plane)?);
         let mut pixels: Vec<f32> = image.region(&ranges).map_err(|e| e.to_string())?;
         if let Some(first) = pixels.iter().find(|p| p.is_finite())
             && pixels.iter().all(|p| !p.is_finite() || p == first)
@@ -126,7 +138,8 @@ impl Photo {
         }
         let at = (y.round() as usize - 1 - area[1].start) * area[0].len() + x.round() as usize - 1 - area[0].start;
         let parts = self.file.parts();
-        let header = if *part == 0 { parts[0].header.clone() } else { parts[*part].header.with(&parts[0].header) };
+        let header =
+            if *part == 0 { parts[0].header.clone() } else { parts[*part].header.with_primary(&parts[0].header) };
         let date = fits::date(&header).map_err(|e| e.to_string())?;
         let piece = Piece {
             part: *part,
@@ -320,10 +333,25 @@ fn make(photo: &Photo, online: Option<&Online>, size: f64, job: &Job, image: &st
 
 /// The picture of one place, for other commands. Without `survey`, no network is used at all.
 pub fn compare(image: &str, pos: Position, size: f64, survey: bool, to: &Path) -> Result<Made, String> {
+    compare_open(None, image, pos, size, survey, to)
+}
+
+pub(crate) fn compare_open(
+    file: Option<(fits::Opened, usize, usize)>,
+    image: &str,
+    pos: Position,
+    size: f64,
+    survey: bool,
+    to: &Path,
+) -> Result<Made, String> {
     if !to.extension().is_some_and(|e| e.eq_ignore_ascii_case("png")) {
         return Err(format!("{}: the picture is a PNG, so its name has to end in .png", to.display()));
     }
-    let photo = Photo::open(image).map_err(|e| format!("{image}: {e}"))?;
+    let photo = match file {
+        Some((file, part, plane)) => Photo::selected(file, Some(part), plane),
+        None => Photo::open(image),
+    }
+    .map_err(|e| format!("{image}: {e}"))?;
     let online = if survey {
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
         Some((runtime, Net::new()?))

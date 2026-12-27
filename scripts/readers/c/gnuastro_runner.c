@@ -50,7 +50,16 @@ int main(int argc, char **argv) {
     int64_t *times = malloc(sizeof(int64_t) * (a.reps + 1));
     int nt = 0;
     Got last = {0};
+    /* With READERS_DROP=1 charge no reader the cost of disposing of the
+       previous result. Keep the original protocol for the 0.6.3 study. */
+    const char *drop = getenv("READERS_DROP");
+    int drop_previous = drop && drop[0] == '1';
     for (int i = 0; i < a.warmup + a.reps; i++) {
+        if (drop_previous) {
+            if (keep) { gal_data_free(keep); keep = NULL; }
+            if (last.pix && !last.borrowed) free(last.pix);
+            last.pix = NULL;
+        }
         int64_t t0 = now_ns();
         Got g = once(&a);
         int64_t dt = now_ns() - t0;

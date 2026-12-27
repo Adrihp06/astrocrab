@@ -11,19 +11,20 @@
 #![allow(dead_code)]
 mod align;
 mod analysis;
-mod assoc;
+pub(crate) mod assoc;
 mod checks;
 mod conv;
 mod diff;
-mod fitsout;
+pub(crate) mod fitsout;
 mod frame;
 mod inject;
 mod mesh;
-mod par;
+pub(crate) mod par;
 mod psf;
 mod psfmatch;
 mod remote;
 mod report;
+mod spatial;
 mod stamps;
 mod warp;
 
@@ -54,8 +55,14 @@ pub struct Options {
     #[arg(long)]
     science_part: Option<usize>,
     /// Part (HDU) of the reference file
-    #[arg(long)]
+    #[arg(long, requires = "reference")]
     reference_part: Option<usize>,
+    /// One-based plane in the science HDU. Axis 3 varies first
+    #[arg(long, default_value_t = 1)]
+    science_plane: usize,
+    /// One-based plane in the reference HDU. Defaults to the first plane
+    #[arg(long, requires = "reference")]
+    reference_plane: Option<usize>,
     /// Least significance of a residual, in sigmas of the calibrated difference
     #[arg(long, default_value_t = 5.0, value_parser = sigmas)]
     threshold: f32,
@@ -80,6 +87,9 @@ pub struct Options {
     /// With too few stars, go on with the WCS as it is (exit 2) instead of refusing
     #[arg(long)]
     trust_wcs: bool,
+    /// Try a spatially varying PSF. Keep it only if it improves held-out stars
+    #[arg(long)]
+    spatial_psf: bool,
     /// Order of the polynomial that fits the difference of the backgrounds
     #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u8).range(0..=2))]
     background_order: u8,
@@ -228,25 +238,32 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
         inputs.push(r);
     }
     check_outputs(o, &inputs)?;
-    let load = Load { threshold: 5.0, min_size: 3, threads, part: o.science_part };
+    let load = Load { threshold: 5.0, min_size: 3, threads, part: o.science_part, plane: o.science_plane };
     let sci = frame::from_file("science", &o.science, &load, None)?;
     // The reference.
     let mut extra: Vec<Warning> = vec![];
     let mut notes: Vec<String> = vec![];
     let reference_failure: Option<String> = None;
     let (refr, reference_source): (Option<Frame>, Value) = if let Some(path) = &o.reference {
-        let l = Load { part: o.reference_part, ..load };
+        let l = Load { part: o.reference_part, plane: o.reference_plane.unwrap_or(1), ..load };
         let f = frame::from_file("reference", path, &l, None)?;
-        let identical = f.sha256.is_some() && f.sha256 == sci.sha256;
+        let same_file = f.sha256.is_some() && f.sha256 == sci.sha256;
+        let identical = same_file && f.part == sci.part && f.plane == sci.plane;
+        if same_file && !identical {
+            notes.push(
+                "Both slices come from one file. Verify their dates and independence before interpreting a change."
+                    .into(),
+            );
+        }
         if identical {
             notes.push(
                 "the reference is the same file as the science image: the difference is zero by construction".into(),
             );
         }
-        (Some(f), json!({"kind": "file", "identical_to_science": identical}))
+        (Some(f), json!({"kind": "file", "same_container":same_file, "identical_to_science": identical}))
     } else {
         let key = o.survey.as_deref().unwrap_or("auto");
-        match remote::fetch(&sci, key, o.band.as_deref(), &Load { part: None, ..load }, verbose) {
+        match remote::fetch(&sci, key, o.band.as_deref(), &Load { part: None, plane: 1, ..load }, verbose) {
             Ok(f) => {
                 if f.band_assumed {
                     extra.push(Warning { info: false, code: "band_assumed", text: format!("the science filter is not known: band {} of the survey was taken, and nothing says it is the same band", f.band) });
@@ -291,6 +308,7 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
         min_stars: o.min_stars as usize,
         alignment_order: o.alignment_order as usize,
         trust_wcs: o.trust_wcs,
+        spatial_psf: o.spatial_psf,
         background_order: o.background_order as usize,
         edge: o.edge,
         max_candidates: o.max_residuals as usize,
@@ -413,6 +431,20 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
             (centre, radius.min(900.0))
         });
         catalogue = assoc::load(&o.catalogue, online, threads)?;
+        if let Some(stats) =
+            crate::annotate::at_epoch(&mut catalogue.objects, sci.header.as_ref().and_then(crate::observations::epoch))
+        {
+            if stats["year"].is_null() {
+                catalogue.failed.push((
+                    "proper motion".into(),
+                    "No reliable epoch for the science image. Moving catalogue positions omitted.".into(),
+                ));
+            } else {
+                catalogue
+                    .notes
+                    .push(format!("{} positions propagated to Julian epoch {}", stats["propagated"], stats["year"]));
+            }
+        }
         if o.online && !has_residuals {
             catalogue.online = true;
             catalogue.notes.push("--online asked nothing because there is no residual to look up".into());
@@ -480,7 +512,7 @@ fn finish_without_reference(
         "schema": report::SCHEMA, "version": report::VERSION,
         "tool": {"name": "astrocrab", "version": env!("CARGO_PKG_VERSION")},
         "status": if exit == 3 { "reference_unavailable" } else { "rejected" }, "exit_code": exit,
-        "science": {"name": sci.name, "sha256": sci.sha256, "width": sci.w, "height": sci.h, "pixel_scale_arcsec": sci.scale, "filter": sci.filter},
+        "science": {"name": sci.name, "sha256": sci.sha256, "part":sci.part, "plane":sci.plane, "width": sci.w, "height": sci.h, "pixel_scale_arcsec": sci.scale, "filter": sci.filter},
         "rejected": {"code": code, "cause": text, "facts": {}},
         "wording": "A reference that could not be fetched or that has no data says nothing about the sky: nothing was compared and no residual, or absence of one, is claimed.",
         "limits": report::limits(),
@@ -644,8 +676,8 @@ fn write_products(o: &Options, dir: &Path, ctx: &mut report::Ctx, a: &Analysis, 
         all.sort_by(|x, y| y.significance.abs().total_cmp(&x.significance.abs()));
         all.truncate(o.stamps_max);
         let provenance = json!({
-            "science": {"name": sci.name, "sha256": sci.sha256, "filter": sci.filter, "date_utc": sci.date.map(|d| d.to_rfc3339())},
-            "reference": {"name": ctx.refr.name, "sha256": ctx.refr.sha256, "filter": ctx.refr.filter, "credit": ctx.refr.credit, "source": ctx.reference},
+            "science": {"name": sci.name, "sha256": sci.sha256, "part":sci.part, "plane":sci.plane, "filter": sci.filter, "date_utc": sci.date.map(|d| d.to_rfc3339())},
+            "reference": {"name": ctx.refr.name, "sha256": ctx.refr.sha256,"part":ctx.refr.part,"plane":ctx.refr.plane, "filter": ctx.refr.filter, "credit": ctx.refr.credit, "source": ctx.reference},
             "program": {"name": "astrocrab", "version": env!("CARGO_PKG_VERSION"), "command": "compare"},
             "registration": a.registration.json(),
         });

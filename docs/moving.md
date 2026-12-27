@@ -16,8 +16,11 @@ of the inputs (also through a link), the `--times` file or an `--ephemeris` file
 
 1. **Detection** in every exposure with the same detector as `detect` (`--threshold`, `--min-size`).
 2. **Time.** The middle of the exposure in UTC (without `EXPTIME` the middle is not known: the start is used and the report says
-   it may be off by half the exposure): `DATE-OBS` (or `MJD-OBS`) plus half of `EXPTIME`. WISE-style `MJD_OBS` counts
-   as the middle only if its card comment says so. `--times` (`file,utc[,exposure_s]`) supplies times; the report marks
+   it may be off by half the exposure): `DATE-OBS` (or `MJD-OBS`) plus half of `EXPTIME`. WISE-style `MJD_OBS` and
+   `DATE_OBS` name the middle only if their card comments say so. Otherwise the reported time is treated as the start.
+   In 0.7.0, the archive times must be readable as UTC and agree to within one second after accounting
+   for the exposure. If they conflict, the exposure is left out and the report gives the reason in `no_time_because`.
+   `--times` (`file,utc[,exposure_s]`) supplies times. The report marks
    them `supplied_by_user`. A row that matches no input is an error. An exposure without a time is listed and left out.
 3. **Plane.** Detections are projected on the tangent plane around the mean pointing (east and north, arcseconds), so RA = 0
    and the poles are not special. A track is a straight line at a steady rate on that plane.

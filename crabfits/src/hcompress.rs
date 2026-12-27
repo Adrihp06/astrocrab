@@ -98,11 +98,26 @@ macro_rules! decoder {
                 if b.overrun() {
                     return Err(cut());
                 }
-                // The signs come after, from a whole byte.
+                // Signs start on a byte boundary. Zero coefficients have no
+                // sign bit, so only dense groups can consume eight at once.
                 let mut b = Bits::new(&data[25 + b.whole_bytes()..]);
-                for v in a.iter_mut().filter(|v| **v != 0) {
-                    let minus = -(b.take(1) as $int);
+                let sign = |v: &mut $int, bit: u64| {
+                    let minus = -(bit as $int);
                     *v = (*v ^ minus).wrapping_sub(minus);
+                };
+                for group in a.chunks_mut(8) {
+                    if let Ok(eight) = <&mut [$int; 8]>::try_from(&mut *group)
+                        && !eight.contains(&0)
+                    {
+                        let signs = b.take(8);
+                        for (i, v) in eight.iter_mut().enumerate() {
+                            sign(v, (signs >> (7 - i)) & 1);
+                        }
+                    } else {
+                        for v in group.iter_mut().filter(|v| **v != 0) {
+                            sign(v, b.take(1));
+                        }
+                    }
                 }
                 if b.overrun() {
                     return Err(cut());
@@ -139,7 +154,14 @@ macro_rules! decoder {
                 for plane in (0..planes).rev() {
                     match b.take(4) {
                         0 => {
-                            for v in &mut now {
+                            let (groups, tail) = now.as_chunks_mut::<8>();
+                            for group in groups {
+                                let word = b.take(32) as u32;
+                                for (i, v) in group.iter_mut().enumerate() {
+                                    *v = ((word >> (28 - 4 * i)) & 15) as u8;
+                                }
+                            }
+                            for v in tail {
                                 *v = b.take(4) as u8;
                             }
                         }

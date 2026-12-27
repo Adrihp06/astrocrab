@@ -322,6 +322,8 @@ fn a_healthy_frame_passes_every_check_and_is_not_changed() {
     assert!(num(&a["associations"]) >= 0.9 * stars.len() as f64, "{}", a["associations"]);
     assert!(num(&a["model"]["largest_displacement_pixels"]) < 0.2, "{}", a["model"]);
     assert!(num(&a["residual_after_fit"]["rms_pixels"]) < 0.3, "{}", a["residual_after_fit"]);
+    assert_eq!(a["cross_validation"]["pairs"], a["associations"]);
+    assert!(num(&a["cross_validation"]["rms_pixels"]) < 0.3);
     // Every association is listed with its residual, and the list gives back the medians that are reported
     let pairs = a["pairs"].as_array().unwrap();
     assert_eq!(pairs.len() as f64, a["associations"].as_f64().unwrap().min(1000.0));
@@ -522,6 +524,53 @@ fn a_missing_date_and_a_missing_scale_are_found() {
     let (_, v) = json(&[&image, "--catalogue", &cat]);
     assert_eq!(status(&v, "scale"), "fail", "{:#}", check(&v, "scale"));
     assert_eq!(status(&v, "astrometry"), "not_evaluable");
+}
+
+#[test]
+fn wise_midpoint_is_available_to_sequences_but_never_turns_on_a_position_lookup() {
+    let (_, v) = json(&["crabfits/tests/samples/wise_sky.fits"]);
+    let d = check(&v, "date");
+    let m = &d["measurements"];
+    assert_eq!(d["status"], "warning", "{d:#}");
+    assert_eq!(m["sequence_utc"], "2019-02-02T16:24:21.521+00:00", "{d:#}");
+    assert_eq!(m["sequence_keyword"], "MJD_OBS");
+    assert_eq!(m["keywords"].as_array().unwrap().len(), 2);
+    assert!(m["used_utc"].is_null() && m["used_keyword"].is_null());
+    assert!(d["evidence"].to_string().contains("agrees within one second"));
+}
+
+#[test]
+fn archive_times_must_agree_and_never_hide_a_bad_or_ambiguous_time() {
+    let dir = scratch("archive");
+    let s = stars(SIZE, 40, 11);
+    let check_time = |fields: &[&str]| {
+        let mut cards = truth().cards();
+        cards.extend(fields.iter().map(|s| s.to_string()));
+        cards.push("EXPTIME = 10".into());
+        let path = fits(&dir, "archive.fits", SIZE, &s, &cards, Pixels::Float, &[], 3);
+        check(&json(&[&path]).1, "date").clone()
+    };
+    let midpoint = "DATE_OBS= '2019-02-02T16:24:21.521' / Observation midpoint UTC";
+    for (fields, message) in [
+        (vec![midpoint, "MJD_OBS = 58516.69 / midpoint"], "disagree"),
+        (vec![midpoint, "MJD_OBS = 'unknown'"], "cannot be read"),
+        (vec![midpoint, "TIMESYS = 'TT'"], "TIMESYS"),
+        (vec!["DATE_OBS= '2019-02-02'"], "cannot be read"),
+        (vec!["MJD_OBS = 1"], "plausible"),
+    ] {
+        let d = check_time(&fields);
+        assert_eq!(d["status"], "fail", "{d:#}");
+        assert!(d["summary"].as_str().unwrap().contains(message), "{d:#}");
+        assert!(d["measurements"]["sequence_utc"].is_null());
+    }
+    // The word midnight is not a midpoint marker. The exposure starts at 00:00.
+    let d = check_time(&["DATE_OBS= '2019-02-02T00:00:00' / exposure starts at midnight UTC"]);
+    assert_eq!(d["measurements"]["sequence_utc"], "2019-02-02T00:00:05+00:00", "{d:#}");
+    assert_eq!(d["measurements"]["sequence_keyword"], "DATE_OBS");
+    // A standard date still wins.
+    let d = check_time(&[midpoint, "DATE-OBS= '2024-05-06T01:00:00'"]);
+    assert_eq!(d["status"], "ok", "{d:#}");
+    assert_eq!(d["measurements"]["used_utc"], "2024-05-06T01:00:05+00:00");
 }
 
 #[test]

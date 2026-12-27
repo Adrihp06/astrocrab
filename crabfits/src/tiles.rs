@@ -7,7 +7,7 @@ use crate::quantize::{Dither, Quantum, restore};
 use crate::source::ReadAt;
 use crate::table::{columns, descriptor};
 use crate::{gzip, hcompress, parallel, plio, rice};
-use flate2::Decompress;
+use sirocco::{Format, inflate::Decoder};
 use std::ops::Range;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -52,14 +52,13 @@ pub(crate) struct Tiles {
 const DENSEST: u64 = 20_000;
 
 /// What each thread keeps from one tile to the next.
-struct Desk<T> {
+struct Desk {
     rows: Vec<u8>,
     heap: Vec<u8>,
     bytes: Vec<u8>,
     woven: Vec<u8>,
     ints: Vec<i32>,
-    pixels: Vec<T>,
-    inflate: Decompress,
+    inflate: Option<Box<Decoder>>,
 }
 
 /// Tiles that together fill one stretch of the output.
@@ -159,7 +158,7 @@ pub(crate) fn open<'a, S: ReadAt + ?Sized>(
     let main = main.ok_or_else(|| Error::Damaged("the table of tiles does not fit in the file".into()))?;
     let theap = h.size("THEAP")?.map_or(main, |t| t as u64).min(bytes);
     let seed = h.int("ZDITHER0")?.unwrap_or(1);
-    let seed = usize::try_from(seed - 1).ok().filter(|s| *s < 10_000);
+    let seed = seed.checked_sub(1).and_then(|s| usize::try_from(s).ok()).filter(|s| *s < 10_000);
     let t = Tiles {
         codec,
         tile,
@@ -252,15 +251,7 @@ impl Tiles {
             }
         }
         let fits = AtomicBool::new(true);
-        let desk = || Desk {
-            rows: vec![],
-            heap: vec![],
-            bytes: vec![],
-            woven: vec![],
-            ints: vec![],
-            pixels: vec![],
-            inflate: Decompress::new(false),
-        };
+        let desk = || Desk { rows: vec![], heap: vec![], bytes: vec![], woven: vec![], ints: vec![], inflate: None };
         parallel::run(threads, jobs, desk, |desk, job| {
             if !self.job(source, shape, scaling, (ranges, k, &strides), job, desk)? {
                 fits.store(false, Ordering::Relaxed);
@@ -277,7 +268,7 @@ impl Tiles {
         scaling: &Scaling,
         (ranges, k, strides): (&[Range<usize>], usize, &[usize]),
         slabs: Vec<Slab<T>>,
-        desk: &mut Desk<T>,
+        desk: &mut Desk,
     ) -> Result<bool> {
         // Tiles of a slab along the axes before `k`.
         let spans: Vec<Range<usize>> =
@@ -314,6 +305,9 @@ impl Tiles {
             source.read_at(&mut heap, self.heap.0 + from)?;
         }
         let mut fits = true;
+        let mut corner = vec![0; k + 1];
+        let mut size = vec![0; k + 1];
+        let mut cut = vec![(0, 0, 0, 0); k + 1];
         for slab in slabs {
             for n in 0..many {
                 let tile = number(&slab, n);
@@ -327,30 +321,41 @@ impl Tiles {
                 };
                 // Place of the tile in the image, and what is wanted of it.
                 let mut left = n;
-                let mut corner = Vec::with_capacity(k + 1);
-                for s in &spans {
-                    corner.push(s.start + left % s.len());
+                for (i, s) in spans.iter().enumerate() {
+                    corner[i] = s.start + left % s.len();
                     left /= s.len();
                 }
-                corner.push(slab.along.0);
-                let size: Vec<usize> = (0..=k).map(|i| self.tile[i].min(shape[i] - corner[i] * self.tile[i])).collect();
-                let pixels: usize = size.iter().product();
-                if slab.out.len() == pixels && many == 1 {
-                    fits &= self.unpack(way, packed, row(tile), tile, scaling, &mut slab.out[..], desk)?;
-                    continue;
+                corner[k] = slab.along.0;
+                for i in 0..=k {
+                    size[i] = self.tile[i].min(shape[i] - corner[i] * self.tile[i]);
                 }
-                let mut whole = std::mem::take(&mut desk.pixels);
-                // These codecs go in order, so they can stop at the last pixel that is wanted.
-                let stops = way == Way::Codec && matches!(self.codec, Codec::Rice { .. } | Codec::Plio);
-                let last = |i: usize| {
-                    let end = if i == k { slab.along.1.end } else { ranges[i].end };
-                    (end - corner[i] * self.tile[i]).min(size[i]) - 1
+                let pixels: usize = size.iter().product();
+                let whole = slab.out.len() == pixels && many == 1;
+                // Rice and PLIO decode in order and can stop at the last
+                // requested pixel. Other codecs need the entire tile.
+                let count = if !whole && way == Way::Codec && matches!(self.codec, Codec::Rice { .. } | Codec::Plio) {
+                    let last = |i: usize| {
+                        let end = if i == k { slab.along.1.end } else { ranges[i].end };
+                        (end - corner[i] * self.tile[i]).min(size[i]) - 1
+                    };
+                    (0..=k).rev().fold(0, |n, i| n * size[i] + last(i)) + 1
+                } else {
+                    pixels
                 };
-                let useful = (0..=k).rev().fold(0, |n, i| n * size[i] + last(i)) + 1;
-                whole.resize(if stops { useful } else { pixels }, T::default());
-                fits &= self.unpack(way, packed, row(tile), tile, scaling, &mut whole, desk)?;
-                paste(&whole, &size, &corner, &self.tile, &ranges[..k], &slab.along.1, slab.out);
-                desk.pixels = whole;
+                let mut data = self.unpack(way, packed, row(tile), tile, scaling, count, desk)?;
+                if whole {
+                    fits &= data.write(0, slab.out);
+                } else if k == 0 {
+                    fits &= data.write(slab.along.1.start - corner[0] * self.tile[0], slab.out);
+                } else {
+                    for (i, dst) in cut.iter_mut().enumerate() {
+                        let want = if i == k { &slab.along.1 } else { &ranges[i] };
+                        let start = corner[i] * self.tile[i];
+                        let (a, z) = (want.start.max(start), want.end.min(start + size[i]));
+                        *dst = (a - start, a - want.start, z - a, want.len());
+                    }
+                    fits &= data.write_lines(&size, &cut, slab.out);
+                }
             }
         }
         (desk.rows, desk.heap) = (table, heap);
@@ -377,16 +382,16 @@ impl Tiles {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn unpack<T: Pixel>(
+    fn unpack<'a>(
         &self,
         way: Way,
-        packed: &[u8],
+        packed: &'a [u8],
         row: &[u8],
         tile: usize,
         scaling: &Scaling,
-        out: &mut [T],
-        desk: &mut Desk<T>,
-    ) -> Result<bool> {
+        count: usize,
+        desk: &'a mut Desk,
+    ) -> Result<Decoded<'a>> {
         // Real numbers that were rounded; the tiles that could not be are kept as they were.
         let quantum = match &self.scale {
             Some((scale, zero)) if way == Way::Codec => {
@@ -395,7 +400,7 @@ impl Tiles {
                     (scale, zero) = (scale * k, zero * k + z);
                 }
                 let blank = self.blank.map(|b| b.of(row) as i32);
-                Some(Quantum { scale, zero, blank, dither: self.dither, seed: tile + self.seed })
+                Some(Quantum { scale, zero, blank, dither: self.dither, seed: tile + self.seed, first: 0 })
             }
             _ => None,
         };
@@ -403,7 +408,7 @@ impl Tiles {
         let bytes: &[u8] = match (way, self.codec) {
             (Way::Codec, codec @ (Codec::Rice { .. } | Codec::Plio | Codec::Hcompress { .. })) => {
                 // Not cleared: every codec writes all of it, or fails.
-                ints.resize(out.len(), 0);
+                ints.resize(count, 0);
                 match codec {
                     Codec::Rice { width, block } => rice::decode(packed, width, block, ints)?,
                     Codec::Hcompress { smooth } if matches!(self.bitpix, 8 | 16) => {
@@ -418,21 +423,25 @@ impl Tiles {
                     _ => plio::decode(packed, ints)?,
                 }
                 return Ok(match quantum {
-                    Some(q) => restore(ints, out, &q),
+                    Some(q) => Decoded::Quantized(ints, q),
                     None if self.bitpix < 0 => {
                         let all = Scaling { kind: Kind::I32, ..*scaling };
-                        from_ints(ints, out, &all)
+                        Decoded::Integers(ints, all)
                     }
-                    None => from_ints(ints, out, scaling),
+                    None => Decoded::Integers(ints, *scaling),
                 });
             }
             (Way::Plain, _) | (Way::Codec, Codec::Nothing) => packed,
             (Way::Gzip, _) | (Way::Codec, Codec::Gzip { .. }) => {
-                desk.bytes.resize(out.len() * 8, 0);
-                let n = gzip::tile(&mut desk.inflate, packed, &mut desk.bytes)?;
+                desk.bytes.resize(count * 8, 0);
+                let decoder = desk.inflate.get_or_insert_with(|| Box::new(Decoder::new(Format::Gzip)));
+                let n = gzip::tile(decoder, packed, &mut desk.bytes)?;
                 if way == Way::Codec && self.codec == (Codec::Gzip { shuffled: true }) {
+                    if quantum.is_none() && scaling.kind == Kind::F32 && scaling.linear.is_none() && n == 4 * count {
+                        return Ok(Decoded::FloatPlanes(&desk.bytes[..n]));
+                    }
                     desk.woven.resize(n, 0);
-                    gzip::unshuffle(&desk.bytes[..n], n / out.len(), &mut desk.woven);
+                    gzip::unshuffle(&desk.bytes[..n], n / count, &mut desk.woven);
                     &desk.woven
                 } else {
                     &desk.bytes[..n]
@@ -440,8 +449,8 @@ impl Tiles {
             }
         };
         // The size tells how wide the integers were written.
-        let width = bytes.len() / out.len();
-        if width * out.len() != bytes.len() || !matches!(width, 1 | 2 | 4 | 8) {
+        let width = bytes.len() / count;
+        if width * count != bytes.len() || !matches!(width, 1 | 2 | 4 | 8) {
             return damaged("a tile of another size");
         }
         if let Some(q) = quantum {
@@ -450,23 +459,23 @@ impl Tiles {
                 linear: None,
                 blank: None,
             };
-            ints.resize(out.len(), 0);
+            ints.resize(count, 0);
             if !wide.converter::<i32>()(bytes, ints, &wide) {
                 return damaged("a quantized tile with numbers of more than 32 bits");
             }
-            return Ok(restore(ints, out, &q));
+            return Ok(Decoded::Quantized(ints, q));
         }
         if width == scaling.bytes() {
-            return Ok(scaling.converter::<T>()(bytes, out, scaling));
+            return Ok(Decoded::Bytes(bytes, *scaling));
         }
         if self.bitpix < 0 || width > 4 {
             return damaged("a tile with numbers of another width");
         }
         let kind = [Kind::U8, Kind::I16, Kind::I32][width.ilog2() as usize];
         let raw = Scaling { kind, linear: None, blank: None };
-        ints.resize(out.len(), 0);
+        ints.resize(count, 0);
         raw.converter::<i32>()(bytes, ints, &raw);
-        Ok(from_ints(ints, out, scaling))
+        Ok(Decoded::Integers(ints, *scaling))
     }
 }
 
@@ -495,38 +504,97 @@ impl Each {
     }
 }
 
-/// Copies to the output the part of a tile that was asked for.
-fn paste<T: Copy>(
-    tile: &[T],
-    size: &[usize],
-    corner: &[usize],
-    step: &[usize],
-    ranges: &[Range<usize>],
-    along: &Range<usize>,
-    out: &mut [T],
-) {
-    let last = size.len() - 1;
-    // For each axis: first pixel within the tile, first within the output, how many, and size of the output.
-    let cut: Vec<_> = (0..=last)
-        .map(|i| {
-            let want = if i == last { along } else { &ranges[i] };
-            let start = corner[i] * step[i];
-            let (a, z) = (want.start.max(start), want.end.min(start + size[i]));
-            (a - start, a - want.start, z - a, want.len())
-        })
-        .collect();
-    let lines: usize = cut[1..].iter().map(|c| c.2).product();
-    for line in 0..lines {
-        let (mut left, mut from, mut to) = (line, cut[0].0, cut[0].1);
-        let (mut a, mut b) = (size[0], cut[0].3);
-        for (i, c) in cut.iter().enumerate().skip(1) {
-            let n = left % c.2;
-            left /= c.2;
-            from += (c.0 + n) * a;
-            to += (c.1 + n) * b;
-            a *= size[i];
-            b *= c.3;
+/// Keep lossless samples in their original representation until the requested
+/// range is known. A blank or a large value outside it must not invalidate an
+/// integer cutout. Row conversion also avoids a full temporary tile of T.
+enum Decoded<'a> {
+    Integers(&'a [i32], Scaling),
+    Quantized(&'a [i32], Quantum),
+    /// Unscaled GZIP_2 floats in four big-endian byte planes.
+    FloatPlanes(&'a [u8]),
+    Bytes(&'a [u8], Scaling),
+}
+
+impl Decoded<'_> {
+    #[inline]
+    fn write<T: Pixel>(&mut self, start: usize, out: &mut [T]) -> bool {
+        let end = start + out.len();
+        match self {
+            Self::Integers(values, scale) => from_ints(&values[start..end], out, scale),
+            Self::Quantized(values, q) => restore(&values[start..end], out, q, start),
+            Self::FloatPlanes(data) => {
+                let n = data.len() / 4;
+                let [a, b, c, d]: [&[u8]; 4] = std::array::from_fn(|i| &data[i * n + start..i * n + end]);
+                let mut fits = true;
+                for (i, dst) in out.iter_mut().enumerate() {
+                    let v = f32::from_be_bytes([a[i], b[i], c[i], d[i]]);
+                    let (result, ok) = T::of_f64(v as f64);
+                    *dst = result;
+                    fits &= ok;
+                }
+                fits
+            }
+            Self::Bytes(data, scale) => {
+                let w = scale.bytes();
+                scale.converter::<T>()(&data[start * w..end * w], out, scale)
+            }
         }
-        out[to..to + cut[0].2].copy_from_slice(&tile[from..from + cut[0].2]);
+    }
+
+    /// Each axis gives the first pixel in the tile and output, their overlap
+    /// and the output length. Visit the rows in order to preserve dithering.
+    fn write_lines<T: Pixel>(&mut self, size: &[usize], cut: &[(usize, usize, usize, usize)], out: &mut [T]) -> bool {
+        let lines: usize = cut[1..].iter().map(|c| c.2).product();
+        let mut fits = true;
+        for line in 0..lines {
+            let (mut left, mut from, mut to) = (line, cut[0].0, cut[0].1);
+            let (mut a, mut b) = (size[0], cut[0].3);
+            for (i, c) in cut.iter().enumerate().skip(1) {
+                let n = left % c.2;
+                left /= c.2;
+                from += (c.0 + n) * a;
+                to += (c.1 + n) * b;
+                a *= size[i];
+                b *= c.3;
+            }
+            fits &= self.write(from, &mut out[to..to + cut[0].2]);
+        }
+        fits
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shuffled_float_planes_preserve_sign_specials_and_partial_row_offsets() {
+        let v = [
+            f32::from_bits(0x7fc00042),
+            -0.0,
+            0.0,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+            f32::from_bits(1),
+            f32::MAX,
+            -1.5,
+            256.0,
+            127.0,
+            255.0,
+        ];
+        let bytes: Vec<_> = (0..4).flat_map(|i| v.iter().map(move |x| x.to_be_bytes()[i])).collect();
+        let mut tile = Decoded::FloatPlanes(&bytes);
+        let mut all = [0.0f32; 11];
+        assert!(tile.write(0, &mut all));
+        assert_eq!(all.map(f32::to_bits), v.map(f32::to_bits));
+        let mut middle = [0.0f64; 7];
+        assert!(tile.write(1, &mut middle));
+        for (x, y) in middle.iter().zip(&v[1..]) {
+            assert_eq!(x.to_bits(), f64::from(*y).to_bits());
+        }
+        let mut tail = [0u8; 2];
+        assert!(!tile.write(8, &mut tail));
+        assert!(tile.write(9, &mut tail));
+        assert_eq!(tail, [127, 255]);
     }
 }

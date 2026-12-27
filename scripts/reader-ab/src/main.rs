@@ -1,5 +1,6 @@
 //! One process = one series of reads. Each read = open + read whole image into a NEW Vec<f32> + close (timed together).
-//! Usage: reader-ab FILE REPS [MODE] [HDU]   MODE: full (default) | center256 | into (diagnostic: reuse the output)
+//! Usage: reader-ab FILE REPS [MODE] [HDU] [DUMP]   MODE: full (default) | center256 | into (diagnostic: reuse the output)
+//! DUMP writes the last matrix as little-endian float32 after timing, for verification in a separate run.
 //! Prints one CSV line per read: rep,wall_ns,cpu_ns,minflt,vol_ctx,invol_ctx,sum_bits (stats read outside the clock).
 use std::time::Instant;
 
@@ -12,7 +13,9 @@ fn stat() -> (u64, u64, u64, u64) {
     let f: Vec<&str> = after.split_whitespace().collect();
     let minflt: u64 = f.get(7).and_then(|x| x.parse().ok()).unwrap_or(0);
     let t = std::fs::read_to_string("/proc/thread-self/status").unwrap_or_default();
-    let get = |k: &str| t.lines().find(|l| l.starts_with(k)).and_then(|l| l.split_whitespace().nth(1)?.parse().ok()).unwrap_or(0u64);
+    let get = |k: &str| {
+        t.lines().find(|l| l.starts_with(k)).and_then(|l| l.split_whitespace().nth(1)?.parse().ok()).unwrap_or(0u64)
+    };
     (cpu, minflt, get("voluntary_ctxt_switches"), get("nonvoluntary_ctxt_switches"))
 }
 
@@ -63,20 +66,53 @@ fn once(file: &str, mode: &str, hdu: usize, keep: &mut Vec<f32>) -> Result<Vec<f
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let (file, reps, mode) = (a[1].clone(), a[2].parse::<usize>().unwrap(), a.get(3).cloned().unwrap_or("full".into()));
-    let hdu: usize = a.get(4).and_then(|x| x.parse().ok()).unwrap_or(0);
+    let hdu: usize = a.get(4).map_or(0, |x| x.parse().expect("HDU index"));
     let mut keep = Vec::new();
+    let mut current = Vec::new();
     for i in 0..reps {
         let s0 = stat();
         let t = Instant::now();
-        let r = once(&file, &mode, hdu, &mut keep);
+        // Keep the current image visible while decoding its neighbour.
+        // Retire the older reference before reading a third file.
+        let r = if matches!(mode.as_str(), "pair" | "pair-new") {
+            if mode == "pair-new" { keep = Vec::new(); }
+            let e = |e: crabfits::Error| e.to_string();
+            (|| -> Result<Vec<f32>, String> {
+                let f = crabfits::open(&file).map_err(e)?.threads(1);
+                let im = f.image(hdu).map_err(e)?;
+                if keep.is_empty() { keep = im.read::<f32>().map_err(e)?; }
+                else { im.read_into(&mut keep).map_err(e)?; }
+                Ok(Vec::new())
+            })()
+        } else { once(&file, &mode, hdu, &mut keep) };
         let wall = t.elapsed().as_nanos();
         let s1 = stat();
         match r {
             Ok(v) => {
                 // one vector alive at a time: the result of this read is dropped before the next read starts
-                let v = if mode == "into" { &keep } else { &v };
+                let v = if matches!(mode.as_str(), "into" | "pair" | "pair-new") { &keep } else { &v };
                 let sum: f64 = v.iter().step_by(4099).map(|x| *x as f64).filter(|x| x.is_finite()).sum();
-                println!("{i},{wall},{},{},{},{},{:x}", s1.0 - s0.0, s1.1 - s0.1, s1.2 - s0.2, s1.3 - s0.3, sum.to_bits());
+                println!(
+                    "{i},{wall},{},{},{},{},{:x}",
+                    s1.0 - s0.0,
+                    s1.1 - s0.1,
+                    s1.2 - s0.2,
+                    s1.3 - s0.3,
+                    sum.to_bits()
+                );
+                if i + 1 == reps
+                    && let Some(path) = a.get(5)
+                {
+                    use std::io::{BufWriter, Write};
+                    let mut out = BufWriter::new(std::fs::File::create_new(path).unwrap());
+                    for x in v {
+                        out.write_all(&x.to_le_bytes()).unwrap();
+                    }
+                    out.flush().unwrap();
+                }
+                if matches!(mode.as_str(), "pair" | "pair-new") {
+                    std::mem::swap(&mut current, &mut keep);
+                }
             }
             Err(m) => {
                 eprintln!("error: {m}");

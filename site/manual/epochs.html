@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Positions at image time — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><main id="content"><p class="edition">Astrocrab 0.7.0</p><h1>Positions at image time</h1>
+<p>A star can move across several pixels between the catalogue and your exposure. Use this local CSV layout with <code>annotate --catalogue</code>, <code>doctor --catalogue</code>, <code>compare --catalogue</code>, <code>investigate --catalogue</code> and <code>photometry --references</code>. The numbers below are an illustrative input.</p>
+<pre><code class="language-csv">ra,dec,name,ref_epoch,pmra,pmdec
+150.10569809,2.19317052,ref-1,2016,45,-120
+150.10814900,2.19435800,ref-2,,,
+</code></pre>
+<p>Right ascension and declination are in degrees. The reference epoch is a Julian year. The eastward motion already includes cos(declination). Both motions are in milliarcseconds per year. This follows the <a href="https://gea.esac.esa.int/archive/documentation/GEDR3/Gaia_archive/chap_datamodel/sec_dm_main_tables/ssec_dm_gaia_source.html">Gaia source convention</a>. Supply the epoch and both components together. A position without a motion stays fixed. Missing velocity information can still bias a field fit.</p>
+<p>Astrocrab adds east and north displacements on the tangent plane at the original unit vector and converts the projected direction back to the sky. The UTC observation time gives an approximate Julian year, 2000 + (JD − 2451545)/365.25. No parallax, perspective acceleration, radial velocity or precision time-scale conversion enters the shift. Nearby fast stars may require a fuller model such as <a href="https://docs.astropy.org/en/stable/coordinates/apply_space_motion.html">Astropy space motion</a>.</p>
+<p>The original motion solution stays attached to saved entries so a replay can project from the reference position again. <code>compare</code> uses the science epoch. <code>investigate</code> uses the closest approach to the search position among dated images, and reports the year of that approach. A close approach is positional evidence only. If the UTC epoch cannot be established, known moving rows are omitted and the report records the gap. A photometry target with unknown epoch and declared motion has no forced flux in that frame.</p>
+<h2 id="validate-a-field">Validate a field</h2>
+<p>Read the astrometry check in <code>doctor --json</code>. A successful affine fit with at least 16 retained pairs can include <code>cross_validation</code>. The program omits every fourth pair in turn and predicts those positions with the remaining pairs. It gives the RMS in pixels and arcseconds, and the 95th percentile in pixels. Missing or unstable fits return null. These diagnostics are conditional on the associations selected using the field. For an external accuracy estimate, use a second reference sample or a separate exposure.</p>
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

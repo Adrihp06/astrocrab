@@ -181,6 +181,18 @@ enum Command {
     /// used or completed, 4 if fewer than 3 exposures have a date. See docs/moving.md
     #[command(allow_negative_numbers = true)]
     Moving(moving::Options),
+    /// Investigate detections across dated FITS exposures. Separate repeated positions, motion,
+    /// sensor defects and catalogue coverage. Local files only. See docs/investigate.md
+    #[command(allow_negative_numbers = true)]
+    Investigate(astrocrab::investigate::Options),
+    /// Measure forced aperture flux at one sky position through time, optionally relative to
+    /// comparison stars. Works offline. See docs/photometry.md
+    #[command(allow_negative_numbers = true)]
+    Photometry(astrocrab::photometry::Options),
+    /// Look for diffuse light at multiple scales in a FITS image. Inspect both positive and
+    /// negative regions. Runs locally. See docs/deep.md
+    #[command(allow_negative_numbers = true)]
+    Deep(astrocrab::deep::Options),
     /// Subtract a reference from an image of the same sky and say what is left: a FITS file or a public survey (--survey) as
     /// the reference, aligned by the WCS and the stars, matched in flux, background and PSF, with the significance of every
     /// positive and negative residual calibrated against its own noise, checks on bands and references, a negative control,
@@ -329,6 +341,9 @@ fn main() -> ExitCode {
         Command::Annotate(options) => annotate::run(&options, cli.verbose),
         Command::View(options) => view::run(&options, cli.verbose),
         Command::Doctor(options) => doctor::run(&options, cli.verbose),
+        Command::Deep(options) => astrocrab::deep::run(&options, cli.verbose),
+        Command::Photometry(options) => astrocrab::photometry::run(&options, cli.verbose),
+        Command::Investigate(options) => astrocrab::investigate::run(&options, cli.verbose),
         Command::Moving(options) => moving::run(&options, cli.verbose),
         Command::Compare(options) => compare::run(&options, cli.verbose),
         Command::Samp(options) => samp::run(&options, cli.verbose),
@@ -801,6 +816,9 @@ async fn run(command: Command, verbose: bool) -> Result<ExitCode, String> {
         | Command::Annotate(_)
         | Command::View(_)
         | Command::Doctor(_)
+        | Command::Deep(_)
+        | Command::Photometry(_)
+        | Command::Investigate(_)
         | Command::Moving(_)
         | Command::Compare(_)
         | Command::Samp(_) => {

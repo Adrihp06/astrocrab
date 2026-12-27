@@ -21,6 +21,12 @@ const EDGE: f64 = 5.0;
 pub struct Options {
     /// FITS image that knows its place in the sky (.fits, .fits.fz or .fits.gz)
     image: String,
+    /// FITS part (HDU), starting at 0. By default, use the first suitable image
+    #[arg(long)]
+    part: Option<usize>,
+    /// One-based plane in a cube, axis 3 varying fastest. A two-dimensional image has plane 1
+    #[arg(long, default_value_t = 1)]
+    plane: usize,
     /// Pixel to identify: X then Y, decimals allowed. By default the centre of the first pixel is 1,1, as in the FITS
     /// standard. See --origin
     #[arg(long, num_args = 2, value_names = ["X", "Y"], required_unless_present = "ds9", conflicts_with = "ds9", allow_negative_numbers = true)]
@@ -40,6 +46,9 @@ pub struct Options {
     /// Sources within this many pixels of the pixel are candidates for what it shows
     #[arg(long, default_value_t = 3.0, value_name = "PIXELS", value_parser = radius)]
     search: f64,
+    /// Threads for reading the FITS window and measuring its sources. By default, all available CPUs
+    #[arg(long, value_parser = clap::value_parser!(u16).range(1..))]
+    threads: Option<u16>,
     /// Systematic error of the image's position in the sky, in arcseconds (1 sigma), added to the measured one. This is
     /// an assumption, not a measurement
     #[arg(long, default_value_t = 0.5, value_name = "ARCSEC", value_parser = error)]
@@ -127,7 +136,7 @@ fn image_section(path: &str, image: &fits::Image, spp: f64) -> Result<Value, Str
     };
     let projection = h.text("CTYPE1").map(|t| clean(&t)).unwrap_or_default();
     Ok(json!({
-        "file": clean(path), "sha256": sha256(path)?, "part": image.part,
+        "file": clean(path), "sha256": sha256(path)?, "part": image.part, "plane": image.plane,
         "width": image.width as u64, "height": image.height as u64, "arcsec_per_pixel": (spp * 1e4).round() / 1e4,
         "date": date, "exposure_s": exposure,
         "filter": header_text(h, &["FILTER", "FPA.FILTERID", "FILTNAM", "FILTER1"]),
@@ -158,7 +167,12 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
         }
     }
     let place = |e: String| format!("{}: {e}", o.image);
-    let image = fits::open(&o.image)?;
+    let (file, image) = fits::open_at(&o.image, o.part, o.plane)?;
+    if o.ds9.is_some() && file.image(image.part).is_ok_and(|im| im.shape().iter().skip(2).any(|n| *n > 1)) {
+        return Err("DS9 cannot verify which cube plane was clicked. Use --plane and --pixel".into());
+    }
+    let threads = o.threads.map_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()), usize::from);
+    let file = file.threads(threads);
     let mut picked = None;
     let (given_x, given_y, origin) = match &o.ds9 {
         Some(name) => {
@@ -239,7 +253,9 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
             "coordinates": "image: the centre of the first pixel is 1,1",
             "note": "the pixel is where you clicked, not a source: the source is the measurement below"});
     }
-    let measured = measure::measure(&o.image, &image, x, y, spp, o.search);
+    let measured = measure::measure(&file, &image, x, y, spp, o.search, threads);
+    // Release the inflated source before the lookup unless a cutout still needs it.
+    let picture = o.cutout.as_ref().map(|to| (to, file));
     let (measurement, source) = match measured {
         Ok(m) => (m.json, m.source),
         Err(e) => (
@@ -330,9 +346,9 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
         measured: source.as_ref().map(|s| s.position),
     };
 
-    let cutout = o.cutout.as_ref().map(|to| {
+    let cutout = picture.map(|(to, file)| {
         let online = !o.offline && o.replay.is_none();
-        match cutout::compare(&o.image, pos, o.cutout_size, online, to) {
+        match cutout::compare_open(Some((file, image.part, image.plane)), &o.image, pos, o.cutout_size, online, to) {
             Ok(m) => {
                 let mut notes = m.notes.clone();
                 if let Some(e) = &m.write_error {

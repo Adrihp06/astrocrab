@@ -334,6 +334,28 @@ fn solve(
     None
 }
 
+/// Four-fold prediction error conditional on an association. Associations
+/// were selected with the full field, so this is not external validation.
+fn check_prediction(s: &Solved, stars: &[(f64, f64)], refs: &[(f64, f64)], scale: f64) -> Value {
+    if !s.affine || s.kept.len() < 16 {
+        return Value::Null;
+    }
+    let mut distances = Vec::with_capacity(s.kept.len());
+    let start = Affine { a: [[1., 0.], [0., 1.]], t: [0., 0.] };
+    for k in 0..4 {
+        let fit: Vec<_> = s.kept.iter().enumerate().filter(|(i, _)| i % 4 != k).map(|(_, p)| (p.0, p.1)).collect();
+        let Some(m) = solve(stars, refs, &fit, &start, true).filter(|m| m.affine) else { return Value::Null };
+        for &(i, j, _) in s.kept.iter().skip(k).step_by(4) {
+            let at = m.model.apply(stars[i]);
+            distances.push((at.0 - refs[j].0).hypot(at.1 - refs[j].1));
+        }
+    }
+    distances.sort_by(f64::total_cmp);
+    let rms = (distances.iter().map(|d| d * d).sum::<f64>() / distances.len() as f64).sqrt();
+    json!({"method":"four_fold_on_retained_pairs","pairs":distances.len(),"rms_pixels":rms,
+        "rms_arcsec":scale*rms,"p95_pixels":distances[(95*distances.len()).div_ceil(100)-1]})
+}
+
 /// Standard coordinates of `to` around `from`, in arcseconds to the east and to the north. Nothing here depends on where
 /// right ascension wraps.
 fn tangent(from: &Position, to: &Position) -> (f64, f64) {
@@ -604,6 +626,7 @@ pub fn compare(i: &Input) -> Outcome {
             "corner_displacements_pixels": model_out.corners,
             "only_a_shift": only_a_shift,
         },
+        "cross_validation":check_prediction(&s,&stars_xy,&refs_xy,i.scale),
         "residual_after_fit": {"rms_pixels": rms_px, "rms_arcsec": rms_px * i.scale, "sky_rms_arcsec_about_median": sky_rms},
         "reference_position_error_arcsec": if reference_errors.is_empty() { Value::Null } else { json!({"stars_with_error": reference_errors.len(), "median": median(&mut reference_errors.clone())}) },
     }));
@@ -621,7 +644,7 @@ pub fn compare(i: &Input) -> Outcome {
 pub fn check(outcome: &Outcome, input_scale: f64, tolerance_px: f64, crpix: Option<(f64, f64)>) -> Check {
     let mut c = Check::new("astrometry", "Astrometry against stars");
     c.limit("the reference is another list of positions, not the truth: where the two disagree this check cannot say which is wrong, only that catalogued stars (and not the header) are what the WCS is compared with");
-    c.limit("reference positions are used as given, at their own epoch: proper motion is not applied. Over a few years it is below a tenth of an arcsecond for most stars and larger for a few fast ones, which the clipping removes");
+    c.limit("Stars with both motion components and a reference epoch use a linear tangent-plane correction when the image has a reliable UTC date. Other catalogue positions can retain an epoch offset. Parallax and radial velocity are outside this model.");
     c.limit("an offset of the WCS from the reference says nothing about objects in the sky: a star that has no counterpart is not a new object");
     match outcome {
         Outcome::NotEvaluable(why, m) => {

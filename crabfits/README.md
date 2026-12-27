@@ -16,6 +16,24 @@ let (ra0, dec0) = fits.sky(0)?.to_sky(1024.0, 1024.0);
 # Ok(()) }
 ```
 
+## CPU support
+
+In development after 0.6.3, the default `runtime-dispatch` feature lets
+x86-64 builds use LZCNT for Rice residuals and AVX2 for linearly scaled
+16-bit integers and restoring quantized images when the CPU supports them.
+Both paths use the same Rust conversion code as the portable build.
+Other targets use the portable code. Set `default-features = false` on
+`crabfits` to build only that version. The thread count is independent of
+this setting. Use `crabfits::open(path)?.threads(1)` for a single reader thread.
+
+A cutout can be requested in a narrower integer type when every selected
+value fits that type. Values outside the cutout no longer cause conversion
+errors in compressed tiles. Codecs that require the full tile still decompress
+it. External gzip files still have to be inflated in full when opened.
+The decoder now reads consecutive gzip members from a file or pipe directly
+into the growing output buffer. It checks every member, including the last
+one. A corrupt trailer or a truncated stream fails the read.
+
 ## What it reads
 
 - **Images** of every type and number of axes, whole or in part, into the type you ask for. An integer type is refused if a
@@ -39,11 +57,19 @@ the few files that CFITSIO cannot read). The other 8 are known:
 - 6, in four 8-bit images packed with losses: a pixel comes out as 256. Here it is 255; Astropy gives 0, and CFITSIO an error.
 - 2, in images with `BLANK` and a scale: here the pixel is NaN, and CFITSIO only does that if asked.
 
-Damaged files give an error, never a crash: more than 350,000 files broken on purpose were read, part of them with overflow
-checks on. A small set of these samples runs with the tests.
+Earlier robustness checks read more than 350,000 deliberately damaged files, some with overflow checks enabled. A small set of these samples runs with the tests.
 
-## Is it fast?
+## Reading speed
 
+The current [one-thread study](../docs/reader-latency.md) compares physical
+float32 images, checks the restored pixels and reports medians, p95 and peak
+memory. On the plain INT16 field crabfits and fits-well were within 3% of
+each other. The gap was larger for compressed inputs. The development
+reader uses Sirocco for gzip tiles and streams.
+
+### Earlier measurements from 24 December
+
+These historical timings used another input size, decoder and protocol.
 Milliseconds to open and read an image of 8192 × 8192 into a new vector. Best of several, files already in memory, on a laptop
 processor (Ryzen 7 7735U) that was also doing other work, on 24 December 2026. In bold, the best of each row and number of threads.
 
@@ -61,11 +87,9 @@ processor (Ryzen 7 7735U) that was also doing other work, on 24 December 2026. I
 | 3 columns of 3 million rows | **126** | 219 | 522 | 197 | **45** | 220 |
 
 CFITSIO (through the Python package fitsio 1.4) and Astropy were used from Python and with their usual settings. `fits-well` was
-used with its default features. Part of the advantage in GZIP is the choice of `zlib-rs`, which other readers could use too.
-With `read_into` and the same vector for many images, a plain one takes less than half.
+used with its default features. These builds used `zlib-rs` for gzip. The time saved by reusing the output vector with `read_into` depends on the cost of allocating memory on the host.
 
-Where the speed comes from: bits are taken eight bytes at a time and several numbers per refill; HCOMPRESS levels are undone row by row
-instead of in place; tiles are shared out among threads as they finish; and Rice and PLIO tiles stop at the last pixel you want.
+The reader takes up to eight bytes of bits at a time and decodes several numbers per refill. HCOMPRESS reconstructs levels row by row. Workers take the next tile as they finish each one. The Rice and PLIO decoders can stop at the last requested pixel.
 
 ## Credits
 

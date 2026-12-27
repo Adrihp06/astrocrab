@@ -1,7 +1,10 @@
 # Single-thread read of `crabfits`: criteria, measurements and what changed
 
-Reference: the code before this work (the parent of the commit that adds this file). Earlier comparison of readers (other crates, CFITSIO,
-Gnuastro) is not repeated or edited here; see "Earlier results" at the end.
+These measurements describe the reader and the exposure loop shipped in `v0.6.3`.
+To repeat the historical tests, use a checkout of that tag. The reverse patch
+in section 8 applies to that tree. Later versions share the open input between
+the header and the pixel read, so their loading functions have different signatures.
+The [comparison with other readers](readers.md) is a separate study.
 
 ## 1. Criteria, fixed before touching the engine
 

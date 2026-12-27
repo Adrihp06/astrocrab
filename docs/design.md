@@ -130,12 +130,21 @@ The contracts are in [tables.md](tables.md) and [unknown.md](unknown.md). Why th
 
 ## FITS
 
-The reader is a library apart, [crabfits](../crabfits). Everything but `detect` and [cutout](cutout.md) uses only headers: size, projection and date. The conversion agrees with Astropy within 0.0001" on real ZTF (TPV), Pan-STARRS (compressed) and SDSS headers, and on made-up SIP ones. Anything else (other
-projections, old equinoxes, a rotated pole) is refused. The date is the middle of the exposure, and a day without an hour is no date.
+[crabfits](../crabfits) handles FITS input. Reading the header of a plain
+file leaves the image on disk. A tile-compressed image can be read by region.
+External gzip must be decoded in full to address individual HDUs. Commands
+that need both the header and the pixels share the open input. The [reader
+study](reader-latency.md) tests these paths independently of detection.
 
-The library was written instead of taking one that exists: the fastest, fits-well, also writes and has some `unsafe` code, and does not read
-`.fits.gz`. HCOMPRESS keeps the arithmetic of CFITSIO but not its order: CFITSIO interleaves in place, jumping from row to row, and that is slow. Past the end of
-the data the bit reader gives zeros, and it is asked only once, at the end, whether it went too far.
+The sky conversion agrees with Astropy within 0.0001" on the ZTF (TPV),
+Pan-STARRS and SDSS fields tested and on synthetic SIP examples. The library
+also handles SIN projections such as WISE. Dates for catalogue requests
+need a time of day. [Archive clocks](doctor.md) can provide an exposure
+midpoint for tracking without supplying a time for a ground-based query.
+
+HCOMPRESS follows CFITSIO's arithmetic with a different traversal order.
+The bit reader can look ahead through zero padding. Its final bounds check
+rejects input if the decoder consumed any of that padding.
 
 ## Detect
 

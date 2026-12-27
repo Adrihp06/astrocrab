@@ -81,6 +81,7 @@ impl Sky {
 struct Look {
     seed: u64,
     fwhm: f64, // pixels
+    width_gradient: f64,
     sky: f64,
     gradient: f64,
     noise: f64,
@@ -102,6 +103,7 @@ impl Look {
         Self {
             seed: 11,
             fwhm: 2.6,
+            width_gradient: 0.,
             sky: 80.0,
             gradient: 0.0,
             noise: 2.5,
@@ -119,6 +121,7 @@ impl Look {
         Self {
             seed: 12,
             fwhm: 3.4,
+            width_gradient: 0.,
             sky: 300.0,
             gradient: 3.0,
             noise: 4.0,
@@ -143,24 +146,28 @@ fn text(v: &str) -> String {
 }
 
 fn render(path: &Path, sky: &Sky, look: &Look) {
+    render_at_size(path, sky, look, SIZE)
+}
+
+fn render_at_size(path: &Path, sky: &Sky, look: &Look, size: usize) {
     let mut r = Rng(look.seed.wrapping_mul(7919).wrapping_add(13));
-    let c = SIZE as f64 / 2.0 + 0.5;
+    let c = size as f64 / 2.0 + 0.5;
     let sigma = look.fwhm / 2.3548;
-    let mut px = vec![0.0f64; SIZE * SIZE];
-    for j in 0..SIZE {
-        for i in 0..SIZE {
-            px[j * SIZE + i] = look.sky + look.gradient * (i as f64 / SIZE as f64 - 0.5);
+    let mut px = vec![0.0f64; size * size];
+    for j in 0..size {
+        for i in 0..size {
+            px[j * size + i] = look.sky + look.gradient * (i as f64 / size as f64 - 0.5);
         }
     }
     let mut blob = |x: f64, y: f64, flux: f64, s: f64, q: f64, pa: f64| {
         let (cp, sp) = (pa.to_radians().cos(), pa.to_radians().sin());
         let reach = (5.0 * s / q.min(1.0)).ceil() as i64 + 1;
-        for j in (y as i64 - reach).max(0)..=(y as i64 + reach).min(SIZE as i64 - 1) {
-            for i in (x as i64 - reach).max(0)..=(x as i64 + reach).min(SIZE as i64 - 1) {
+        for j in (y as i64 - reach).max(0)..=(y as i64 + reach).min(size as i64 - 1) {
+            for i in (x as i64 - reach).max(0)..=(x as i64 + reach).min(size as i64 - 1) {
                 let (dx, dy) = (i as f64 + 1.0 - x, j as f64 + 1.0 - y);
                 let (u, v) = (dx * cp + dy * sp, -dx * sp + dy * cp);
                 let e = (u / s).powi(2) + (v / (s * q)).powi(2);
-                px[j as usize * SIZE + i as usize] += flux / (std::f64::consts::TAU * s * s * q) * (-0.5 * e).exp();
+                px[j as usize * size + i as usize] += flux / (std::f64::consts::TAU * s * s * q) * (-0.5 * e).exp();
             }
         }
     };
@@ -168,7 +175,8 @@ fn render(path: &Path, sky: &Sky, look: &Look) {
     let at = |xi: f64, eta: f64| (c + look.shift.0 - xi / PIXEL, c + look.shift.1 + eta / PIXEL);
     for (xi, eta, f) in &sky.stars {
         let (x, y) = at(*xi, *eta);
-        blob(x, y, f * look.flux_scale, sigma, 1.0, 0.0);
+        let width = sigma * (1. + look.width_gradient * (x / size as f64 - 0.5));
+        blob(x, y, f * look.flux_scale, width, 1.0, 0.0);
     }
     let (gx, gy, gf, q, pa) = sky.galaxy;
     let (x, y) = at(gx, gy);
@@ -181,10 +189,10 @@ fn render(path: &Path, sky: &Sky, look: &Look) {
         let (x, y) = at(*xi, *eta);
         blob(x, y, *f, sigma, 1.0, 0.0);
     }
-    let mut bytes = Vec::with_capacity(SIZE * SIZE * 4);
+    let mut bytes = Vec::with_capacity(size * size * 4);
     let mut common = Rng(look.shared.0.wrapping_mul(104_729).wrapping_add(7));
     for (k, v) in px.iter().enumerate() {
-        let (i, j) = (k % SIZE, k / SIZE);
+        let (i, j) = (k % size, k / size);
         let shared = if look.shared.1 > 0.0 { look.shared.1 * common.normal() } else { 0.0 };
         let mut v = (v + look.noise * r.normal() + shared) as f32;
         if look.nan_strip > 0 && (i < look.nan_strip || j < look.nan_strip) {
@@ -196,18 +204,18 @@ fn render(path: &Path, sky: &Sky, look: &Look) {
         card("SIMPLE", "T"),
         card("BITPIX", "-32"),
         card("NAXIS", "2"),
-        card("NAXIS1", &SIZE.to_string()),
-        card("NAXIS2", &SIZE.to_string()),
+        card("NAXIS1", &size.to_string()),
+        card("NAXIS2", &size.to_string()),
         card("CTYPE1", "'RA---TAN'"),
         card("CTYPE2", "'DEC--TAN'"),
         card("CRVAL1", &format!("{:.9}", CRVAL.0)),
         card("CRVAL2", &format!("{:.9}", CRVAL.1)),
         card("CRPIX1", &format!("{:.4}", c + look.shift.0 + look.wcs_error.0)),
         card("CRPIX2", &format!("{:.4}", c + look.shift.1 + look.wcs_error.1)),
-        card("CD1_1", &format!("{:.12e}", -PIXEL / 3600.0)),
+        card("CD1_1", &format!("{:.12E}", -PIXEL / 3600.0)),
         card("CD1_2", "0.0"),
         card("CD2_1", "0.0"),
-        card("CD2_2", &format!("{:.12e}", PIXEL / 3600.0)),
+        card("CD2_2", &format!("{:.12E}", PIXEL / 3600.0)),
         card("FILTER", &text(look.filter)),
         card("DATE-OBS", &text(look.date)),
         card("EXPTIME", "60.0"),
@@ -267,6 +275,27 @@ fn an_identical_pair_has_no_residuals_and_says_it_validates_nothing() {
     assert!(has_warning(&v, "same_exposure_suspected"));
     assert_eq!(v["adequacy"]["level"], "poor");
     assert_eq!(v["sensitivity"]["valid"], false);
+}
+
+#[test]
+fn comparison_keeps_the_exact_archive_time_keyword_and_reports_conflicts() {
+    let (_, sci, reference) = pair("archive", Look::science(), Look::reference());
+    let mut bytes = std::fs::read(&sci).unwrap();
+    let replace = |bytes: &mut [u8], key: &[u8], line: &str| {
+        let card = bytes.as_chunks_mut::<80>().0.iter_mut().find(|c| c.starts_with(key)).unwrap();
+        card.copy_from_slice(format!("{line:<80}").as_bytes());
+    };
+    replace(&mut bytes, b"DATE-OBS", "DATE_OBS= '2019-02-02T16:24:21.521' / midpoint UTC");
+    std::fs::write(&sci, &bytes).unwrap();
+    let v = json(&[p(&sci), p(&reference)]).1;
+    assert_eq!(v["science"]["date_utc"], "2019-02-02T16:24:21.521+00:00", "{v:#}");
+    assert_eq!(v["science"]["date_keyword"], "DATE_OBS");
+    assert_eq!(v["reference"]["image"]["date_keyword"], "DATE-OBS");
+    replace(&mut bytes, b"EXPTIME", "MJD_OBS = 58516.69 / midpoint UTC");
+    std::fs::write(&sci, bytes).unwrap();
+    let v = json(&[p(&sci), p(&reference)]).1;
+    assert!(v["science"]["date_utc"].is_null() && v["science"]["date_keyword"].is_null());
+    assert!(v["science"]["notes"].to_string().contains("disagree"));
 }
 
 #[test]
@@ -580,6 +609,20 @@ fn stamps_come_with_a_manifest_that_does_not_pass_for_a_ztf_alert() {
     let files = m["files"].as_array().unwrap();
     assert!(!files.is_empty());
     let f = out.join("stamps").join(files[0]["file"].as_str().unwrap());
+    let origin = &files[0]["stamp_first_pixel_in_science_image_fits"];
+    let (dx, dy) = (origin[0].as_f64().unwrap() - 1., origin[1].as_f64().unwrap() - 1.);
+    let source = crabfits::open(&s).unwrap().sky(0).unwrap();
+    for (product, x0, y0) in [(&f, dx, dy), (&out.join("difference.fits"), 0., 0.)] {
+        let file = crabfits::open(product).unwrap();
+        for i in 0..file.parts().len() {
+            let sky = crabfits::Sky::new(&file.parts()[i].header).unwrap();
+            for (x, y) in [(1., 1.), (32., 32.), (50., 61.)] {
+                let (a, b) = source.to_sky(x + x0, y + y0);
+                let (c, d) = sky.to_sky(x, y);
+                assert!((a - c).hypot(b - d) < 1e-9, "{product:?}, part {i}, pixel {x},{y}");
+            }
+        }
+    }
     let bytes = std::fs::read(&f).unwrap();
     let header = String::from_utf8_lossy(&bytes[..2880]).to_string();
     assert!(header.contains("SIMPLE"));
@@ -607,4 +650,180 @@ fn the_json_has_its_schema_and_every_exit_code_matches_the_status() {
     assert!(v["limits"].as_array().unwrap().len() >= 5);
     assert!(v["residuals"]["negative_control"].is_object());
     assert!(!v["sign"].as_str().unwrap().is_empty());
+}
+
+#[test]
+fn spatial_trial_uses_validation_stars_and_retains_a_global_fallback() {
+    let (a, b) = (Look::science(), Look::reference());
+    let (_, s, r) = pair("spatial-sparse", a, b);
+    let (_, v) = json(&[p(&s), p(&r), "--spatial-psf"]);
+    assert_eq!(v["psf"]["spatial"]["selected"], "global", "{}", v["psf"]);
+    assert!(has_warning(&v, "spatial_psf_fallback"));
+    let mut sky = Sky::with_stars(5, 0);
+    sky.galaxy.2 = 0.;
+    let mut rng = Rng(38);
+    for j in -5..=5 {
+        for i in -5..=5 {
+            sky.stars.push((
+                i as f64 * 6.4 + rng.between(-0.45, 0.45),
+                j as f64 * 6.4 + rng.between(-0.45, 0.45),
+                rng.between(7000., 28000.),
+            ));
+        }
+    }
+    let mut a = Look::science();
+    a.width_gradient = 0.48;
+    a.fwhm = 3.65;
+    let (_, s, r) = pair_in("spatial-dense", sky, a, Look::reference());
+    let (_, v) = json(&[p(&s), p(&r), "--spatial-psf"]);
+    assert_eq!(v["psf"]["spatial"]["reason"], "large_validation_residuals", "{}", v["psf"]);
+    assert_eq!(v["residuals"]["calibrated"], false);
+    assert_eq!(v["sensitivity"]["valid"], false);
+    assert!(candidates(&v, "candidates").is_empty() && candidates(&v, "negative_candidates").is_empty());
+    let mut sky = Sky::with_stars(8, 0);
+    sky.galaxy.2 = 0.;
+    let mut rng = Rng(42);
+    for j in -5..=5 {
+        for i in -5..=5 {
+            sky.stars.push((
+                i as f64 * 15.0 + rng.between(-1.5, 1.5),
+                j as f64 * 15.0 + rng.between(-1.5, 1.5),
+                rng.between(7000., 28000.),
+            ));
+        }
+    }
+    let dir = scratch("spatial-isolated");
+    let (s, r) = (dir.join("s.fits"), dir.join("r.fits"));
+    let mut a = Look::science();
+    a.width_gradient = 0.4;
+    a.fwhm = 3.65;
+    render_at_size(&s, &sky, &a, 360);
+    render_at_size(&r, &sky, &Look::reference(), 360);
+    let (_, v) = json(&[p(&s), p(&r), "--spatial-psf"]);
+    let trial = &v["psf"]["spatial"];
+    assert_eq!(trial["selected"], "bilinear_quadrants", "{} {}", v["psf"], v["warnings"]);
+    assert!(trial["validation_stars"].as_u64().unwrap() >= 6);
+    assert!(trial["local_median"].as_f64().unwrap() < 0.9 * trial["global_median"].as_f64().unwrap());
+    assert!(v["psf"]["systematic_error_stars"].as_u64().unwrap() >= 3);
+    assert!(candidates(&v, "candidates").is_empty() && candidates(&v, "negative_candidates").is_empty());
+    assert_eq!(v["sensitivity"]["valid"], false, "excess scatter remains despite improvement");
+    let (_, v) = json(&[p(&s), p(&r)]);
+    assert_eq!(v["psf"]["spatial"]["reason"], "not_requested");
+}
+
+#[test]
+fn matching_is_stable_across_fractional_search_radii() {
+    // At 11.88 px the first of nine tied, smoothed histogram bins was
+    // nearly two pixels from a perfect match. The gate was only 1.5 px.
+    let mut science = Look::science();
+    science.fwhm = 2.85;
+    let (_, s, r) = pair("search-bin", science, Look::reference());
+    for radius in ["6", "5.94", "6.05", "5.475"] {
+        let (code, v) = json(&[p(&s), p(&r), "--search", radius]);
+        assert!(matches!(code, 0 | 2), "{radius}, {}", v["rejected"]);
+        assert_eq!(v["registration"]["status"], "ok");
+        assert!(v["registration"]["wcs_offset_arcsec"].as_f64().unwrap() < 0.1);
+    }
+}
+
+#[test]
+fn the_chosen_hdu_and_plane_drive_both_images_in_a_comparison() {
+    // Primary HDU and plane 1 are deliberately unrelated to the requested image.
+    // The local CDELT matrix must not be overwritten by the primary CD keys.
+    fn wrap(path: &Path) {
+        let old = std::fs::read(path).unwrap();
+        let mut bytes = old.clone();
+        let cd = bytes.windows(8).position(|k| k == b"CD1_1   ").unwrap();
+        bytes[cd..cd + 80].copy_from_slice(card("CD1_1", "-0.007").as_bytes());
+        let mut ext = String::new();
+        for row in old[..2880].as_chunks::<80>().0 {
+            let item = std::str::from_utf8(row).unwrap();
+            let key = item[..8].trim();
+            match key {
+                "SIMPLE" => ext += &card("XTENSION", "'IMAGE   '"),
+                "NAXIS" => ext += &card("NAXIS", "3"),
+                "NAXIS2" => {
+                    ext += item;
+                    for (k, v) in [("NAXIS3", "2"), ("PCOUNT", "0"), ("GCOUNT", "1")] {
+                        ext += &card(k, v);
+                    }
+                }
+                "CD1_1" | "CD2_2" => ext += &card(if key == "CD1_1" { "CDELT1" } else { "CDELT2" }, item[10..].trim()),
+                "CD1_2" | "CD2_1" => (),
+                "END" => {
+                    ext += item;
+                    break;
+                }
+                _ => ext += item,
+            }
+        }
+        let mut ext = ext.into_bytes();
+        ext.resize(2880, b' ');
+        bytes.extend(ext);
+        bytes.resize(bytes.len() + SIZE * SIZE * 4, 0);
+        bytes.extend(&old[2880..2880 + SIZE * SIZE * 4]);
+        bytes.resize(bytes.len().next_multiple_of(2880), 0);
+        std::fs::write(path, bytes).unwrap();
+    }
+    let (_, s, r) = pair("selected-slices", Look::science(), Look::reference());
+    let (code, before) = json(&[p(&s), p(&r)]);
+    assert!(matches!(code, 0 | 2));
+    wrap(&s);
+    wrap(&r);
+    let (actual, after) = json(&[
+        p(&s),
+        p(&r),
+        "--science-part",
+        "1",
+        "--reference-part",
+        "1",
+        "--science-plane",
+        "2",
+        "--reference-plane",
+        "2",
+    ]);
+    assert_eq!(actual, code);
+    for (a, b) in
+        [(&before["science"], &after["science"]), (&before["reference"]["image"], &after["reference"]["image"])]
+    {
+        assert_eq!((b["part"].as_u64(), b["plane"].as_u64()), (Some(1), Some(2)));
+        for field in ["sources_detected", "pixel_scale_arcsec", "sky_level", "star_fwhm_pixels"] {
+            assert!(a[field].is_number());
+            assert_eq!(a[field], b[field], "{field}");
+        }
+    }
+    assert_eq!(before["residuals"], after["residuals"]);
+    let doc = Command::new(env!("CARGO_BIN_EXE_astrocrab"))
+        .args(["doctor", p(&s), "--part", "1", "--plane", "2", "--json"])
+        .output()
+        .unwrap();
+    let v: Value = serde_json::from_slice(&doc.stdout).unwrap();
+    assert_eq!((v["part"].as_u64(), v["plane"].as_u64()), (Some(1), Some(2)));
+    assert!(v["checks"].to_string().contains("Checking plane 2"));
+    assert!(!run(&[p(&s), p(&r), "--science-part", "1", "--science-plane", "3"]).status.success());
+}
+
+#[test]
+fn different_pixels_from_one_cube_cannot_establish_different_dates() {
+    let (d, s, r) = pair("one-cube", Look::science(), Look::reference());
+    let a = std::fs::read(&s).unwrap();
+    let b = std::fs::read(&r).unwrap();
+    let mut cube = a[..2880].to_vec();
+    let axis = cube.windows(8).position(|k| k == b"NAXIS   ").unwrap();
+    cube[axis..axis + 80].copy_from_slice(card("NAXIS", "3").as_bytes());
+    cube.copy_within(axis + 240..2800, axis + 320);
+    cube[axis + 240..axis + 320].copy_from_slice(card("NAXIS3", "2").as_bytes());
+    for bytes in [&a, &b] {
+        cube.extend_from_slice(&bytes[2880..2880 + 4 * SIZE * SIZE]);
+    }
+    cube.resize(cube.len().next_multiple_of(2880), 0);
+    let path = d.join("cube.fits");
+    std::fs::write(&path, &cube).unwrap();
+    let (code, v) = json(&[p(&path), p(&path), "--reference-plane", "2"]);
+    assert_eq!(code, 2, "{}", v["rejected"]);
+    assert_eq!(v["reference"]["source"]["identical_to_science"], false);
+    assert_eq!(v["reference"]["source"]["same_container"], true);
+    assert!(has_warning(&v, "same_exposure_suspected"));
+    assert_eq!(v["sensitivity"]["valid"], false);
+    assert_eq!(std::fs::read(path).unwrap(), cube);
 }

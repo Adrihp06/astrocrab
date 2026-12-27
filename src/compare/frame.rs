@@ -20,6 +20,8 @@ pub struct Frame {
     /// File name, or the survey and band
     pub name: String,
     pub sha256: Option<String>,
+    pub part: Option<usize>,
+    pub plane: Option<usize>,
     pub w: usize,
     pub h: usize,
     /// With NaN where the pixel cannot be used
@@ -69,6 +71,7 @@ pub struct Load {
     pub min_size: usize,
     pub threads: usize,
     pub part: Option<usize>,
+    pub plane: usize,
 }
 
 /// WISE and NEOWISE say the band by a number (BAND = 2 is W2).
@@ -91,13 +94,7 @@ pub fn from_file(
     o: &Load,
     before: Option<&dyn Fn(&mut [f32], usize, usize)>,
 ) -> Result<Frame, String> {
-    let image = fits::open(path)?;
-    let image = match o.part {
-        Some(p) if p != image.part => {
-            return Err(format!("{path}: --part {p} is not the part that holds the sky; it is {}", image.part));
-        }
-        _ => image,
-    };
+    let (input, image) = fits::open_at(path, o.part, o.plane)?;
     let h = image.header.clone();
     let ctype = h.text("CTYPE1").unwrap_or_default();
     if !ctype.trim().to_uppercase().starts_with("RA--") {
@@ -106,19 +103,28 @@ pub fn from_file(
             ctype.trim()
         ));
     }
-    let file = detect::read_file(path, Some(image.part), o.threads).map_err(|e| format!("{path}: {e}"))?;
-    let mut file = file;
+    let mut file = detect::read_plane(input, Some(image.part), image.plane, o.threads, Vec::new())
+        .map_err(|e| format!("{path}: {e}"))?;
     if let Some(f) = before {
         f(&mut file.pixels, file.width, file.height);
     }
     let bunit = h.text("BUNIT").map(|u| clean(&u)).filter(|u| !u.is_empty());
     let exposure_s = h.float("EXPTIME").ok().flatten().or(h.float("EXPOSURE").ok().flatten()).filter(|e| *e >= 0.0);
     let name = std::path::Path::new(path).file_name().map_or(path.to_string(), |n| n.to_string_lossy().into_owned());
+    let time = crate::moving::frames::header_time(&h, image.date);
+    if let Err(reason) = &time
+        && (h.has("MJD_OBS") || h.has("DATE_OBS"))
+    {
+        file.notes.push(format!("Observation time unavailable. {reason}"));
+    }
+    let time = time.ok();
     build(
         Built {
             role,
             name: clean(&name),
             sha256: Some(crate::identify::sha256(path)?),
+            part: Some(image.part),
+            plane: Some(image.plane),
             w: file.width,
             h: file.height,
             px: file.pixels,
@@ -126,9 +132,8 @@ pub fn from_file(
             header: Some(h.clone()),
             filter: crate::cutout::filter(&h).or_else(|| band_number(&h)),
             wave: None,
-            date: image.date.or_else(|| crate::moving::frames::header_time(&h, None).ok().map(|t| t.utc)),
-            date_key: fits::date_key(&h)
-                .or_else(|| crate::moving::frames::header_time(&h, None).ok().map(|_| "MJD_OBS or DATE_OBS")),
+            date: time.as_ref().map(|t| t.utc),
+            date_key: time.map(|t| t.source),
             exposure_s,
             unit: bunit,
             gain: file.units.gain,
@@ -145,6 +150,8 @@ pub struct Built {
     pub role: &'static str,
     pub name: String,
     pub sha256: Option<String>,
+    pub part: Option<usize>,
+    pub plane: Option<usize>,
     pub w: usize,
     pub h: usize,
     pub px: Vec<f32>,
@@ -169,6 +176,8 @@ pub fn build(b: Built, o: &Load) -> Result<Frame, String> {
         role,
         name,
         sha256,
+        part,
+        plane,
         w,
         h,
         mut px,
@@ -199,11 +208,10 @@ pub fn build(b: Built, o: &Load) -> Result<Frame, String> {
         return Err(format!("{name}: fewer than 400 pixels have data"));
     }
     // The detector sees what the file says, with the saturation level only to mark stars.
-    let mut copy = px.clone();
-    let mut frame = Pixels { width: w, height: h, pixels: &mut copy, gain, saturation };
+    let mut frame = Pixels { width: w, height: h, pixels: &mut px, gain, saturation };
     let s = Settings { threshold: o.threshold, pixels: o.min_size, fwhm: None, threads: o.threads };
-    let found = detect::detect(&mut frame, &s).map_err(|e| format!("{name}: no sources could be measured: {e}"))?;
-    drop(copy);
+    let found =
+        detect::detect_preserving(&mut frame, &s).map_err(|e| format!("{name}: no sources could be measured: {e}"))?;
     let mut mask = vec![0u8; w * h];
     let mut counts = Counts::default();
     for (i, v) in px.iter_mut().enumerate() {
@@ -264,6 +272,8 @@ pub fn build(b: Built, o: &Load) -> Result<Frame, String> {
         role,
         name,
         sha256,
+        part,
+        plane,
         w,
         h,
         px,

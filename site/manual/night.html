@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Practice with five frames — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><aside><strong>On this page</strong><a href="#1-follow-the-same-sky-position">1. Follow the same sky position</a><a href="#2-find-the-missing-star">2. Find the missing star</a><a href="#3-measure-the-change">3. Measure the change</a><a href="#try-a-diffuse-source">Try a diffuse source</a></aside><main id="content"><p class="edition">Astrocrab 0.7.0</p><h1>Practice with five frames</h1>
+<p>Can you find the star missing from a reference list and tell when it faded? This five-minute exercise uses simulated data. The telescope shifts between exposures. There is also a moving source and one single-pixel hit.</p>
+<p><a href="../examples/night.zip">Download night.zip</a> and extract it. Open a terminal in the extracted <code>practice</code> directory. Keep <code>catalogue.csv</code> and <code>comparison.csv</code> next to the <code>night</code> folder. All steps run offline. The coordinates and dates are invented.</p>
+<h2 id="1-follow-the-same-sky-position">1. Follow the same sky position</h2>
+<pre><code class="language-sh">astrocrab view night <span class="flag">--offline</span>
+</code></pre>
+<p>On the desktop, click the star at FITS <code>105, 105</code> in the first frame. Press Page Down. The same position has moved to pixel <code>112, 101</code>. Press <code>B</code> to blink between the aligned frames. Look for an object that shifts against the stars. Use the <a href="series.html">series controls</a> to measure separations or save a session.</p>
+<p>On a server, save the first exposure as an interactive page and open <code>first.html</code> in a browser.</p>
+<pre><code class="language-sh">astrocrab view night/01.fits <span class="flag">--catalogue</span> catalogue.csv <span class="flag">--offline</span> <span class="flag">--no-open</span> <span class="flag">-o</span> first.html
+</code></pre>
+<h2 id="2-find-the-missing-star">2. Find the missing star</h2>
+<pre><code class="language-sh">astrocrab investigate night <span class="flag">--catalogue</span> catalogue.csv <span class="flag">--review</span> <span class="flag">--csv</span> candidates.csv <span class="flag">--report</span> evidence.json
+</code></pre>
+<p>Open <code>candidates.csv</code>. One row should survive, near RA 150°, Dec +2°. Check that <code>state</code> is <code>repeated</code> and <code>clean_repeats</code> is 5. The star follows the sky through all five pointings. Its entry was deliberately left out of <code>catalogue.csv</code>.</p>
+<p>In <code>evidence.json</code>, look at <code>counts</code>. The moving source has a separate <code>motion</code> entry. The review filter limits the CSV. The report retains the other detections for checking.</p>
+<h2 id="3-measure-the-change">3. Measure the change</h2>
+<pre><code class="language-sh">astrocrab photometry night <span class="flag">--sky</span> 150 2 <span class="flag">--references</span> comparison.csv <span class="flag">--radius</span> 5 <span class="flag">--csv</span> curve.csv <span class="flag">--report</span> curve.json
+</code></pre>
+<p>Read <code>relative_flux</code> in <code>curve.csv</code>. The fixed set of comparison stars lets you distinguish a change in the target from an exposure that was brighter for all stars. Your last digits may vary.</p>
+<div aria-label="Practice with five frames table 1" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Frame</th>
+<th>FITS X, Y</th>
+<th>Relative flux</th>
+<th>Estimated error</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>01</td>
+<td>105, 105</td>
+<td>1.015</td>
+<td>0.0034</td>
+</tr>
+<tr>
+<td>02</td>
+<td>112, 101</td>
+<td>1.000</td>
+<td>0.0032</td>
+</tr>
+<tr>
+<td>03</td>
+<td>100, 113</td>
+<td>1.007</td>
+<td>0.0037</td>
+</tr>
+<tr>
+<td>04</td>
+<td>115, 112</td>
+<td>0.752</td>
+<td>0.0028</td>
+</tr>
+<tr>
+<td>05</td>
+<td>97, 96</td>
+<td>0.754</td>
+<td>0.0034</td>
+</tr>
+</tbody>
+</table></div>
+<p>The last two points recover the planted <strong>25% drop</strong>. The simulation has a deliberately high gain. In observations with real stars, check the <a href="photometry.html">uncertainties and reference-star flags</a> before interpreting a dip. Five points alone cannot establish its cause.</p>
+<h2 id="try-a-diffuse-source">Try a diffuse source</h2>
+<p>Open the <a href="../examples/view/diffuse.html">interactive footprint example</a>. Click near <code>78, 66</code> on the orange region and <code>190, 173</code> on the cyan region. Switch the diffuse layer off to inspect the pixels. These synthetic regions have opposite signs.</p>
+<p>To reproduce the example, save <a href="../examples/diffuse.fits">diffuse.fits</a> alongside the CSVs and run the <a href="deep.html#try-the-example">diffuse light exercise</a>.</p>
+<p>Outputs use fresh filenames. If you rerun a command, change its output names or work in a fresh copy of the exercise.</p>
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

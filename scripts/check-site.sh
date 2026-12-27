@@ -1,5 +1,5 @@
 #!/bin/sh
-# Use ASTROCRAB to select the 0.6.3 executable of this checkout (the public v0.6.2 build also passes).
+# Use ASTROCRAB to select the 0.7.0 executable of this checkout (the public v0.6.2 build also passes).
 set -eu
 cd "$(dirname "$0")/../site"
 cli=${ASTROCRAB:-astrocrab}

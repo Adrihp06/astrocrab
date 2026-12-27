@@ -475,6 +475,38 @@ fn the_exposures_may_cross_midnight_and_ra_zero() {
 }
 
 #[test]
+fn archive_midpoints_keep_the_track_and_conflicting_clocks_exclude_an_exposure() {
+    let dir = scratch("archive");
+    let case = Case::new("archive", 17, 5, (150.0, 2.0)).mover(5.0, 40.0, 60.0);
+    let files = case.write(&dir);
+    let first = json(&files, &[]).1;
+    for (i, path) in files.iter().enumerate() {
+        let mut bytes = std::fs::read(path).unwrap();
+        let card = bytes.as_chunks_mut::<80>().0.iter_mut().find(|card| card.starts_with(b"DATE-OBS")).unwrap();
+        let line = format!("DATE_OBS= '{}' / midpoint UTC", utc(case.mid(i)));
+        card.copy_from_slice(format!("{line:<80}").as_bytes());
+        std::fs::write(path, bytes).unwrap();
+    }
+    let (code, timed) = json(&files, &[]);
+    assert_eq!(code, 0, "{timed:#}");
+    for i in 0..files.len() {
+        let time = &timed["exposures"][i]["time"];
+        assert_eq!(time["source"], "DATE_OBS");
+        assert_eq!(time["utc"], first["exposures"][i]["time"]["utc"]);
+    }
+    assert_eq!(candidates(&timed)[0]["motion"], candidates(&first)[0]["motion"]);
+    let mut bytes = std::fs::read(&files[1]).unwrap();
+    let card = bytes.as_chunks_mut::<80>().0.iter_mut().find(|card| card.starts_with(b"EXPTIME")).unwrap();
+    card.copy_from_slice(format!("{:<80}", "MJD_OBS = 58516.69 / midpoint UTC").as_bytes());
+    std::fs::write(&files[1], bytes).unwrap();
+    let (code, v) = json(&files, &[]);
+    assert_eq!(code, 2);
+    assert!(v["exposures"][1]["time"].is_null());
+    assert!(v["exposures"][1]["no_time_because"].as_str().unwrap().contains("disagree"));
+    assert_eq!(candidates(&v)[0]["exposures_in_track"], 4);
+}
+
+#[test]
 fn an_exposure_without_a_date_is_not_used_for_tracks_unless_the_times_are_supplied_and_said_so() {
     let dir = scratch("dates");
     let mut c = Case::new("dates", 17, 5, (150.0, 2.0)).mover(5.0, 40.0, 60.0);

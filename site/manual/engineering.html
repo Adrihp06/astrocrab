@@ -9,7 +9,7 @@
 <nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
 <a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
 <a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
-<div class="layout"><aside><strong>On this page</strong><a href="#follow-a-request">Follow a request</a><a href="#test-a-change">Test a change</a><a href="#reproduce-measurements">Reproduce measurements</a><a href="#keep-sources-healthy">Keep sources healthy</a><a href="#refresh-this-manual">Refresh this manual</a><a href="#releases">Releases</a></aside><main id="content"><p class="edition">Astrocrab 0.6.3</p><h1>Development &amp; tests</h1>
+<div class="layout"><aside><strong>On this page</strong><a href="#follow-a-request">Follow a request</a><a href="#test-a-change">Test a change</a><a href="#reproduce-measurements">Reproduce measurements</a><a href="#keep-sources-healthy">Keep sources healthy</a><a href="#refresh-this-manual">Refresh this manual</a><a href="#releases">Releases</a></aside><main id="content"><p class="edition">Astrocrab 0.7.0</p><h1>Development &amp; tests</h1>
 <h2 id="follow-a-request">Follow a request</h2>
 <p>Start in <code>src/main.rs</code>. Clap parses the command and dispatches local streams, TNS import, detection, cutouts and the viewer before the shared Tokio runtime. The other paths load source definitions and open the engine. Follow one position through these modules.</p>
 <div aria-label="Development &amp; tests table 1" class="scroll" role="region" tabindex="0"><table>
@@ -46,7 +46,7 @@
 </tr>
 </tbody>
 </table></div>
-<p>Read <a href="design.html">design decisions</a> and the <a href="crabfits.html">FITS reader</a> before changing contracts. The code is <a href="https://github.com/Adrihp06/astrocrab/blob/v0.6.2/LICENSE">MIT licensed</a>. Credit catalogue authors separately.</p>
+<p>Read <a href="design.html">design decisions</a> and the <a href="crabfits.html">FITS reader</a> before changing contracts. The code is <a href="https://github.com/Adrihp06/astrocrab/blob/v0.7.0/LICENSE">MIT licensed</a>. Credit catalogue authors separately.</p>
 <h2 id="test-a-change">Test a change</h2>
 <p>Install stable Rust with rustfmt and Clippy. From the matching checkout run the Linux CI commands. The recorded-answer tests can run offline once dependencies are cached. Cargo may need the network to fetch them first.</p>
 <pre><code class="language-sh">cargo fmt <span class="flag">--all</span> <span class="flag">--check</span>
@@ -72,7 +72,7 @@ systemctl <span class="flag">--user</span> enable <span class="flag">--now</span
 </code></pre>
 <p>The separate scripts/daily-check.sh requires authenticated gh, jq and ASTROCRAB_ISSUES_REPO. It can open and close GitHub issues. ASTROCRAB_BIN and ASTROCRAB_ROTATE override defaults. Use plain check for local diagnostics.</p>
 <h2 id="refresh-this-manual">Refresh this manual</h2>
-<p>Edit Markdown in docs and docs/manual. Refresh the captured help from the intended development executable before regenerating. See docs/site.md for build and offline checks. The manual describes Astrocrab 0.6.3. Its CLI help is captured from the build named by the integration, and <code>scripts/manual.py --verify</code> fails if the binary differs. Compare against the public 0.6.2 build with <code>--release</code>, which prints new and changed commands. The version string alone cannot prove binary provenance.</p>
+<p>Edit the Markdown in <code>docs</code> and <code>docs/manual</code>. Run <code>scripts/manual.py --capture DESKTOP --capture-server SERVER</code> and then <code>--verify DESKTOP --verify-server SERVER</code> on the same pair of builds. The server and desktop executables have different top-level and viewer help. See <code>docs/site.md</code> for the offline checks and <a href="https://github.com/Adrihp06/astrocrab/tree/v0.7.0/scripts/science">the science scripts</a> for reproducing the field results.</p>
 <h2 id="releases">Releases</h2>
 <p><code>.github/workflows/release.yml</code> builds seven archives, named exactly as in the <a href="install.html">install guide</a>. A push to main or to a <code>release/**</code> branch runs the whole workflow as a dry run; only a pushed <code>v*</code> tag publishes, with <code>contents: write</code> on the publish job alone. The <code>musl</code> builds are the server flavour; the others use <code>--features desktop</code>.</p>
 <ul>

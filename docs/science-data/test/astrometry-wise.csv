@@ -1,0 +1,9 @@
+survey,layout,status,pairs,dx,dy,error_x,error_y,offset,cross_rms,cross_p95
+wise,0,not_evaluable,,1.88118169,-2.22576274,,,,,
+wise,1,warning,,-1.99760334,-2.72879415,,,,,
+wise,2,warning,,2.43464812,1.60345413,,,,,
+wise,3,not_evaluable,,-1.46792984,2.02785175,,,,,
+wise,4,fail,10,0.3809175,1.00392655,-0.00071968,0.00105326,0.00127565,,
+wise,5,warning,,-1.06085347,-1.64353083,,,,,
+wise,6,not_evaluable,,-1.58120638,0.28647177,,,,,
+wise,7,warning,,1.5437379,-2.39621438,,,,,

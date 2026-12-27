@@ -5,7 +5,12 @@ astrocrab doctor m101.fits                           # the checks that need no r
 astrocrab doctor m101.fits --catalogue stars.csv     # also compare the WCS with these catalogued stars
 astrocrab doctor m101.fits --online                  # also ask the public services for the stars of the field
 astrocrab doctor m101.fits --catalogue stars.csv --json --report doctor.json
+astrocrab doctor cube.fits --part 1 --plane 2
 ```
+
+HDUs start at 0. Planes start at 1, with the third FITS axis varying first. The pixel checks inspect
+only that plane. Checksums cover the whole HDU. A sky coordinate coupled to a higher axis needs a
+multidimensional transform and cannot be verified with a two-dimensional WCS.
 
 `doctor` reads the image and never writes it. It is local by default: without `--catalogue` or `--online` no file but
 the image is read and the network is not touched. It runs eight checks and gives each one a status, the numbers behind it,
@@ -30,7 +35,7 @@ truncated image is a finding (`4`), not an error of the command.
 | Check | What is checked | Fails when | Warns when | Not evaluable when |
 |---|---|---|---|---|
 | `fits` | The file opens, has an image, the pixels can be read, `DATASUM` and `CHECKSUM` if the file has them | Not FITS, header or data truncated, no image, `DATASUM` disagrees with the data | `CHECKSUM` disagrees but the data are right (the header was edited) | |
-| `date` | `DATE-OBS` (with a time of day) and `MJD-OBS`, read as the other commands read them | No date, a date that is not one, one before 1950 or in the future | A day without a time, `MJD-OBS` and `DATE-OBS` further apart than the exposure | |
+| `date` | The observation time, its source and whether position lookups can use it | Absent or invalid time, an implausible date, conflicting archive times | Day without a time, disagreement between standard fields, a usable archive time only | |
 | `wcs` | The WCS is there, complete, inverts at the centre and the corners; pixel shape; keywords that contradict each other; the pointing keywords of the header against the WCS | No WCS, an incomplete one, one that does not invert | A pixel 1% longer on one axis, axes 0.5 degrees from square, a scale outside 0.01 to 100 arcseconds per pixel, CD and CDELT that disagree, SIP terms without `-SIP`, a pointing farther than the field is wide | A projection or frame this program does not read (only TAN, TAN-SIP, TPV, SIN and SIN-SIP in ICRS or J2000) |
 | `scale` | The scale of the WCS, the one the optics in the header give (`XPIXSZ`, `FOCALLEN`, `XBINNING`), and the one the catalogued stars give | No scale at all, the optics disagree by more than 10%, the catalogued stars give another scale | The WCS is 2, 3 or 4 times the optical scale and the header does not state that binning; only the optics give a scale | |
 | `stars` | Compact sources found by the same code as `detect`, and how many are usable | None usable, or the image cannot be measured (blank) | Fewer than 10 usable | |
@@ -48,6 +53,19 @@ change of scale or turn. `doctor` never applies it: apply it to a copy and run `
 `date` reads the date the way `identify` and `annotate` do (so a date `doctor` accepts is a date they use). Both keywords are
 shown. If they disagree by more than the exposure time, that is a warning. A date in the header is the file's own claim: it
 cannot be checked against the sky here.
+
+In 0.7.0, a WISE exposure with `MJD_OBS` or `DATE_OBS` alone
+gets a warning when its time can be read. In the JSON, `sequence_utc` and
+`sequence_keyword` show the time and keyword used by `moving` and `compare`.
+An explicit midpoint already includes the exposure correction. A pair of
+archive times must agree to within one second after the correction. A broken
+clock value, a conflict or an unsupported `TIMESYS` leaves the sequence time
+empty and fails the check. Standard observation keywords take precedence.
+
+`used_utc` and `used_keyword` stay empty for an archive-only time. Check the
+observing position before supplying a time to `identify` or `annotate`. For
+example, a geocentric prediction can miss a nearby asteroid observed from a
+spacecraft.
 
 The old form `dd/mm/yy` of old archives (HST FOS, FOC, HRS, UIT...) is read only as FITS 4.0 (4.4.2.2) defines it: day, month and a
 year of 1900 to 1999, with the hour of `TIME-OBS`, `UT` or `UTC-OBS`. Nothing else is guessed: not `mm/dd/yy`, not a 4-digit year, not
@@ -145,9 +163,9 @@ The verdict uses the lower bound of the largest displacement (the estimate minus
 
 * **The reference is not the truth.** Where the WCS and a catalogue disagree this check cannot say which one is wrong. It measures
   agreement between two independent lists of positions, one from the image and one from a catalogue.
-* **Proper motion is not applied.** Catalogue positions are used at their own epoch. Over a few years most stars move less than a
-  tenth of an arcsecond, and the few that move more are removed as outliers by the clipping; if the image and the catalogue are
-  decades apart, the offsets contain that motion.
+* **Epoch differences.** Stars with a full motion solution can be advanced to the image epoch.
+  Stars without one keep their supplied coordinates. See [position propagation and cross-validation](epochs.md)
+  for units and the date requirement.
 * **Detection centroids** are those of `detect`. A bias of its centroid (blends, bright neighbours) is not separated from an offset
   of the WCS. The positional error of the catalogue is read only if the file gives `error_arcsec`, and it is not added to the
   uncertainty: the scatter of the associations already contains it.

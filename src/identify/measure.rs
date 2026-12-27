@@ -48,9 +48,15 @@ fn round(v: f64, places: i32) -> f64 {
     (v * k).round() / k
 }
 
-pub fn measure(path: &str, image: &fits::Image, x: f64, y: f64, spp: f64, search: f64) -> Result<Measured, String> {
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
-    let file = crabfits::open(path).map_err(|e| e.to_string())?.threads(threads);
+pub fn measure(
+    file: &fits::Opened,
+    image: &fits::Image,
+    x: f64,
+    y: f64,
+    spp: f64,
+    search: f64,
+    threads: usize,
+) -> Result<Measured, String> {
     let data = file.image(image.part).map_err(|e| e.to_string())?;
     let shape = data.shape().to_vec();
     let [width, height, planes @ ..] = shape.as_slice() else { return Err("the part is not an image".into()) };
@@ -58,7 +64,7 @@ pub fn measure(path: &str, image: &fits::Image, x: f64, y: f64, spp: f64, search
     let (x0, x1) = (xi.saturating_sub(HALF), (xi + HALF + 1).min(*width));
     let (y0, y1) = (yi.saturating_sub(HALF), (yi + HALF + 1).min(*height));
     let mut ranges = vec![x0..x1, y0..y1];
-    ranges.extend(planes.iter().map(|_| 0..1));
+    ranges.extend(fits::plane_ranges(planes, image.plane)?);
     let mut pixels: Vec<f32> = data.region(&ranges).map_err(|e| e.to_string())?;
     let units = units(&image.header).map_err(|e| e.to_string())?;
     if let Some((offset, soft)) = units.arcsine {

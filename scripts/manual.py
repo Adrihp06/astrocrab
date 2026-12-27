@@ -17,18 +17,24 @@ src = docs / "manual"
 out = root / "site/manual"
 commands = json.loads((src / "commands.json").read_text())
 snapshot = src / "help.json"
+server_snapshot = src / "help-server.json"
 repo = "https://github.com/Adrihp06/astrocrab"
-VERSION = "0.6.3"
+VERSION = tomllib.loads((root / "Cargo.toml").read_text())["package"]["version"]
 TAG = "v" + VERSION
 
 
 def capture(binary, release=False):
     data = {}
+    if not release:
+        actual = subprocess.check_output([binary, "--version"], text=True).strip()
+        if actual != "astrocrab " + VERSION:
+            raise ValueError(f"Expected astrocrab {VERSION}, got {actual}")
     for cmd in commands:
         args = [*cmd.split(), "help" if cmd.endswith("help") else "--help"]
         try:
+            # clap uses argv[0] in Usage. Keep this stable for renamed CI builds.
             data[cmd] = subprocess.check_output(
-                [binary, *args], text=True, stderr=subprocess.DEVNULL
+                ["astrocrab", *args], executable=binary, text=True, stderr=subprocess.DEVNULL
             )
         except subprocess.CalledProcessError:
             if not release:
@@ -64,9 +70,10 @@ def md(source):
 groups = {
     "Start here": {
         "install": "Install & update",
-        "release-notes": "Release notes 0.6.3",
+        "release-notes": f"Release notes {VERSION}",
         "guide": "Guided tutorial",
         "desktop": "Desktop viewer",
+        "night": "Practice with five frames",
         "view-example": "Offline view example",
         "workflow": "Observing workflows",
         "tutorial": "Practice with FITS",
@@ -79,6 +86,15 @@ groups = {
         "operations": "Configuration & errors",
         "catalogues": "Catalogue coverage",
         "answers": "Verdicts & hosts",
+    },
+    "Observing runs": {
+        "series": "Blink, measure and save",
+        "investigate": "Check a candidate",
+        "epochs": "Positions at image time",
+        "photometry": "Differential photometry",
+        "deep": "Low surface brightness",
+        "science-validation": "Recovery and false alarms",
+        "science-controls": "Test protocol",
     },
     "Images & tables": {
         "detect": "Source detection",
@@ -104,6 +120,7 @@ groups = {
         "design": "Architecture & methods",
         "crabfits": "FITS reader",
         "readers": "Reader comparison",
+        "reader-latency": "FITS timings on one CPU",
         "benchmark": "Benchmarks",
         "hosts": "Host samples",
     },
@@ -111,6 +128,7 @@ groups = {
 pages = {"index": "User manual"}
 for group in groups.values():
     pages.update(group)
+pages["reader-methods"] = "Reproducing the FITS timings"
 pages.update({cli(c): "astrocrab " + c for c in commands if c})
 
 
@@ -175,16 +193,32 @@ def catalogues():
     <tbody>{"".join(rows)}</tbody></table><h2 id="definitions">Source definitions</h2>{"".join(definitions)}"""
 
 
+def server_differences(executable, desktop):
+    server = capture(executable)
+    differences = {cmd: output for cmd, output in server.items() if output != desktop[cmd]}
+    if set(differences) != {"", "view"} or "native window (this build)" in differences["view"]:
+        raise ValueError(f"Unexpected differences in server help: {list(differences)}")
+    return differences
+
+
 def body(key, help_data):
     if key == "index":
         return f"""<p class="lead">Start with a FITS image, a sky position or a list of detections.
         Follow the <a href="guide.html">guided tutorial</a> or look up a command and its output.</p>
-        <p class="notice">This manual describes Astrocrab {VERSION}. See the
-        <a href="release-notes.html">release notes</a> for what is new since 0.6.2.</p>""" + menu()
+        <p>To study a sequence, <a href="night.html">practice with five exposures</a>.
+        For changes in Astrocrab {VERSION}, see the <a href="release-notes.html">release notes</a>.</p>""" + menu()
     if key == "catalogues":
         return catalogues()
     if key.startswith("cli"):
         cmd = next(c for c in commands if cli(c) == key)
+        alternate = json.loads(server_snapshot.read_text()).get(cmd)
+        server_help = ""
+        if alternate:
+            server_help = (
+                '<details><summary>Server build help</summary><pre><code class="language-text">'
+                + escape(re.sub(r" +$", "", alternate, flags=re.MULTILINE))
+                + "</code></pre></details>"
+            )
         example, note = commands[cmd]
         children = {
             cli(c): c for c in commands if c and (not cmd or c.startswith(cmd + " "))
@@ -198,6 +232,7 @@ def body(key, help_data):
             + '</code></pre><h2 id="help">Command help</h2><pre><code class="language-text">'
             + escape(re.sub(r" +$", "", help_data[cmd], flags=re.MULTILINE))
             + "</code></pre>"
+            + server_help
         )
     if (src / (key + ".html")).exists():
         intro = ""
@@ -211,27 +246,22 @@ def body(key, help_data):
     path = {
         "hosts": docs / "hosts/README.md",
         "crabfits": root / "crabfits/README.md",
+        "reader-methods": root / "scripts/reader-ab/README.md",
     }.get(key, src / (key + ".md"))
     if not path.exists():
         path = docs / path.name
     text = path.read_text()
-    if key == "crabfits":
-        text = text.replace(
-            "## Is it fast?",
-            "## Is it fast? Earlier table, kept as history\n\n"
-            "**Historical.** The table below mixes image sizes, and compares a Rust reader "
-            "with CFITSIO reached through a Python link and with C called directly. It is kept "
-            "so the earlier numbers can be traced. The reference for reader performance is the "
-            "[reader comparison](readers.html), with its method, files, versions and downloadable results.\n",
-            1,
-        )
     result = md(text)
     if key == "crabfits":
         result = (
-            '<p class="notice">For measured reading times against other readers, '
-            'with the exact files, cache state, pixel equivalence and limits, see the '
-            '<a href="readers.html">reader comparison</a>. The table in the section '
-            'below is historical.</p>' + result
+            '<p class="notice">See the <a href="readers.html">published comparison</a> '
+            'and the <a href="reader-latency.html">one-thread study of FITS reading</a>. '
+            'The 8192 × 8192 table below is historical.</p>' + result
+        )
+    if key in {"reader-latency", "reader-methods"}:
+        result = (
+            '<p>These measurements compare 0.6.3 with the reader changes now available in '
+            f'{VERSION}. Timings are from the development study.</p>' + result
         )
     if key == "hosts":
         for name in ["development", "test"]:
@@ -247,12 +277,34 @@ def render(key, title, help_data):
         url = a["href"]
         if url == "https://crates.io/crates/fits-well":
             a["href"] = "https://docs.rs/fits-well"
+        elif key == "reader-latency" and url.startswith("reader-latency-data/"):
+            assert re.fullmatch(r"reader-latency-data/[a-z_]+\.(csv|json)", url), url
+            target = out / url
+            target.parent.mkdir(exist_ok=True)
+            target.write_bytes((docs / url).read_bytes())
+            a["download"] = target.name
+        elif key in {"reader-latency", "reader-methods"} and url in {"next-steps.md", "../readers/"}:
+            # These paths refer to the current source checkout.
+            code = content.new_tag("code")
+            code.string = "docs/next-steps.md" if url == "next-steps.md" else "scripts/readers/"
+            a.replace_with(a.get_text() + " in ", code)
         elif not url.startswith("http"):
             a["href"] = {
                 "../crabfits": "crabfits.html",
+                "view-native.md": "desktop.html",
+                "../scripts/science/": f"{repo}/tree/{TAG}/scripts/science",
+                "science-data/": f"{repo}/tree/{TAG}/docs/science-data",
+                "series-data/": f"{repo}/tree/{TAG}/docs/series-data",
+                "../docs/reader-latency.md": "reader-latency.html",
+                "../../docs/reader-latency.md": "reader-latency.html",
+                "../scripts/reader-ab/README.md": "reader-methods.html",
+                "../scripts/compare_real_nemesis.py": f"{repo}/blob/{TAG}/scripts/compare_real_nemesis.py",
+                "../scripts/moving_real_nemesis.py": f"{repo}/blob/{TAG}/scripts/moving_real_nemesis.py",
+                "../moving_real_nemesis.py": f"{repo}/blob/{TAG}/scripts/moving_real_nemesis.py",
+                "site.md": "../sky.fits",
                 "hosts": "hosts.html",
                 "../scripts/transits_exact.py": repo
-                + "/blob/v0.6.2/scripts/transits_exact.py",
+                + f"/blob/{TAG}/scripts/transits_exact.py",
             }.get(url, url.replace(".md", ".html"))
     for i, t in enumerate(content.select("table")):
         for j, th in enumerate(t.select("thead th")):
@@ -329,14 +381,22 @@ if __name__ == "__main__":
         "--verify", help="compare complete help against this development binary"
     )
     parser.add_argument(
-        "--release", help="compare against the public v0.6.2 binary and print the differences"
+        "--release", help="compare against a released binary and print the differences"
     )
+    parser.add_argument("--capture-server", help="capture differences for the server build")
+    parser.add_argument("--verify-server", help="compare all entries with a server build")
     args = parser.parse_args()
     if args.capture:
         snapshot.write_text(json.dumps(capture(args.capture), indent=2) + "\n")
     data = json.loads(snapshot.read_text())
     if args.verify:
         assert data == capture(args.verify), "Development help has changed"
+    if args.capture_server:
+        delta = server_differences(args.capture_server, data)
+        server_snapshot.write_text(json.dumps(delta, indent=2) + "\n")
+    if args.verify_server:
+        saved = json.loads(server_snapshot.read_text())
+        assert saved == server_differences(args.verify_server, data), "Server help has changed"
     if args.release:
         public = capture(args.release, True)
         print("new since public:", ", ".join(c for c in data if c not in public))

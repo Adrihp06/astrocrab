@@ -9,7 +9,7 @@
 <nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
 <a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
 <a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
-<div class="layout"><aside><strong>On this page</strong><a href="#what-it-does-and-does-not-do">What it does and does not do</a><a href="#the-page">The page</a><a href="#joining-a-saved-point-report-identify-filejson">Joining a saved point report: --identify FILE.json</a><a href="#what-the-file-keeps-from-your-machine">What the file keeps from your machine</a><a href="#size-speed-and-limits">Size, speed and limits</a><a href="#tests">Tests</a></aside><main id="content"><p class="edition">Astrocrab 0.6.3</p><h1>Browser view page</h1>
+<div class="layout"><aside><strong>On this page</strong><a href="#what-it-does-and-does-not-do">What it does and does not do</a><a href="#the-page">The page</a><a href="#joining-a-saved-point-report-identify-filejson">Joining a saved point report: --identify FILE.json</a><a href="#what-the-file-keeps-from-your-machine">What the file keeps from your machine</a><a href="#size-speed-and-limits">Size, speed and limits</a><a href="#tests">Tests</a></aside><main id="content"><p class="edition">Astrocrab 0.7.0</p><h1>Browser view page</h1>
 <p><code>astrocrab view photo.fits</code> writes one local HTML page and opens it in your default browser. The page shows the image, the sources
 that <code>detect</code> measures in it and, if you give it a saved catalogue, the objects that the catalogue lists there. You can zoom to a
 point, pan, invert the brightness, hide the detections or the catalogue objects, choose a source by name or by click, and copy the
@@ -122,6 +122,10 @@ command to copy.</p>
 its centroid; <code>Copy for pixel</code> (shown when a pixel was clicked) gives the pixel that was clicked; both are listed under "Command and coordinates". It runs as copied, from the folder that holds the image (the
 page keeps the file name only). The file name is quoted for a shell; if it has characters that cannot be quoted safely (a line
 break, a control character) no command is offered.</p>
+<p>The HTML page always works offline. A copied command is a separate CLI invocation.
+Both copy buttons preserve any explicit <code>--offline</code>
+and <code>--threads N</code> options passed to <code>view</code>. Without <code>--offline</code>, running
+<code>identify</code> can contact public catalogues.</p>
 <h2 id="joining-a-saved-point-report-identify-filejson">Joining a saved point report: <code>--identify FILE.json</code></h2>
 <p><code>identify --report FILE.json</code> saves what the services said about one point. <code>view</code> can show it in the field, on the source it was
 made for. A report is joined only after these checks, and is refused, with the reason on the page and in the notes, otherwise:</p>

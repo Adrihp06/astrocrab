@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reproducing the FITS timings — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><aside><strong>On this page</strong><a href="#inputs-and-reference">Inputs and reference</a><a href="#timings">Timings</a><a href="#other-readers">Other readers</a><a href="#commands-and-window">Commands and window</a></aside><main id="content"><p class="edition">Astrocrab 0.7.0</p><h1>Reproducing the FITS timings</h1>
+<p>These measurements compare 0.6.3 with the reader changes now available in 0.7.0. Timings are from the development study.</p><p>Run these commands from the repository root in Bash on Linux. See the <a href="reader-latency.html">results and limitations</a>. The A/B tests need a checkout with the v0.6.3 tag, stable Rust, Git, tar, taskset and Python 3.11 or later. This run used Python 3.14.5, NumPy 2.5.5 and fitsio 1.4.2 with CFITSIO 4.060. Use an empty working directory on a filesystem with room for builds, about 325 MiB of inputs and a temporary copy of one decoded image. Choose allowed CPU numbers for this host. See <code>lscpu -e=CPU,CORE</code> for physical core IDs.</p>
+<h2 id="inputs-and-reference">Inputs and reference</h2>
+<p>Set <code>WISE</code> to the directory containing the W2 Level 1b frames identified in <a href="https://github.com/Adrihp06/astrocrab/blob/v0.7.0/scripts/moving_real_nemesis.py">the 128 Nemesis example</a>. The reader tests use <a href="https://irsa.ipac.caltech.edu/ibe/data/wise/merge/merge_p1bm_frm/9r/02659r/140/02659r140-w2-int-1b.fits">one exposure from IRSA</a>. The time and motion checks use all four. To run only synthetic tests, omit both arguments after <code>"$D/data"</code> in the fixture command. Use the WISE frames already on disk. The regression checks below run without remote catalogue queries.</p>
+<pre><code class="language-bash">set -euo pipefail
+export D="$HOME/.cache/reader-trial"
+mkdir -p "$(dirname "$D")"
+mkdir "$D"
+mkdir "$D/tmp"
+export TMPDIR="$D/tmp" P95="$D" READER_AB_CPUS=0,2,4,6
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 RAYON_NUM_THREADS=1
+cpu=8
+S=scripts/reader-ab
+field=02659r140-w2-int-1b.fits
+python3 -I "$S/fixtures.py" "$D/data" "$WISE/$field" site/sky.fits &gt; "$D/inputs.txt"
+REF=v0.6.3 bash "$S/build.sh"
+pair=("$D/bin/reader-ab-ref" "$D/bin/reader-ab-cand")
+for cpus in "$cpu" "$READER_AB_CPUS"; do
+  python3 -I "$S/pixels.py" "$D/data" "${pair[@]}" "$cpus" &gt; "$D/pixels-$cpus.csv"
+done
+cmp "$D/pixels-$cpu.csv" "$D/pixels-$READER_AB_CPUS.csv"
+</code></pre>
+<p>Headers written by CFITSIO may include a time stamp. Compare the pixel digests as well as the file manifest. The compressed reference is the restored image. A lossy decoder cannot be checked against the unquantized data. The separate edge test uses an independent CFITSIO writer and reader, odd dimensions, cuts across tile boundaries and several planes of a cube.</p>
+<pre><code class="language-bash">CARGO_TARGET_DIR="$D/demo" cargo build <span class="flag">--locked</span> <span class="flag">--release</span> <span class="flag">-p</span> crabfits <span class="flag">--example</span> dump
+for cpus in "$cpu" "$READER_AB_CPUS"; do
+  taskset <span class="flag">-c</span> "$cpus" python3 <span class="flag">-I</span> "$S/edges.py" "$D/demo/release/examples/dump" "$D/tmp" &gt; "$D/edges-$cpus.csv"
+done
+cmp "$D/edges-$cpu.csv" "$D/edges-$READER_AB_CPUS.csv"
+</code></pre>
+<h2 id="timings">Timings</h2>
+<p>The reader uses the available CPU count inside its taskset. The order alternates ABBA and BAAB. Each letter starts a fresh process. Warm the page cache by reading the bytes first and keep the first reading separate within every process. Leave host memory settings and shared caches alone. The summary gives latency in milliseconds, memory in MiB and the number of blocks with a lower candidate median. The single-read run is for memory. For tail latency use the longer runs.</p>
+<pre><code class="language-bash">measure_pair() {
+  local name=$1
+  shift
+  python3 <span class="flag">-I</span> "$S/matrix.py" "$D/data" "$D/$name" "${pair[@]}" "$@"
+}
+types='^s_(i16_(plain|bscale_blank|rice_rows|rice_t128|hcompress|gzip1)|f32_(plain|rice_q4|gzip2_lossless)|u16_bzero|u16_rice)\.fits(\.fz)?$'
+measure_pair full <span class="flag">--cpu</span> "$cpu" <span class="flag">--blocks</span> 12 <span class="flag">--reps</span> 11
+python3 <span class="flag">-I</span> "$S/faults.py" "$D/full" &gt; "$D/faults.csv"
+python3 <span class="flag">-I</span> "$S/check_blocks.py" "$D/full" &gt; "$D/sensitivity.csv"
+measure_pair isolated <span class="flag">--cpu</span> "$cpu" <span class="flag">--blocks</span> 3 <span class="flag">--reps</span> 1
+measure_pair crops <span class="flag">--cpu</span> "$cpu" <span class="flag">--blocks</span> 10 <span class="flag">--reps</span> 9 <span class="flag">--mode</span> center256 <span class="flag">--match</span> '^(?!.*\.gz$)'
+measure_pair reuse <span class="flag">--cpu</span> "$cpu" <span class="flag">--blocks</span> 8 <span class="flag">--reps</span> 9 <span class="flag">--mode</span> into <span class="flag">--match</span> "($types)|(^02659.*fits$)"
+measure_pair four <span class="flag">--cpu</span> "$READER_AB_CPUS" <span class="flag">--blocks</span> 6 <span class="flag">--reps</span> 7 <span class="flag">--match</span> "$types"
+measure_pair repeat <span class="flag">--cpu</span> "$READER_AB_CPUS" <span class="flag">--blocks</span> 24 <span class="flag">--reps</span> 11 <span class="flag">--match</span> '^s_(i16_plain|f32_plain|u16_bzero)\.fits$'
+</code></pre>
+<p>The optional shared-binary control uses both readers in the same build. The OS starts each variant by a different hard link to that executable. Keep the CPU and measurement code unchanged. The control checks the sensitivity of results to binary layout.</p>
+<pre><code class="language-bash">python3 <span class="flag">-I</span> "$S/paired.py" "$D/paired"
+pair=("$D/paired/reader-ab-ref" "$D/paired/reader-ab-cand")
+python3 <span class="flag">-I</span> "$S/pixels.py" "$D/data" "${pair[@]}" "$cpu" &gt; "$D/paired-pixels.csv"
+cmp "$D/pixels-$cpu.csv" "$D/paired-pixels.csv"
+measure_pair shared <span class="flag">--cpu</span> "$cpu" <span class="flag">--blocks</span> 6 <span class="flag">--reps</span> 7 <span class="flag">--match</span> 'gzip|\.gz$|rice_rows|i16_plain|f32_plain'
+</code></pre>
+<p>The <code>repeat</code> run above is a second set of four-core tests. Run <code>python3 -I "$S/check_blocks.py" "$D/repeat"</code> to calculate the range of median and p95 changes when leaving out one block at a time.</p>
+<h2 id="other-readers">Other readers</h2>
+<p>The comparison uses the reader harness in <code>scripts/readers/</code> with its own Rust lockfile and identical, freshly allocated output types for all eligible readers. Use the same Python environment with Astropy 8.0.3. On a Debian machine with the development libraries for CFITSIO, Gnuastro and WCSLIB available in the system paths, the following commands build only the runners this study needs. The measurements used the Debian 4.6.2 and 0.23 libraries. The driver also accepts extracted Debian libraries under <code>$D/gnuastro-root</code>.</p>
+<pre><code class="language-bash">ln <span class="flag">-s</span> "$(python3 <span class="flag">-I</span> <span class="flag">-c</span> 'import sys; print(sys.prefix)')" "$D/venv"
+CARGO_TARGET_DIR="$D/tools" cargo build <span class="flag">--locked</span> <span class="flag">--release</span> <span class="flag">--manifest-path</span> scripts/readers/rust/Cargo.toml
+cp "$D/tools/release/readers-harness" "$D/bin/"
+cc <span class="flag">-O2</span> scripts/readers/c/rsswrap.c <span class="flag">-o</span> "$D/bin/rsswrap"
+cc <span class="flag">-O3</span> <span class="flag">-DNDEBUG</span> -DENGINE='"cfitsio-debian"' scripts/readers/c/cfitsio_runner.c <span class="flag">-lcfitsio</span> <span class="flag">-lm</span> <span class="flag">-o</span> "$D/bin/cfitsio_debian_runner"
+cc <span class="flag">-O3</span> scripts/readers/c/gnuastro_runner.c <span class="flag">-lgnuastro</span> <span class="flag">-lm</span> <span class="flag">-o</span> "$D/bin/gnuastro_runner"
+python3 <span class="flag">-I</span> "$S/contrast.py" "$D" "$D/data" "$D/contrast" <span class="flag">--cpu</span> "$cpu" <span class="flag">--blocks</span> 6 <span class="flag">--reps</span> 8 <span class="flag">--match</span> '(^s_.*fits(\.fz|\.gz)?$)|(^02659.*fits$)'
+</code></pre>
+<p>The table covers passing readers only. Check <code>contrast/summary.csv</code> for excluded cases and <code>contrast/samples.csv</code> for the timing of each repetition. All validators run outside the timed part. A reader must supply every physical float32 value in the expected order.</p>
+<h2 id="commands-and-window">Commands and window</h2>
+<p>Set <code>BASE</code> and <code>TEST</code> to absolute paths to the 0.6.3 and development executables, built with <code>cargo build --release --locked</code> on the same machine. The CLI comparison uses the rsswrap executable built above. Set <code>DESKTOP_BASE</code> and <code>DESKTOP_TEST</code> to the corresponding executables built with <code>--features desktop</code>. The window tests need a fresh Xvfb with no window manager, X11 tools including xwd, xdotool and xclip, and a software OpenGL driver. Node generates the same seeded field used in the browser tests.</p>
+<pre><code class="language-bash">taskset <span class="flag">-c</span> "$cpu" python3 <span class="flag">-I</span> "$S/wise.py" "$BASE" "$TEST" "$WISE"
+python3 <span class="flag">-I</span> "$S/cli.py" "$BASE" "$TEST" "$D/bin/rsswrap" "$D/data/$field.gz" "$D/commands.csv" 30 "$cpu" <span class="flag">--wise</span>
+node scripts/view-browser-check.cjs <span class="flag">--field-only</span> "$D/data/big3900.fits"
+export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe LP_NUM_THREADS=2
+display=(xvfb-run <span class="flag">-a</span> <span class="flag">-s</span> '-screen 0 1600x1000x24' taskset <span class="flag">-c</span> "$READER_AB_CPUS" python3 -I)
+"${display[@]}" "$S/window.py" "$DESKTOP_TEST" "$D/window" <span class="flag">--pending</span> "$D/data/s_i16_plain.fits"
+"${display[@]}" "$S/zoom.py" "$DESKTOP_BASE" "$DESKTOP_TEST" "$D/zoom" <span class="flag">--square</span> 4096 "$D/data/s_i16_plain.fits" <span class="flag">--square</span> 3900 "$D/data/big3900.fits"
+"${display[@]}" "$S/paint.py" "$DESKTOP_BASE" "$DESKTOP_TEST" "$D/paint" "$D/data/s_i16_plain.fits" site/sky.fits "$WISE/$field" "$D/data/big3900.fits" <span class="flag">--blocks</span> 5
+</code></pre>
+<p>The window checks compare the time of the first frame that contains a non-uniform field with that of the measured view and its inspector. The caller captures the displayed area with xwd, including capture time in both numbers. Wait for one warm-up per version and ten measured launches per version and image. Keep the window manager, screen size, software renderer and CPU allocation fixed.</p>
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

@@ -9,7 +9,7 @@
 <nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
 <a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
 <a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
-<div class="layout"><aside><strong>On this page</strong><a href="#verify-the-frame">Verify the frame</a><a href="#investigate-a-point">Investigate a point</a><a href="#review-a-single-exposure">Review a single exposure</a><a href="#work-offline">Work offline</a><a href="#review-a-deep-field-with-care">Review a deep field with care</a></aside><main id="content"><p class="edition">Astrocrab 0.6.3</p><h1>Observing workflows</h1>
+<div class="layout"><aside><strong>On this page</strong><a href="#verify-the-frame">Verify the frame</a><a href="#investigate-a-point">Investigate a point</a><a href="#review-a-single-exposure">Review a single exposure</a><a href="#work-offline">Work offline</a><a href="#review-a-deep-field-with-care">Review a deep field with care</a></aside><main id="content"><p class="edition">Astrocrab 0.7.0</p><h1>Observing workflows</h1>
 <h2 id="verify-the-frame">Verify the frame</h2>
 <p>Start with the <a href="../index.html#tutorial">four-step FITS tutorial</a> to inspect a real image, read its CSV and look up detection d6. This guide continues with the image metadata and your own exposures.</p>
 <p>Download <a href="../sky.fits">sky.fits</a>, a real 256 × 256 r-band <a href="https://www.legacysurvey.org/viewer/fits-cutout?ra=150.1&amp;dec=2.2&amp;layer=ls-dr10&amp;pixscale=0.262&amp;size=256&amp;bands=r">Legacy Surveys DR10 cutout</a>. Credit <strong>Legacy Surveys / D. Lang (Perimeter Institute)</strong>. The viewer supplied the cropped sky image. The FITS download is unchanged. See <a href="https://www.legacysurvey.org/acknowledgment/">terms</a> and <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
@@ -48,7 +48,8 @@ echo '{"id":"star","tic":307210830,"period_days":3.69,"epoch":1356.2,"epoch_syst
 </code></pre>
 <p>Read each header before the results. Check freshness, snapshot, per-line errors and source problems. <a href="local-match.html">Position matching</a> cannot exclude a Gaia star. <a href="local-transits.html">Transit comparison</a> can agree with a false positive. For a retrospective study use <a href="known-at.html">TNS history</a>.</p>
 <h2 id="review-a-deep-field-with-care">Review a deep field with care</h2>
-<p>A faint source in a deep image tempts a conclusion. Slow down, because each of these alone is a common cause of a false signal:</p>
+<p>For compact sources, inspect <a href="investigate.html">repetitions</a> across dithered frames and use <a href="photometry.html">photometry</a> at the same sky position. Compare measurements in the same passband. For extended features, map <a href="deep.html">diffuse light</a> and inspect both signs at several sky scales. Try <a href="night.html">the offline lesson</a> first.</p>
+<p>A missing catalogue entry has many possible causes. Check the following before assigning significance.</p>
 <ol>
 <li><strong>Run <a href="doctor.html">doctor</a>.</strong> A wrong date, scale or WCS moves every position. Look at saturation and empty zones.</li>
 <li><strong>Check the subtraction.</strong> A residual from <a href="compare.html">compare</a> is calibrated against its own noise, but the reference has its own

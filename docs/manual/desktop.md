@@ -1,6 +1,8 @@
 Open a FITS image in a native window to inspect a point of light and see which catalogues list an object nearby.
 Astrocrab measures sources locally. Each catalogue supplies its own names and classifications.
 
+For more than one exposure, try the [five-frame lesson](night.html). The [series controls](series.html) cover the image list, HDUs, cube planes, blink, contrast, the ruler, aperture measurements, exports and reopening a saved session. To inspect extended light, load a [diffuse footprint](deep.html#try-the-example).
+
 ## Start
 
 ```sh
@@ -14,6 +16,18 @@ Download [sky.fits](../sky.fits) and run the command in the folder where you sav
 3. Press `Ctrl+E` to save the selection in `sky.selection.json` in your current folder. A second save uses `sky.selection-1.json` if the first file already exists.
 
 To try the first and last steps without any network access, start with `astrocrab view sky.fits --offline`. To query the whole field at startup, use `--online`.
+
+A large field can appear while Astrocrab measures
+its sources. **Preview** marks a sampled image. A faint star can fall between
+samples. Wait for the controls before inspecting a point. Press Esc to close
+the preview. `--threads 1` limits reading and measurement to one thread, including
+the local `identify` command behind Query. When zoomed out, the viewer combines
+display samples that fit under one screen pixel. Use **1:1** for detail.
+The coordinates and values in the inspector always refer to the FITS image.
+
+**Copy command** and the command in the saved selection
+keep any `--offline` and `--threads N` options you supplied.
+See the [desktop measurements](reader-latency.html#desktop-window).
 
 ![The native window of Astrocrab showing sky.fits with source d6 selected: the image on the left and, on the right, the Query services button and the rows of a saved answer from DELVE, NED and Legacy.](../desktop-view.png)
 
@@ -33,7 +47,7 @@ A fresh query may give different results. To reopen your own catalogue answers, 
 | Windows x86_64 | yes |
 | Linux x86_64 and ARM64, `unknown-linux-musl` | no: command line and HTML page only |
 
-`cargo install --git https://github.com/Adrihp06/astrocrab --tag v0.6.3 --locked --features desktop astrocrab` builds the desktop
+`cargo install --git https://github.com/Adrihp06/astrocrab --tag v0.7.0 --locked --features desktop astrocrab` builds the desktop
 version. The same command without `--features desktop` builds the version for servers. See [Install & update](install.html).
 Check what you have with `astrocrab view --help`.
 
@@ -87,6 +101,10 @@ The [browser page](view.html) has its own controls.
 | `Q` | Query catalogues for the selection |
 | `Ctrl+C` | Copy coordinates |
 | `Ctrl+E` | Save the selection as JSON |
+| `Ctrl+S` | Save the session for `--session` |
+| Page Down / Page Up | Next or previous exposure in a folder |
+| `B` | Blink with the previous image |
+| `R` | Measure a separation |
 | `?` | Show keyboard and mouse controls |
 | Esc | Cancel a query or clear the selection |
 
@@ -132,4 +150,4 @@ Alternatives: the [browser page](view.html), [annotate](annotate.html) for a PNG
 
 ## Command help
 
-See the generated [view help](cli-view.html), which is captured from the command line of this release.
+See the [view help](cli-view.html) captured from Astrocrab 0.7.0.

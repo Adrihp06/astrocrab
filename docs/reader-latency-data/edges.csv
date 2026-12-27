@@ -1,0 +1,16 @@
+case,crops,values,differences
+plain,23,526524,0
+members,23,526524,0
+rice,23,526524,0
+rice-u16,23,526524,0
+rice-i32,23,526524,0
+quantized,23,526524,0
+hcompress,23,526524,0
+mask,23,526524,0
+gzip1,23,526524,0
+gzip2-i16,23,526524,0
+gzip2-i32,23,526524,0
+gzip2-float,23,526524,0
+cube-plain,23,1076646,0
+cube-RICE,23,1076646,0
+cube-GZIP_2,23,1076646,0

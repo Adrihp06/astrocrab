@@ -27,6 +27,29 @@ impl Sky {
         if !h.has("CTYPE1") {
             return Err(Error::Request("the image does not say where it points (no CTYPE1)".into()));
         }
+        for key in ["CUNIT1", "CUNIT2"] {
+            if !matches!(text(key).trim().to_ascii_lowercase().as_str(), "" | "deg" | "degree" | "degrees") {
+                return unsupported(format!("{key} is not in degrees"));
+            }
+        }
+        // A 2D WCS cannot account for changes in sky coordinates along
+        // another axis. Use the logical axes for tile-compressed images.
+        let axis_key = if h.is_true("ZIMAGE") { "ZNAXIS" } else { "NAXIS" };
+        let axes = h.size(axis_key)?.unwrap_or(2);
+        if axes > 999 {
+            return damaged("too many WCS axes");
+        }
+        for i in 3..=axes {
+            for j in 1..=2 {
+                for key in [format!("CD{j}_{i}"), format!("PC{j}_{i}"), format!("PC{j:03}{i:03}")] {
+                    if n(&key)?.is_some_and(|x| x != 0.) {
+                        return unsupported(format!(
+                            "{key} couples a sky coordinate to the cube axis. A 2D WCS is unsafe here"
+                        ));
+                    }
+                }
+            }
+        }
         let types = [text("CTYPE1"), text("CTYPE2")];
         let swapped = types[0].starts_with("DEC-");
         let (ra, dec) = if swapped { (&types[1], &types[0]) } else { (&types[0], &types[1]) };

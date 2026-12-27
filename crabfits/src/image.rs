@@ -8,6 +8,8 @@ use crate::tiles::Tiles;
 use std::ops::Range;
 
 const CHUNK: usize = 256 * 1024;
+// Group nearby rows, but cap the scratch space used for the gaps between them.
+const ROW_CHUNK: usize = 64 * 1024;
 
 /// An image of any number of axes, compressed or not. Nothing is read until pixels are asked for.
 ///
@@ -194,29 +196,31 @@ impl<'a, S: ReadAt + ?Sized> Image<'a, S> {
                 Ok(())
             })?;
         } else {
+            // Along the first outer axis which varies, neighbouring lines
+            // always have the same stride. Compute their offsets directly,
+            // keeping reads within the span even for planes of a cube.
+            let (span, pitch) =
+                outer.iter().find_map(|(r, p)| (r.len() > 1).then_some((r.len(), *p))).expect("more than one line");
+            let first = place(0);
+            let per_read = if pitch - line <= line.max(4096 / each) {
+                1 + (ROW_CHUNK / each).saturating_sub(line) / pitch
+            } else {
+                1
+            };
             let share = lines.div_ceil(threads * 4).max((CHUNK / each).div_ceil(line));
             let jobs: Vec<_> = out.chunks_mut(share * line).enumerate().collect();
             parallel::run(threads, jobs, Vec::new, |buffer, (i, out)| {
                 let mut rest = out;
                 let mut l = i * share;
                 while !rest.is_empty() {
-                    // Lines close to each other are read at once, with what lies between them.
-                    let first = place(l);
-                    let mut places = vec![first];
-                    while places.len() * line < rest.len() {
-                        let p = place(l + places.len());
-                        let gap = p.wrapping_sub(places[places.len() - 1] + line);
-                        if gap > line.max(4096 / each) || (p + line - first) * each > CHUNK {
-                            break;
-                        }
-                        places.push(p);
+                    let at = if span == lines { first + l * pitch } else { place(l) };
+                    let n = if per_read == 1 { 1 } else { per_read.min(span - l % span).min(rest.len() / line) };
+                    let (now, later) = rest.split_at_mut(n * line);
+                    read(buffer, at, (n - 1) * pitch + line)?;
+                    for (row, o) in buffer.chunks(pitch * each).zip(now.chunks_mut(line)) {
+                        note(turn(&row[..line * each], o, &self.scaling));
                     }
-                    let (now, later) = rest.split_at_mut(places.len() * line);
-                    read(buffer, first, places[places.len() - 1] + line - first)?;
-                    for (p, o) in places.iter().zip(now.chunks_mut(line)) {
-                        note(turn(&buffer[(p - first) * each..][..line * each], o, &self.scaling));
-                    }
-                    l += places.len();
+                    l += n;
                     rest = later;
                 }
                 Ok(())

@@ -74,6 +74,47 @@ impl Position {
     }
 }
 
+/// Catalogue astrometry. The east component includes cos(dec). The catalogue
+/// position is immutable so reading a saved report never applies the shift twice.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
+pub struct Motion {
+    pub reference: Position,
+    pub ref_epoch: f64,
+    pub pmra: f64,
+    pub pmdec: f64,
+}
+
+impl Motion {
+    pub fn from_columns(
+        reference: Position,
+        epoch: Option<f64>,
+        east: Option<f64>,
+        north: Option<f64>,
+    ) -> Result<Option<Self>, String> {
+        if east.is_none() && north.is_none() {
+            return Ok(None);
+        }
+        let (Some(ref_epoch), Some(pmra), Some(pmdec)) = (epoch, east, north) else {
+            return Err("proper motion needs ref_epoch (Julian year), pmra and pmdec (mas/yr) together".into());
+        };
+        if !(1500.0..=2500.0).contains(&ref_epoch) || !pmra.is_finite() || !pmdec.is_finite() || pmra.hypot(pmdec) > 1e6
+        {
+            return Err("invalid reference epoch or proper motion in mas/yr".into());
+        }
+        Ok(Some(Self { reference, ref_epoch, pmra, pmdec }))
+    }
+
+    pub fn at(self, year: f64) -> Position {
+        self.reference.moved(self.pmra, self.pmdec, year - self.ref_epoch)
+    }
+}
+
+/// Julian epoch from the UTC image time. There is no precision time-scale
+/// conversion or parallax model in this positional correction.
+pub fn julian_epoch(t: DateTime<Utc>) -> f64 {
+    2000. + (julian_date(t) - 2451545.) / 365.25
+}
+
 fn number(s: &str) -> Result<f64, String> {
     s.trim().parse().map_err(|_| format!("not a number: {s:?}"))
 }

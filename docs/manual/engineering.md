@@ -11,7 +11,7 @@ Start in `src/main.rs`. Clap parses the command and dispatches local streams, TN
 | Persistence | store manages SQLite and check history. local and archive refresh copies. bulk and transits read snapshots. past handles TNS history and ephemeris compares signals. |
 | Pixels | detect separates background, filtering, segmentation and measurement. Development cutout separates panel projection, survey requests and PNG drawing. |
 
-Read [design decisions](design.html) and the [FITS reader](crabfits.html) before changing contracts. The code is [MIT licensed](https://github.com/Adrihp06/astrocrab/blob/v0.6.2/LICENSE). Credit catalogue authors separately.
+Read [design decisions](design.html) and the [FITS reader](crabfits.html) before changing contracts. The code is [MIT licensed](https://github.com/Adrihp06/astrocrab/blob/v0.7.0/LICENSE). Credit catalogue authors separately.
 
 ## Test a change
 
@@ -55,7 +55,7 @@ The separate scripts/daily-check.sh requires authenticated gh, jq and ASTROCRAB_
 
 ## Refresh this manual
 
-Edit Markdown in docs and docs/manual. Refresh the captured help from the intended development executable before regenerating. See docs/site.md for build and offline checks. The manual describes Astrocrab 0.6.3. Its CLI help is captured from the build named by the integration, and `scripts/manual.py --verify` fails if the binary differs. Compare against the public 0.6.2 build with `--release`, which prints new and changed commands. The version string alone cannot prove binary provenance.
+Edit the Markdown in `docs` and `docs/manual`. Run `scripts/manual.py --capture DESKTOP --capture-server SERVER` and then `--verify DESKTOP --verify-server SERVER` on the same pair of builds. The server and desktop executables have different top-level and viewer help. See `docs/site.md` for the offline checks and [the science scripts](../scripts/science/) for reproducing the field results.
 
 ## Releases
 

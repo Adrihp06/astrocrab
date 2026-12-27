@@ -9,8 +9,8 @@
 <nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
 <a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
 <a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
-<div class="layout"><aside><strong>On this page</strong><a href="#what-it-reads">What it reads</a><a href="#is-it-right">Is it right?</a><a href="#is-it-fast-earlier-table-kept-as-history">Is it fast? Earlier table, kept as history</a><a href="#credits">Credits</a></aside><main id="content"><p class="edition">Astrocrab 0.6.3</p><h1>FITS reader</h1>
-<p class="notice">For measured reading times against other readers, with the exact files, cache state, pixel equivalence and limits, see the <a href="readers.html">reader comparison</a>. The table in the section below is historical.</p><p>A fast reader of <a href="https://fits.gsfc.nasa.gov/">FITS</a>, the file format of astronomy, in safe Rust. It only reads.</p>
+<div class="layout"><aside><strong>On this page</strong><a href="#cpu-support">CPU support</a><a href="#what-it-reads">What it reads</a><a href="#is-it-right">Is it right?</a><a href="#reading-speed">Reading speed</a><a href="#credits">Credits</a></aside><main id="content"><p class="edition">Astrocrab 0.7.0</p><h1>FITS reader</h1>
+<p class="notice">See the <a href="readers.html">published comparison</a> and the <a href="reader-latency.html">one-thread study of FITS reading</a>. The 8192 × 8192 table below is historical.</p><p>A fast reader of <a href="https://fits.gsfc.nasa.gov/">FITS</a>, the file format of astronomy, in safe Rust. It only reads.</p>
 <pre><code class="language-rust"># fn main() -&gt; crabfits::Result&lt;()&gt; {
 let fits = crabfits::open("image.fits.fz")?;            // .fits, .fits.fz, .fits.gz
 let image = fits.first_image()?;
@@ -23,6 +23,21 @@ let ra: Vec&lt;f64&gt; = table.read("RA")?;
 let (ra0, dec0) = fits.sky(0)?.to_sky(1024.0, 1024.0);
 # Ok(()) }
 </code></pre>
+<h2 id="cpu-support">CPU support</h2>
+<p>In development after 0.6.3, the default <code>runtime-dispatch</code> feature lets
+x86-64 builds use LZCNT for Rice residuals and AVX2 for linearly scaled
+16-bit integers and restoring quantized images when the CPU supports them.
+Both paths use the same Rust conversion code as the portable build.
+Other targets use the portable code. Set <code>default-features = false</code> on
+<code>crabfits</code> to build only that version. The thread count is independent of
+this setting. Use <code>crabfits::open(path)?.threads(1)</code> for a single reader thread.</p>
+<p>A cutout can be requested in a narrower integer type when every selected
+value fits that type. Values outside the cutout no longer cause conversion
+errors in compressed tiles. Codecs that require the full tile still decompress
+it. External gzip files still have to be inflated in full when opened.
+The decoder now reads consecutive gzip members from a file or pipe directly
+into the growing output buffer. It checks every member, including the last
+one. A corrupt trailer or a truncated stream fails the read.</p>
 <h2 id="what-it-reads">What it reads</h2>
 <ul>
 <li><strong>Images</strong> of every type and number of axes, whole or in part, into the type you ask for. An integer type is refused if a
@@ -44,11 +59,16 @@ the few files that CFITSIO cannot read). The other 8 are known:</p>
 <li>6, in four 8-bit images packed with losses: a pixel comes out as 256. Here it is 255; Astropy gives 0, and CFITSIO an error.</li>
 <li>2, in images with <code>BLANK</code> and a scale: here the pixel is NaN, and CFITSIO only does that if asked.</li>
 </ul>
-<p>Damaged files give an error, never a crash: more than 350,000 files broken on purpose were read, part of them with overflow
-checks on. A small set of these samples runs with the tests.</p>
-<h2 id="is-it-fast-earlier-table-kept-as-history">Is it fast? Earlier table, kept as history</h2>
-<p><strong>Historical.</strong> The table below mixes image sizes, and compares a Rust reader with CFITSIO reached through a Python link and with C called directly. It is kept so the earlier numbers can be traced. The reference for reader performance is the <a href="readers.html">reader comparison</a>, with its method, files, versions and downloadable results.</p>
-<p>Milliseconds to open and read an image of 8192 × 8192 into a new vector. Best of several, files already in memory, on a laptop
+<p>Earlier robustness checks read more than 350,000 deliberately damaged files, some with overflow checks enabled. A small set of these samples runs with the tests.</p>
+<h2 id="reading-speed">Reading speed</h2>
+<p>The current <a href="reader-latency.html">one-thread study</a> compares physical
+float32 images, checks the restored pixels and reports medians, p95 and peak
+memory. On the plain INT16 field crabfits and fits-well were within 3% of
+each other. The gap was larger for compressed inputs. The development
+reader uses Sirocco for gzip tiles and streams.</p>
+<h3 id="earlier-measurements-from-24-december">Earlier measurements from 24 December</h3>
+<p>These historical timings used another input size, decoder and protocol.
+Milliseconds to open and read an image of 8192 × 8192 into a new vector. Best of several, files already in memory, on a laptop
 processor (Ryzen 7 7735U) that was also doing other work, on 24 December 2026. In bold, the best of each row and number of threads.</p>
 <div aria-label="FITS reader table 1" class="scroll" role="region" tabindex="0"><table>
 <thead>
@@ -156,10 +176,8 @@ processor (Ryzen 7 7735U) that was also doing other work, on 24 December 2026. I
 </tbody>
 </table></div>
 <p>CFITSIO (through the Python package fitsio 1.4) and Astropy were used from Python and with their usual settings. <code>fits-well</code> was
-used with its default features. Part of the advantage in GZIP is the choice of <code>zlib-rs</code>, which other readers could use too.
-With <code>read_into</code> and the same vector for many images, a plain one takes less than half.</p>
-<p>Where the speed comes from: bits are taken eight bytes at a time and several numbers per refill; HCOMPRESS levels are undone row by row
-instead of in place; tiles are shared out among threads as they finish; and Rice and PLIO tiles stop at the last pixel you want.</p>
+used with its default features. These builds used <code>zlib-rs</code> for gzip. The time saved by reusing the output vector with <code>read_into</code> depends on the cost of allocating memory on the host.</p>
+<p>The reader takes up to eight bytes of bits at a time and decodes several numbers per refill. HCOMPRESS reconstructs levels row by row. Workers take the next tile as they finish each one. The Rice and PLIO decoders can stop at the last requested pixel.</p>
 <h2 id="credits">Credits</h2>
 <p>The formats of the codecs follow CFITSIO (NASA/HEASARC) and the FITS standard: Rice and HCOMPRESS come from R. White (STScI), and PLIO from
 D. Tody (NOAO). MIT license. It was made for <a href="https://github.com/Adrihp06/astrocrab">Astrocrab</a>.</p>

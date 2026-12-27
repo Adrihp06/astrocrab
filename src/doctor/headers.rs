@@ -85,10 +85,48 @@ fn t_year_implausible(t: DateTime<Utc>, now: DateTime<Utc>) -> bool {
     t.year() < OLDEST_YEAR || t > now + TimeDelta::days(1)
 }
 
+/// Sequence tools can interpret the archive convention. Keep that time
+/// separate from the date used for position lookups by identify and annotate.
+fn archive_date(mut c: Check, h: &Header, now: DateTime<Utc>) -> Check {
+    let mut keys = vec![];
+    for key in ["MJD_OBS", "DATE_OBS"] {
+        if h.has(key) {
+            let value = clean(&h.text(key).unwrap_or_default());
+            c.saw(format!("{key} = {value:?}"));
+            keys.push(json!({"keyword":key, "value":value, "form":"archive", "usable":false}));
+        }
+    }
+    let mut values = json!({"keywords":keys, "used_utc":null, "used_keyword":null, "sequence_utc":null,
+                            "sequence_keyword":null});
+    c.fix("check the archive time convention and observer before supplying a UTC date for a position lookup");
+    c.limit("identify and annotate do not use the nonstandard time keywords DATE_OBS or MJD_OBS");
+    let time = match crate::moving::frames::header_time(h, None) {
+        Err(reason) => return c.measured(values).say(Status::Fail, reason),
+        Ok(time) => time,
+    };
+    c.saw(time.how);
+    if t_year_implausible(time.utc, now) {
+        return c.measured(values).say(Status::Fail, format!("the archive date {} is not plausible", time.utc));
+    }
+    values["sequence_utc"] = json!(time.utc.to_rfc3339());
+    values["sequence_keyword"] = json!(time.source);
+    c.measured(values).say(
+        Status::Warning,
+        format!(
+            "moving and compare read {} from the archive keyword {}. Check the time before using it elsewhere",
+            time.utc.to_rfc3339(),
+            time.source
+        ),
+    )
+}
+
 pub fn date(h: &Header, now: DateTime<Utc>) -> Check {
     let mut c = Check::new("date", "Date of the observation");
     let found: Vec<Written> = [mjd(h), date_obs(h)].into_iter().flatten().collect();
     if found.is_empty() {
+        if h.has("MJD_OBS") || h.has("DATE_OBS") {
+            return archive_date(c, h, now);
+        }
         c.fix(
             "if the acquisition log has it, add DATE-OBS (UTC, ISO 8601 with the time of day) or MJD-OBS to a copy of \
              the file. A date must not be guessed: it decides which Solar System objects were where",

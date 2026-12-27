@@ -24,6 +24,8 @@ Up to 3 sigma is compatible. Beyond 3 through 5 is marginal. More distant rows f
 
 The ranking uses separation in directional galaxy radii. Shape, orientation and missing sizes matter. Compare `possible_hosts` with `host.sure` and `host.doubt`. A projected kpc offset depends on redshift. It cannot establish physical association. Read the [selection rules](design.html#host-galaxy) and [held-out comparison](benchmark.html).
 
+**Check the depth before trusting a host.** The `sure` flag describes how well one candidate stands out among the available entries. In the [0.7.0 host test](science-validation.html#how-much-does-catalogue-coverage-matter), 1,755 of 1,878 strong assignments agreed with the historical position. When we silently removed every compatible center, 191 of 2,203 events still received a strong assignment. A reported catalogue outage suppressed the flag. Inspect deeper images, competing galaxies and redshift information before treating an association as physical.
+
 ## Search scope
 
 `look` and `find` apply --type only to returned main matches. A verdict can refer to an object you filtered out. Star includes variable, galaxy includes active-nucleus, transient includes supernova. The explanations array highlights compatible transients, supernovae, variables, active nuclei and solar-system bodies. Ordinary galaxies are excluded there.

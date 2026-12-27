@@ -70,7 +70,9 @@ Read each header before the results. Check freshness, snapshot, per-line errors 
 
 ## Review a deep field with care
 
-A faint source in a deep image tempts a conclusion. Slow down, because each of these alone is a common cause of a false signal:
+For compact sources, inspect [repetitions](investigate.html) across dithered frames and use [photometry](photometry.html) at the same sky position. Compare measurements in the same passband. For extended features, map [diffuse light](deep.html) and inspect both signs at several sky scales. Try [the offline lesson](night.html) first.
+
+A missing catalogue entry has many possible causes. Check the following before assigning significance.
 
 1. **Run [doctor](doctor.html).** A wrong date, scale or WCS moves every position. Look at saturation and empty zones.
 2. **Check the subtraction.** A residual from [compare](compare.html) is calibrated against its own noise, but the reference has its own

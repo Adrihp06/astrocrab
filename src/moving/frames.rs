@@ -12,7 +12,7 @@ pub struct Time {
     /// The middle of the exposure
     pub utc: DateTime<Utc>,
     /// The keyword, or the file that supplied it
-    pub source: String,
+    pub source: &'static str,
     /// Given by the user, not read from the file
     pub supplied: bool,
     pub exposure_s: Option<f64>,
@@ -170,6 +170,50 @@ fn mjd(days: f64) -> Option<DateTime<Utc>> {
     DateTime::from_timestamp_millis(((days - 40587.0) * 86_400_000.0).round() as i64)
 }
 
+/// Some archives label the midpoint in the comment, not in the keyword.
+/// A word such as "midnight" is not a statement about the exposure.
+fn archive_time(h: &Header, exposure_s: Option<f64>) -> Result<Time, String> {
+    if let Some(scale) = h.text("TIMESYS")
+        && !scale.trim().eq_ignore_ascii_case("UTC")
+    {
+        return Err(format!("TIMESYS = {scale:?} cannot be used as UTC for MJD_OBS or DATE_OBS"));
+    }
+    let mut chosen: Option<Time> = None;
+    for key in ["MJD_OBS", "DATE_OBS"] {
+        let Some(card) = h.cards().find(|c| c.key == key && c.valued) else { continue };
+        let t = if key == "MJD_OBS" {
+            h.float(key).ok().flatten().filter(|d| d.is_finite() && *d > 0.0).and_then(mjd)
+        } else {
+            h.text(key).and_then(|t| parse_utc(&t).ok())
+        }
+        .ok_or_else(|| format!("{key} cannot be read as a UTC date and time"))?;
+        let comment = card.rest.split_once('/').map_or("", |(_, text)| text);
+        let middle = comment
+            .split(|c: char| !c.is_ascii_alphabetic())
+            .any(|s| matches!(s.to_ascii_lowercase().as_str(), "mid" | "midpoint" | "midtime" | "middle"));
+        let (utc, how) = if middle {
+            (t, format!("{key} says it is the middle of the exposure"))
+        } else if let Some(seconds) = exposure_s {
+            let half = TimeDelta::milliseconds((seconds.min(86_400.0) * 500.0) as i64);
+            let utc = t.checked_add_signed(half).ok_or_else(|| format!("{key} outside the range of dates"))?;
+            (utc, format!("{key} assumed to be the start, plus half the exposure time"))
+        } else {
+            (t, format!("{key} assumed to be the start. Without EXPTIME the middle is unknown"))
+        };
+        if let Some(first) = &mut chosen {
+            if (first.utc - utc).abs() > TimeDelta::seconds(1) {
+                return Err(
+                    "MJD_OBS and DATE_OBS disagree by more than one second after accounting for the exposure".into()
+                );
+            }
+            first.how.push_str(". DATE_OBS agrees within one second");
+        } else {
+            chosen = Some(Time { utc, source: key, supplied: false, exposure_s, how });
+        }
+    }
+    chosen.ok_or_else(|| "neither MJD_OBS nor DATE_OBS has a value".to_string())
+}
+
 /// The date of the exposure from the header, or why there is none. The standard keywords are the start of the exposure;
 /// `DATE_OBS` and `MJD_OBS` (with an underscore: WISE writes them) are taken as the middle only when their comment says so.
 pub(crate) fn header_time(h: &Header, standard: Option<DateTime<Utc>>) -> Result<Time, String> {
@@ -177,7 +221,7 @@ pub(crate) fn header_time(h: &Header, standard: Option<DateTime<Utc>>) -> Result
     if let (Some(utc), Some(key)) = (standard, fits::date_key(h)) {
         return Ok(Time {
             utc,
-            source: key.to_string(),
+            source: key,
             supplied: false,
             exposure_s,
             how: if exposure_s.is_some() {
@@ -188,31 +232,8 @@ pub(crate) fn header_time(h: &Header, standard: Option<DateTime<Utc>>) -> Result
             },
         });
     }
-    let comment = |k: &str| h.cards().find(|c| c.key == k).map(|c| c.rest.to_lowercase()).unwrap_or_default();
-    for key in ["MJD_OBS", "DATE_OBS"] {
-        let when = if key == "MJD_OBS" {
-            h.float(key).ok().flatten().filter(|d| *d > 0.0).and_then(mjd)
-        } else {
-            h.text(key).and_then(|t| parse_utc(&t).ok())
-        };
-        let Some(t) = when else { continue };
-        let middle = comment(key).contains("mid");
-        let half = TimeDelta::milliseconds((exposure_s.unwrap_or(0.0).min(86_400.0) * 500.0) as i64);
-        return Ok(Time {
-            utc: if middle { t } else { t + half },
-            source: key.to_string(),
-            supplied: false,
-            exposure_s,
-            how: if middle {
-                format!("{key} says it is the middle of the exposure")
-            } else if exposure_s.is_none() {
-                format!(
-                    "{key} does not say what it is and there is no EXPTIME: taken as the start, so the middle is not known and the time may be off by half the exposure"
-                )
-            } else {
-                format!("{key} does not say what it is: taken as the start, plus half of the exposure time")
-            },
-        });
+    if h.has("MJD_OBS") || h.has("DATE_OBS") {
+        return archive_time(h, exposure_s);
     }
     let day_only = h.text("DATE-OBS").is_some_and(|t| !t.contains('T'));
     Err(if day_only {
@@ -230,13 +251,26 @@ pub struct Load<'a> {
     pub threads: usize,
     pub part: Option<usize>,
     pub supplied: Option<&'a Supplied>,
-    /// The pixels of the last exposure, kept for the next one of the same size (see `detect::read_file_into`).
+    /// The pixels of the last exposure, kept for the next one of the same size (see `detect::read_open`).
     pub spare: std::cell::Cell<Vec<f32>>,
 }
 
 /// Reads one exposure and finds its sources. Errors are about the file; a missing date is not an error here.
 pub fn load(path: &str, index: usize, o: &Load) -> Result<Exposure, String> {
-    let image = fits::open(path)?;
+    load_slice(path, index, o, 1, |_, _| (), false).map(|(e, ())| e)
+}
+
+/// Analyse the unmodified physical pixels before background subtraction changes them.
+/// Only callers whose downstream products understand a slice may choose another HDU.
+pub(crate) fn load_slice<T>(
+    path: &str,
+    index: usize,
+    o: &Load,
+    plane: usize,
+    inspect: impl FnOnce(crate::aperture::Raster<'_>, &fits::Image) -> T,
+    select_hdu: bool,
+) -> Result<(Exposure, T), String> {
+    let (file, image) = fits::open_at(path, if select_hdu { o.part } else { None }, plane)?;
     let image = match o.part {
         Some(p) if p != image.part => {
             return Err(format!("{path}: --part {p} is not the part that holds the sky; it is {}", image.part));
@@ -251,11 +285,21 @@ pub fn load(path: &str, index: usize, o: &Load) -> Result<Exposure, String> {
             ctype.trim()
         ));
     }
-    let frame = detect::read_file_into(path, Some(image.part), o.threads, o.spare.take())
+    let frame = detect::read_plane(file, Some(image.part), plane, o.threads, o.spare.take())
         .map_err(|e| format!("{path}: {e}"))?;
     let mut notes = frame.notes.clone();
     let mut pixels = frame.pixels;
     let saturation = frame.units.saturation;
+    let extra = inspect(
+        crate::aperture::Raster {
+            pixels: &pixels,
+            width: frame.width,
+            height: frame.height,
+            gain: frame.units.gain,
+            saturation,
+        },
+        &image,
+    );
     let mut p =
         Pixels { width: frame.width, height: frame.height, pixels: &mut pixels, gain: frame.units.gain, saturation };
     let s = Settings { threshold: o.threshold, pixels: o.min_size, fwhm: None, threads: o.threads };
@@ -271,7 +315,7 @@ pub fn load(path: &str, index: usize, o: &Load) -> Result<Exposure, String> {
             (
                 Some(Time {
                     utc: *t,
-                    source: "--times".into(),
+                    source: "--times",
                     supplied: true,
                     exposure_s,
                     how: "given by the user as the middle of the exposure, not read from the file".into(),
@@ -313,21 +357,24 @@ pub fn load(path: &str, index: usize, o: &Load) -> Result<Exposure, String> {
             }
         })
         .collect();
-    Ok(Exposure {
-        index,
-        file: path.to_string(),
-        sha256: crate::identify::sha256(path)?,
-        image,
-        time,
-        time_problem,
-        scale,
-        centre,
-        noise: found.noise,
-        sky_level: found.sky,
-        fwhm_px: found.fwhm,
-        saturation,
-        dets,
-        notes,
-        t: 0.0,
-    })
+    Ok((
+        Exposure {
+            index,
+            file: path.to_string(),
+            sha256: crate::identify::sha256(path)?,
+            image,
+            time,
+            time_problem,
+            scale,
+            centre,
+            noise: found.noise,
+            sky_level: found.sky,
+            fwhm_px: found.fwhm,
+            saturation,
+            dets,
+            notes,
+            t: 0.0,
+        },
+        extra,
+    ))
 }

@@ -419,6 +419,7 @@ fn a_type_filter_reaches_the_query() {
 #[test]
 fn one_object_in_several_catalogues_is_one_entry() {
     let f = |sep: f64, dec: f64, kind| Found {
+        proper_motion: None,
         name: "x".into(),
         class: None,
         kind,
@@ -492,6 +493,7 @@ fn two_services_never_mix_their_magnitudes_and_the_first_to_give_one_keeps_it() 
     use astrocrab::model::Magnitude;
     use astrocrab::region::Cited;
     let f = |mag: Option<(&str, f64, &str)>, sep: f64| Found {
+        proper_motion: None,
         name: "x".into(),
         class: None,
         kind: Kind::Star,

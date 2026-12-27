@@ -6,8 +6,7 @@
 
 **Is this object in the sky already known?**
 
-One command asks the world's public astronomical databases and tells you what it is,
-who lists it, and which sources could not answer.
+Inspect a FITS image, check sources against public catalogues and follow changes across exposures. Measurements run locally.
 
 [![CI](https://github.com/Adrihp06/astrocrab/actions/workflows/ci.yml/badge.svg)](https://github.com/Adrihp06/astrocrab/actions/workflows/ci.yml)
 [![Source health](https://img.shields.io/github/issues/Adrihp06/astrocrab/source-health?label=broken%20sources&color=orange)](https://github.com/Adrihp06/astrocrab/labels/source-health)
@@ -16,10 +15,11 @@ who lists it, and which sources could not answer.
 
 </div>
 
-[Development manual](site/manual/index.html) · [Build and verify the static site](docs/site.md)
+[Manual](https://astrocrab.adrihp.dev/manual/) · [Downloads](https://astrocrab.adrihp.dev/) · [Five-frame exercise](https://astrocrab.adrihp.dev/manual/night) · [Build the manual](docs/site.md)
 
-Open the manual locally in a browser. It covers 0.6.3, including
-[cutout](docs/cutout.md) and [view](docs/view.md).
+In 0.7.0 you can [blink a series](docs/series.md), [check a candidate](docs/investigate.md),
+[measure changes in brightness](docs/photometry.md) and [look for faint diffuse light](docs/deep.md).
+See [field tests and limits](docs/science-validation.md) and [one-thread FITS measurements](docs/reader-latency.md).
 
 ```console
 $ astrocrab look 187.27792 2.05239
@@ -38,9 +38,9 @@ catalogue and what is left of the supernova of 1054.
 
 ## Why
 
-You have a strange point of light. Before calling it new, you need to know that nobody has it. That
-means many archives, each with its own format, and one trap: **a server that fails looks just like a
-server that found nothing.**
+When an unfamiliar source appears, a catalogue search can help decide what to check next.
+Astrocrab distinguishes an empty result from a failed request and keeps the evidence for review.
+Catalogues have different sensitivities and footprints. A missing entry cannot establish a discovery.
 
 - **A failure is never "not found".** Broken, cut or unexpected answers are reported as failures.
 - **30 main sources, most in under 10 seconds**: stars, variables, galaxies, active nuclei, supernovae, transients,
@@ -281,8 +281,10 @@ The rest, and what was learned about each archive, is in the [design notes](docs
 
 ## Reading FITS from Rust
 
-The reader inside is a library of its own, [crabfits](crabfits): images, every tile compression and tables, checked bit by
-bit against CFITSIO and several times faster than it in our tests.
+The [crabfits library](crabfits) reads images, compressed tiles and tables.
+For a sequence of exposures of the same size, use `read_into` to reuse a
+pixel buffer. The [one-thread measurements](docs/reader-latency.md) report
+timings by format and include checks against CFITSIO.
 
 ## Privacy
 

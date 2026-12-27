@@ -28,6 +28,7 @@ pub struct Config {
     pub min_stars: usize,
     pub alignment_order: usize,
     pub trust_wcs: bool,
+    pub spatial_psf: bool,
     pub background_order: usize,
     pub edge: usize,
     pub max_candidates: usize,
@@ -263,7 +264,7 @@ pub fn run(sci: &Frame, refr: &Frame, cfg: &Config) -> Result<Analysis, Rejected
     } else {
         stars.clone()
     };
-    let unverified: Option<String> = if wcs_only {
+    let mut unverified: Option<String> = if wcs_only {
         Some(format!(
             "the alignment rests on the WCS alone ({} in common, {} needed)",
             super::report::count(reg.used, "star"),
@@ -289,6 +290,7 @@ pub fn run(sci: &Frame, refr: &Frame, cfg: &Config) -> Result<Analysis, Rejected
         target,
         half,
         t,
+        1e-9,
     )
     .map_err(|e| {
         rej(
@@ -298,7 +300,31 @@ pub fn run(sci: &Frame, refr: &Frame, cfg: &Config) -> Result<Analysis, Rejected
         )
     })?;
     lap("kernel", &mut timings);
-    let am = conv::kernel(&a_g, w, h, &psfmatch::taps_f32(&kernel), kernel.half, t);
+    let trial = super::spatial::trial(
+        &a_g,
+        b,
+        w,
+        h,
+        &positions(&fit_set),
+        &positions(&hold_set),
+        (mesh_b.typical_sigma as f64, mesh_ag.typical_sigma as f64),
+        target,
+        &kernel,
+        t,
+        cfg.spatial_psf,
+        unverified.is_none(),
+    );
+    let am = trial.image;
+    if cfg.spatial_psf && !trial.used {
+        warnings.push(Warning {
+            info: true,
+            code: "spatial_psf_fallback",
+            text: format!(
+                "Global kernel retained. Spatial PSF check: {}",
+                trial.report["reason"].as_str().unwrap_or("not verified")
+            ),
+        });
+    }
     drop(a_g);
     lap("convolution", &mut timings);
     let mesh_am = Mesh::new(&am, w, h, block, t).ok_or_else(|| {
@@ -330,7 +356,10 @@ pub fn run(sci: &Frame, refr: &Frame, cfg: &Config) -> Result<Analysis, Rejected
     // 6. The systematic part: what the stars that the kernel did not see leave, relative to their light.
     let radius = (1.2 * target).ceil().max(2.0);
     let mut ratios = vec![];
-    for p in &hold_set {
+    for (index, p) in hold_set.iter().enumerate() {
+        if trial.reserved && index % 2 == 0 {
+            continue;
+        }
         let (cx, cy) = (p.sx.round() as i64, p.sy.round() as i64);
         let (mut dd, mut vv, mut mm, mut n) = (0.0f64, 0.0f64, 0.0f64, 0usize);
         for dy in -(radius as i64)..=radius as i64 {
@@ -398,14 +427,24 @@ pub fn run(sci: &Frame, refr: &Frame, cfg: &Config) -> Result<Analysis, Rejected
     }
     // Two independent exposures leave a difference whose noise is that of both; a scatter far under 1 means the pixels are
     // the same exposure (or one made from the other), and then nothing of the noise or the depth was tested.
-    let same_exposure = zsd.is_finite() && nz > 500 && zsd < 0.25;
-    if same_exposure {
+    let suppressed = zsd.is_finite() && nz > 500 && zsd < 0.25;
+    let shared_file = sci.sha256.is_some() && sci.sha256 == refr.sha256;
+    let separate_epochs = matches!((sci.date, refr.date), (Some(a), Some(b)) if a!=b);
+    let same_exposure = suppressed || (shared_file && !separate_epochs);
+    if suppressed {
         warnings.push(Warning {
             info: false,
             code: "same_exposure_suspected",
             text: format!(
                 "the difference has a noise of {zsd:.3} times what two independent images would leave: the two images look like the same exposure (or one made from the other). This pair validates nothing about sensitivity, the flux limit is not a depth, and the absence of residuals says nothing about changes in time"
             ),
+        });
+    }
+    if shared_file && !separate_epochs && !suppressed {
+        warnings.push(Warning {
+            info: false,
+            code: "same_exposure_suspected",
+            text: "The images come from one FITS file without distinct observation times. This comparison cannot establish a change in time or validate sensitivity.".into(),
         });
     }
     if zmed.abs() > 0.5 {
@@ -421,6 +460,15 @@ pub fn run(sci: &Frame, refr: &Frame, cfg: &Config) -> Result<Analysis, Rejected
                 "the scatter of the significance is {zsd:.2} of what two independent images would leave, which is clearly less than 1: the two images may share part of their noise (for instance a reference that contains the science frames). Their independence and the depth of this comparison are not verified, and the flux limit below is not a depth"
             ),
         });
+    }
+    // A highly structured residual map can look quieter after rescaling
+    // while still containing PSF artefacts brighter than faint stars.
+    if unverified.is_none() && (zsd > 3. || (sys > 0.10 && zsd > 2.0)) {
+        unverified = Some(format!(
+            "matched stars leave {:.1}% systematic structure and significance scatter is {:.2} times the noise model",
+            100. * sys,
+            zsd
+        ));
     }
     if let Some(why) = &unverified {
         warnings.push(Warning {
@@ -630,11 +678,16 @@ pub fn run(sci: &Frame, refr: &Frame, cfg: &Config) -> Result<Analysis, Rejected
     let drift = psf_drift(&pairs, w, h, ratio);
     if let Some(d) = drift.filter(|d| *d > 0.12) {
         warnings.push(Warning {
-            info: false,
+            info: trial.used,
             code: "psf_varies_across_the_image",
             text: format!(
-                "the width ratio of the stars between the images changes by {:.0}% across the field, and the kernel is the same everywhere: residuals grow where the PSF differs most from the average",
-                100.0 * d
+                "the width ratio of the stars between the images changes by {:.0}% across the field. {}",
+                100.0 * d,
+                if trial.used {
+                    "Local kernels improved the validation residuals. Inspect bright stars for remaining structure."
+                } else {
+                    "A single kernel is used. Expect residuals where the PSF differs most from the average."
+                }
             ),
         });
     }
@@ -665,6 +718,7 @@ pub fn run(sci: &Frame, refr: &Frame, cfg: &Config) -> Result<Analysis, Rejected
         "sampling": {"reference_pixel_over_science_pixel": ratio, "reference_smoothed_before_resampling_pixels": pre_sigma,
             "wcs_interpolation_error_reference_pixels": map.interpolation_error, "noise_factor_of_interpolation": resampled.noise_factor},
         "psf": {
+            "spatial":trial.report, "systematic_error_stars":ratios.len(),
             "science_fwhm_pixels": fs, "reference_fwhm_science_pixels": fr, "matched_to_fwhm_pixels": target,
             "convolved": if convolved_is_science { "science" } else { "reference" },
             "gaussian_sigma_pixels": g_sigma, "kernel_half_size": kernel.half, "kernel_width_fwhm_pixels": kernel.width,

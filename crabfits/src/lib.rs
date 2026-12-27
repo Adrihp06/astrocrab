@@ -78,18 +78,21 @@ pub fn open(path: impl AsRef<Path>) -> Result<Fits<Box<dyn ReadAt + Send>>> {
     if magic == [0x1f, 0x8b] {
         // On Windows, reading at a place also moves the file there.
         std::io::Seek::rewind(&mut file)?;
-        return Fits::new(Box::new(gzip::file(std::io::BufReader::with_capacity(1 << 18, file))?));
+        return Fits::new(Box::new(gzip::file(std::io::BufReader::with_capacity(128 << 10, file))?));
     }
     Fits::new(Box::new(file))
 }
 
-/// Reads a file that comes through a pipe or a socket, `.fits.gz` included. It is kept in memory.
+/// Reads a file that comes through a pipe or a socket, `.fits.gz` included.
+/// The unpacked file stays in memory. A compressed stream is decoded as it arrives.
 pub fn from_reader(mut reader: impl Read) -> Result<Fits<Vec<u8>>> {
     let mut all = vec![];
-    reader.read_to_end(&mut all)?;
-    if all.starts_with(&[0x1f, 0x8b]) {
-        all = gzip::file(&all[..])?;
+    reader.by_ref().take(2).read_to_end(&mut all)?;
+    if all == [0x1f, 0x8b] {
+        let packed = std::io::BufReader::with_capacity(128 << 10, all.as_slice().chain(reader));
+        return Fits::new(gzip::file(packed)?);
     }
+    reader.read_to_end(&mut all)?;
     Fits::new(all)
 }
 
@@ -172,7 +175,7 @@ impl<S: ReadAt> Fits<S> {
     /// How the pixels of a part map to the sky. What is missing in its header is taken from the first one.
     pub fn sky(&self, i: usize) -> Result<Sky> {
         let p = self.part(i)?;
-        if i == 0 { Sky::new(&p.header) } else { Sky::new(&p.header.with(&self.parts[0].header)) }
+        if i == 0 { Sky::new(&p.header) } else { Sky::new(&p.header.with_primary(&self.parts[0].header)) }
     }
 
     /// Compares a part with the sums written in it (`DATASUM`, `CHECKSUM`).

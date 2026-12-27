@@ -16,6 +16,25 @@ Treat stdout as data and capture stderr separately. JSONL means one JSON object 
 | region, check, log, sources --json | One object per invocation, described below. |
 | local update, local load-tns, cutout | Text diagnostics and status. Cutout also writes PNG files. |
 
+## Image and observing records
+
+These are single JSON documents with a string `schema` and integer `version` 1. The schema name in each row follows the `astrocrab.` prefix. For instance, a curve has `"schema": "astrocrab.photometry"`. Use fresh output filenames. In a saved file, a missing quantity can be null even when the command succeeded.
+
+| Command or action | Schema suffix | What to keep |
+| --- | --- | --- |
+| [identify](identify.html), look or find with `--report file.json` | `report` | `sky.status`, `sky.asked_now`, `sky.outcome` and `analysis`. A saved answer can be stale. |
+| [annotate](annotate.html) with `--report` | `annotate` | `objects`, `settings`, image coordinates and the source of each catalogue field. |
+| [doctor](doctor.html) | `doctor` | `overall.exit_code`, `checks`, reference details and notes. |
+| [moving](moving.html) | `moving` | Exposure times, the `candidates` array, `sensor_defects` and `incomplete` (an array of reasons). |
+| [compare](compare.html) | `compare` | `status`, `warnings` and either `rejected` or the two residual lists and sensitivity checks. |
+| [investigate](investigate.html) | `investigate` | `frames`, `skipped`, `positions[].records`, `review`, `state` and the coverage evidence. The report retains every position when the CSV uses `--review`. |
+| [photometry](photometry.html) | `photometry` | Match `points[].frame` to `frames[].frame`. Read `relative_flux` within each group. Check warnings and unavailable errors. |
+| [deep](deep.html) | `deep` | `image.sha256`, part, plane, coverage, mask, `regions[].sign` and exact one-based inclusive row runs in `regions[].runs`. |
+| [Viewer selection](series.html) | `view.selection` | One click, the target pixel, sky position and any saved reports. |
+| [Viewer session](series.html) | `view.session` | Image identity, slice, target and display settings for `view --session`. |
+
+For a sequence, `incomplete` is a boolean in `investigate` and `photometry`. Examine frame eligibility and skipped files before counting independent observations. A viewer selection can seed these two commands. A saved session restores the window.
+
 ## Lookup schema v4
 
 Field guide for the serialized objects. A question mark below means nullable, brackets denote arrays. A Position has numeric ra and dec in degrees. Times of observation are UTC. Catalogue dates can preserve provider formatting.

@@ -1,9 +1,15 @@
 //! The native window of `astrocrab view` (feature `desktop`). It shows the same image, detections, catalogue objects and saved
 //! reports as the HTML page, built by the same code, and asks a service only when the Query button or the Q key is pressed.
 //! The method and the limits are in docs/view-native.md.
-use super::grid::Grid;
+mod blink;
+mod inspect;
+mod opening;
+mod series;
+mod texture;
+use texture::Level;
+
 use super::merge;
-use super::{Built, Options, basename, shell_word};
+use super::{Built, Options, basename};
 use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Sense, Shape, Stroke, Vec2};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -49,7 +55,7 @@ pub fn unavailable(explicit: bool) -> Option<String> {
 // ---- The geometry. FITS pixel (1,1) has its centre at the centre of the first pixel, y goes up.
 
 /// The view: the FITS position at the centre of the canvas and the screen pixels (points) per image pixel.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct View {
     pub cx: f64,
     pub cy: f64,
@@ -103,7 +109,7 @@ fn sexagesimal(ra: f64, dec: f64) -> String {
 
 // ---- The stretch: only what is on the screen.
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
 enum Stretch {
     Auto,
     Linear,
@@ -162,7 +168,15 @@ fn program() -> std::ffi::OsString {
         .unwrap_or_else(|| "astrocrab".into())
 }
 
-fn start_job(image: &str, x: f64, y: f64, key: String, id: u64, tx: Sender<Reply>, ctx: egui::Context) -> Job {
+fn start_job(
+    (image, part, plane): (&str, usize, usize),
+    (x, y): (f64, f64),
+    threads: usize,
+    key: String,
+    id: u64,
+    tx: Sender<Reply>,
+    ctx: egui::Context,
+) -> Job {
     let cancel = Arc::new(AtomicBool::new(false));
     let child = Arc::new(Mutex::new(None::<Child>));
     let (c2, ch2, key2, image) = (cancel.clone(), child.clone(), key.clone(), image.to_string());
@@ -170,37 +184,62 @@ fn start_job(image: &str, x: f64, y: f64, key: String, id: u64, tx: Sender<Reply
         let result = (|| -> Result<Value, String> {
             let mut cmd = Command::new(program());
             cmd.args(["identify", &image, "--pixel", &format!("{x:.3}"), &format!("{y:.3}"), "--json"])
+                .args(["--threads", &threads.to_string(), "--part", &part.to_string(), "--plane", &plane.to_string()])
                 .stdin(Stdio::null())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped());
-            let mut c = cmd.spawn().map_err(|e| format!("could not start the query: {e}"))?;
-            let (mut out, mut err) = (c.stdout.take(), c.stderr.take());
-            *ch2.lock().map_err(|_| "lock")? = Some(c);
-            if c2.load(Ordering::SeqCst) {
-                // Cancelled before the program had started
-                if let Some(mut c) = ch2.lock().map_err(|_| "lock")?.take() {
-                    let _ = c.kill();
-                    let _ = c.wait();
+            let (out, err) = {
+                // Closing the window must not leave a child detached between
+                // spawning it and making its handle available to cancel().
+                let mut slot = ch2.lock().map_err(|_| "query lock")?;
+                if c2.load(Ordering::SeqCst) {
+                    return Err("cancelled".into());
                 }
-                return Err("cancelled".into());
-            }
+                let mut c = cmd.spawn().map_err(|e| format!("could not start the query: {e}"))?;
+                let pipes = (c.stdout.take(), c.stderr.take());
+                *slot = Some(c);
+                pipes
+            };
             let e = std::thread::spawn(move || {
                 let mut s = String::new();
-                if let Some(e) = err.as_mut() {
+                if let Some(e) = err {
                     let _ = e.take(1 << 16).read_to_string(&mut s);
                 }
                 s
             });
             let mut body = Vec::new();
-            if let Some(o) = out.as_mut() {
-                let _ = o.take(64 << 20).read_to_end(&mut body);
+            // Drop the pipe even on an oversized reply before waiting.
+            if let Some(o) = out {
+                let _ = o.take(super::MAX_JSON + 1).read_to_end(&mut body);
             }
-            if let Some(mut c) = ch2.lock().map_err(|_| "lock")?.take() {
-                let _ = c.wait();
+            // A process can close stdout before it exits. Keep the handle
+            // accessible to Escape and to window close throughout that time.
+            loop {
+                {
+                    let mut slot = ch2.lock().map_err(|_| "query lock")?;
+                    let Some(c) = slot.as_mut() else { break };
+                    match c.try_wait() {
+                        Ok(Some(_)) => {
+                            slot.take();
+                            break;
+                        }
+                        Err(e) => {
+                            let _ = c.kill();
+                            let _ = c.wait();
+                            slot.take();
+                            return Err(format!("could not wait for query: {e}"));
+                        }
+                        Ok(None) => {}
+                    }
+                }
+                std::thread::sleep(Duration::from_millis(10));
             }
             let stderr = e.join().unwrap_or_default();
             if c2.load(Ordering::SeqCst) {
                 return Err("cancelled".into());
+            }
+            if body.len() as u64 > super::MAX_JSON {
+                return Err("the query report is larger than 64 MiB".into());
             }
             serde_json::from_slice::<Value>(&body).map_err(|_| {
                 let t = stderr.trim();
@@ -244,6 +283,8 @@ struct Sel {
 }
 
 pub struct App {
+    series: series::Series,
+    inspect: inspect::Inspect,
     built: Built,
     name: String,
     image_path: String,
@@ -251,15 +292,15 @@ pub struct App {
     view: View,
     fitted: bool,
     texture: Option<egui::TextureHandle>,
-    texture_nearest: bool,
+    texture_level: Level,
     stretch: Stretch,
     invert: bool,
+    show_diffuse: bool,
     show_det: bool,
     show_cat: bool,
     show_labels: bool,
     sel: Option<Sel>,
     find: String,
-    sha: Arc<OnceLock<String>>,
     results: HashMap<String, QueryState>,
     job: Option<Job>,
     next_id: u64,
@@ -377,48 +418,54 @@ fn decode_logo() -> Option<egui::ColorImage> {
     Some(egui::ColorImage::from_rgba_unmultiplied([out_w, out_h], &px))
 }
 
-/// Opens the window and returns when it is closed.
-pub fn open(o: &Options, built: Built, verbose: bool) -> Result<ExitCode, String> {
+/// Construct the interactive viewer only after the marks and the WCS are ready.
+const HEADER: f32 = 46.0;
+const TOOLS: f32 = 36.0;
+const FOOTER: f32 = 30.0;
+
+fn side_width(width: f32) -> f32 {
+    (width * 0.36).clamp(300.0, 420.0)
+}
+
+/// Reserve the inspector and toolbars even in the preview. The target under
+/// the pointer should not jump when the measurements arrive.
+fn initial_canvas(mut area: Rect) -> Rect {
+    area.max.x -= side_width(area.width());
+    area.min.y += HEADER + TOOLS;
+    area.max.y -= FOOTER;
+    area
+}
+
+fn interactive(o: &Options, mut built: Built, verbose: bool, ctx: &egui::Context, window: Rect) -> App {
     let name = basename(&o.image);
     let (w, h) = (built.data["width"].as_f64().unwrap_or(1.0), built.data["height"].as_f64().unwrap_or(1.0));
     let (tx, rx) = channel();
-    let sha: Arc<OnceLock<String>> = Arc::new(OnceLock::new());
-    {
-        let (sha, path) = (sha.clone(), o.image.clone());
-        std::thread::spawn(move || {
-            if let Ok(s) = crate::identify::sha256(&path) {
-                let _ = sha.set(s);
-            }
-        });
+    let area = initial_canvas(window);
+    let view = View::fit(w, h, (f64::from(area.width()), f64::from(area.height())));
+    let texture_level = Level::at(view.zoom, built.bin, ctx.pixels_per_point());
+    // An empty mask in the renderer means every displayed sample has data.
+    if built.solid.iter().all(|s| *s) {
+        built.solid = Vec::new();
     }
-    let opened_in = built.started.elapsed();
-    if verbose {
-        for (n, t) in &built.steps {
-            eprintln!("{n:<30} {:>9.1} ms", t.as_secs_f64() * 1000.0);
-        }
-    }
-    eprintln!(
-        "{} detections; the window is ready {:.2} s after the start. Nothing is asked until you press Query.",
-        built.data["detections"],
-        opened_in.as_secs_f64()
-    );
-    let app = App {
+    let mut app = App {
+        series: series::Series::new(o, verbose),
+        inspect: inspect::Inspect::default(),
         built,
-        name: name.clone(),
+        name,
         image_path: o.image.clone(),
         offline: o.offline,
-        view: View { cx: (w + 1.0) / 2.0, cy: (h + 1.0) / 2.0, zoom: 1.0 },
+        view,
         fitted: false,
         texture: None,
-        texture_nearest: false,
+        texture_level,
         stretch: Stretch::Auto,
         invert: false,
+        show_diffuse: true,
         show_det: false,
         show_cat: false,
         show_labels: false,
         sel: None,
         find: String::new(),
-        sha,
         results: HashMap::new(),
         job: None,
         next_id: 1,
@@ -427,7 +474,7 @@ pub fn open(o: &Options, built: Built, verbose: bool) -> Result<ExitCode, String
         message: None,
         logo: None,
         hover: None,
-        opened_in,
+        opened_in: Duration::ZERO,
         keys_open: false,
         touched: false,
         canvas_centre: (0.0, 0.0),
@@ -435,6 +482,34 @@ pub fn open(o: &Options, built: Built, verbose: bool) -> Result<ExitCode, String
         tab: Tab::Catalogues,
         focus_find: false,
     };
+    app.build_texture(ctx);
+    app.opened_in = app.built.started.elapsed();
+    if verbose {
+        for (n, t) in &app.built.steps {
+            eprintln!("{n:<30} {:>9.1} ms", t.as_secs_f64() * 1000.0);
+        }
+    }
+    let policy = if o.online {
+        "Field lookup requested with --online."
+    } else if o.offline {
+        "Offline. Query is disabled."
+    } else {
+        "Nothing is asked until you press Query."
+    };
+    eprintln!(
+        "{}; the window is ready {:.2} s after the start. {policy}",
+        super::count(app.built.data["detections"].as_u64().unwrap_or(0) as usize, "detection"),
+        app.opened_in.as_secs_f64()
+    );
+    app
+}
+
+/// Open on the main thread. Reading the field can overlap graphics startup.
+pub fn open(o: &Options, verbose: bool) -> Result<ExitCode, String> {
+    let (input, plan) = series::prepare(o)?;
+    let name = basename(&input.image);
+    let error = Arc::new(OnceLock::new());
+    let app = opening::Opening::start(&input, verbose, error.clone())?.with_plan(plan);
     let mut viewport = egui::ViewportBuilder::default()
         .with_title(format!("Astrocrab View - {name}"))
         .with_inner_size([1280.0, 800.0])
@@ -451,13 +526,14 @@ pub fn open(o: &Options, built: Built, verbose: bool) -> Result<ExitCode, String
     eframe::run_native(
         "astrocrab-view",
         options,
-        Box::new(|cc| {
+        Box::new(move |cc| {
             style(&cc.egui_ctx);
+            app.attach(&cc.egui_ctx);
             Ok(Box::new(app))
         }),
     )
     .map_err(|e| format!("the window could not be opened: {e}"))?;
-    Ok(ExitCode::SUCCESS)
+    error.get().map_or(Ok(ExitCode::SUCCESS), |why| Err(why.clone()))
 }
 
 fn style(ctx: &egui::Context) {
@@ -494,6 +570,8 @@ fn style(ctx: &egui::Context) {
         s.spacing.item_spacing = Vec2::new(8.0, 6.0);
         s.spacing.button_padding = Vec2::new(10.0, 4.0);
         s.spacing.interact_size.y = 26.0;
+        // A floating scrollbar hides the last digit and unit of right-aligned separations.
+        s.spacing.scroll = egui::style::ScrollStyle::solid();
         for (t, size) in [
             (egui::TextStyle::Body, 14.0),
             (egui::TextStyle::Button, 13.5),
@@ -532,7 +610,7 @@ impl App {
         self.built.data["arcsec_per_pixel"].as_f64().is_some() && self.built.data["no_sky"].is_null()
     }
     fn sky_at(&self, x: f64, y: f64) -> Option<(f64, f64)> {
-        self.built.grid.as_ref().map(|g: &Grid| g.at(x, y))
+        self.built.image.as_ref().and_then(|im| im.at(x, y).ok()).map(|p| (p.ra, p.dec))
     }
     fn mark_xy(&self, i: usize) -> Option<(f64, f64)> {
         let p = &self.marks()[i]["position"];
@@ -549,31 +627,45 @@ impl App {
         let (w, h) = self.size();
         let bin = self.built.bin;
         let (dw, dh) = (w.div_ceil(bin), h.div_ceil(bin));
-        let mut rgba = Vec::with_capacity(dw * dh * 4);
-        let how = if bin == 1 { self.stretch } else { Stretch::Auto };
-        let range = (how != Stretch::Auto).then(|| percentiles(&self.built.pixels, 0.01, 0.995)).flatten();
-        for j in 0..dh {
-            for i in 0..dw {
-                let k = j * dw + i;
-                let mut g = self.built.grey[k];
-                if let Some((lo, hi)) = range {
-                    let (row, col) = (h - 1 - j, i);
-                    let v = self.built.pixels[row * w + col];
-                    g = if v.is_finite() {
-                        (stretch_grey(f64::from(v - lo) / f64::from((hi - lo).max(f32::MIN_POSITIVE)), how) * 255.0)
-                            as u8
-                    } else {
-                        0
-                    };
-                }
-                if self.invert {
-                    g = 255 - g;
-                }
-                rgba.extend([g, g, g, if self.built.solid[k] { 255 } else { 0 }]);
+        let how = self.stretch;
+        let range = (how != Stretch::Auto)
+            .then(|| self.inspect.range.map(|[a, b]| (a, b)).or_else(|| percentiles(&self.built.pixels, 0.01, 0.995)))
+            .flatten();
+        let mut img = self.texture_level.image(dw, dh, |k| {
+            if !self.built.solid.is_empty() && !self.built.solid[k] {
+                return None;
             }
+            let mut g = self.built.grey[k];
+            if let Some((lo, hi)) = range {
+                let v = if bin == 1 {
+                    self.built.pixels[(h - 1 - k / w) * w + k % w]
+                } else {
+                    let top = h.saturating_sub((k / dw) * bin);
+                    let x0 = (k % dw) * bin;
+                    let (mut sum, mut n) = (0.0, 0usize);
+                    for row in top.saturating_sub(bin)..top {
+                        for &v in &self.built.pixels[row * w + x0..row * w + (x0 + bin).min(w)] {
+                            if v.is_finite() {
+                                sum += f64::from(v);
+                                n += 1;
+                            }
+                        }
+                    }
+                    if n == 0 {
+                        return None;
+                    }
+                    (sum / n as f64) as f32
+                };
+                g = (stretch_grey(f64::from(v - lo) / f64::from((hi - lo).max(f32::MIN_POSITIVE)), how) * 255.0) as u8;
+            }
+            Some(if self.invert { 255 - g } else { g })
+        });
+        if self.show_diffuse
+            && let Some(layer) = self.built.diffuse.as_ref()
+        {
+            self.texture_level.tint(&mut img, layer, bin, h);
         }
-        let img = egui::ColorImage::from_rgba_unmultiplied([dw, dh], &rgba);
-        let opts = if self.texture_nearest { egui::TextureOptions::NEAREST } else { egui::TextureOptions::LINEAR };
+        let opts = self.texture_level.options();
         match &mut self.texture {
             Some(t) => t.set(img, opts),
             None => self.texture = Some(ctx.load_texture("image", img, opts)),
@@ -640,7 +732,7 @@ impl App {
 
     fn query_blocker(&self) -> Option<String> {
         if self.offline {
-            return Some("Offline: --offline was given, so nothing is ever asked.".into());
+            return Some("Catalogue queries are disabled by --offline.".into());
         }
         if !self.has_sky() {
             return Some("This image has no usable place in the sky, so there is nothing to ask a catalogue.".into());
@@ -663,15 +755,24 @@ impl App {
     }
 
     fn ask(&mut self, ctx: &egui::Context) {
+        self.stop_blink();
         if self.query_blocker().is_some() {
             return;
         }
         let Some((x, y, what)) = self.target() else { return };
-        let key = format!("{}|{}|{x:.3}|{y:.3}", self.name, self.built.part);
+        let key = format!("{}|{}|{}|{x:.3}|{y:.3}", self.name, self.built.part, self.built.plane);
         let id = self.next_id;
         self.next_id += 1;
         self.results.insert(key.clone(), QueryState::Running { since: Instant::now() });
-        self.job = Some(start_job(&self.image_path, x, y, key, id, self.tx.clone(), ctx.clone()));
+        self.job = Some(start_job(
+            (&self.image_path, self.built.part, self.built.plane),
+            (x, y),
+            self.built.threads,
+            key,
+            id,
+            self.tx.clone(),
+            ctx.clone(),
+        ));
         self.message = Some(format!("Asking about {what}."));
     }
 
@@ -743,11 +844,12 @@ impl App {
                 )));
             }
         }
-        let sha = self.sha.get()?;
+        let sha = self.built.sha256.as_deref()?;
         let dets = self.detections();
         let field = merge::Field {
             sha256: sha,
             part: self.built.part,
+            plane: self.built.plane,
             width: self.size().0 as f64,
             height: self.size().1 as f64,
             grid: self.built.grid.as_ref(),
@@ -908,22 +1010,41 @@ fn strip<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     add(ui)
 }
 
+// A fast chord may begin and end between two repaints. In that case the
+// frame's current modifiers have already been cleared. In particular, Ctrl+Q
+// must never turn into a catalogue query. Holding a key is one request.
+fn shortcut(events: &[egui::Event], key: egui::Key, modifiers: egui::Modifiers) -> bool {
+    events.iter().any(|event| {
+        matches!(event,
+            egui::Event::Key { key: k, pressed: true, repeat: false, modifiers: m, .. }
+                if *k == key && m.matches_exact(modifiers)
+        )
+    })
+}
+
+impl Drop for App {
+    fn drop(&mut self) {
+        if let Some(job) = self.job.take() {
+            job.cancel();
+        }
+    }
+}
+
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.poll();
+        self.poll_frame(&ctx);
         if self.logo.is_none() {
             self.logo = decode_logo().map(|i| ctx.load_texture("logo", i, egui::TextureOptions::LINEAR));
         }
-        if self.texture.is_none() {
-            self.build_texture(&ctx);
-        }
         self.drops(&ctx);
         self.keys(&ctx);
+        self.series_keys(&ctx);
 
         // ---- Header
         egui::Panel::top("top")
-            .exact_size(46.0)
+            .exact_size(HEADER)
             .frame(
                 egui::Frame::new()
                     .fill(Color32::WHITE)
@@ -938,23 +1059,28 @@ impl eframe::App for App {
                     }
                     ui.label(egui::RichText::new("astrocrab").monospace().size(19.0).color(INK));
                     ui.separator();
-                    ui.label(mono(self.name.clone()));
+                    self.frame_menu(ui, &ctx);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui.button(egui::RichText::new("Keys").size(13.0)).clicked() {
                             self.keys_open = !self.keys_open;
                         }
-                        let (t, c) = if self.offline {
-                            ("Offline: nothing is asked", MUTED)
+                        self.save_menu(ui);
+                        let label = if self.offline {
+                            "Offline"
+                        } else if self.built.data["catalogue"]["mode"].as_str().is_some_and(|s| s.contains("online")) {
+                            "Field lookup requested"
                         } else {
-                            ("Nothing is asked until you press Query", MUTED)
+                            "Catalogue lookup on Query"
                         };
-                        ui.label(egui::RichText::new(t).color(c).size(12.5));
+                        if ui.available_width() > 200. {
+                            ui.label(egui::RichText::new(label).color(MUTED).size(12.5));
+                        }
                     });
                 });
             });
 
         // ---- The side panel: light, as the page
-        let side_w = (ui.available_width() * 0.36).clamp(300.0, 420.0);
+        let side_w = side_width(ui.available_width());
         egui::Panel::right("side")
             .default_size(side_w)
             .min_size(280.0)
@@ -971,7 +1097,7 @@ impl eframe::App for App {
         // ---- The stage: tools, image, bar
         egui::CentralPanel::default().frame(egui::Frame::new().fill(STAGE)).show(ui, |ui| {
             egui::Panel::top("tools")
-                .exact_size(36.0)
+                .exact_size(TOOLS)
                 .frame(egui::Frame::new().fill(STRIP).inner_margin(egui::Margin::symmetric(8, 0)))
                 .show(ui, |ui| {
                     strip(ui, |ui| {
@@ -979,7 +1105,7 @@ impl eframe::App for App {
                     });
                 });
             egui::Panel::bottom("bottom")
-                .exact_size(30.0)
+                .exact_size(FOOTER)
                 .frame(egui::Frame::new().fill(STRIP).inner_margin(egui::Margin::symmetric(12, 0)))
                 .show(ui, |ui| {
                     strip(ui, |ui| {
@@ -1001,7 +1127,7 @@ impl App {
             ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
         for p in dropped {
             let mut c = Command::new(program());
-            c.arg("view").arg("--window").arg(&p).stdin(Stdio::null());
+            c.args(["view", "--window", "--threads", &self.built.threads.to_string()]).arg(&p).stdin(Stdio::null());
             if self.offline {
                 c.arg("--offline");
             }
@@ -1023,21 +1149,23 @@ impl App {
             return;
         }
         let (fit, one, d, c, l, inv, q, esc, copy, slash, help, export) = ctx.input(|i| {
+            use egui::{Key, Modifiers};
+            let plain = |key| shortcut(&i.events, key, Modifiers::NONE);
+            let command = |key| shortcut(&i.events, key, Modifiers::COMMAND);
             (
-                i.key_pressed(egui::Key::Num0) || i.key_pressed(egui::Key::F),
-                i.key_pressed(egui::Key::Num1),
-                i.key_pressed(egui::Key::D),
-                i.key_pressed(egui::Key::C) && !i.modifiers.command,
-                i.key_pressed(egui::Key::L),
-                i.key_pressed(egui::Key::I),
-                i.key_pressed(egui::Key::Q),
-                i.key_pressed(egui::Key::Escape),
+                plain(Key::Num0) || plain(Key::F),
+                plain(Key::Num1),
+                plain(Key::D),
+                plain(Key::C),
+                plain(Key::L),
+                plain(Key::I),
+                plain(Key::Q),
+                plain(Key::Escape),
                 // winit translates the standard platform shortcut into a Copy event.
-                i.events.iter().any(|e| matches!(e, egui::Event::Copy))
-                    || (i.modifiers.command && i.key_pressed(egui::Key::C)),
-                i.key_pressed(egui::Key::Slash) && !i.modifiers.shift,
-                i.key_pressed(egui::Key::Questionmark),
-                i.modifiers.command && i.key_pressed(egui::Key::E),
+                i.events.iter().any(|e| matches!(e, egui::Event::Copy)) || command(Key::C),
+                plain(Key::Slash),
+                i.key_pressed(Key::Questionmark),
+                command(Key::E),
             )
         });
         if fit {
@@ -1073,10 +1201,13 @@ impl App {
             self.keys_open = !self.keys_open;
         }
         if slash {
+            self.show_object();
             self.focus_find = true;
         }
         if esc {
-            if self.job.is_some() {
+            if self.series.blink.is_some() {
+                self.stop_blink();
+            } else if self.job.is_some() {
                 self.cancel();
             } else {
                 self.sel = None;
@@ -1095,7 +1226,14 @@ impl App {
             self.view.zoom_at(centre, centre, 0.8, limits);
             self.touched = true;
         }
-        ui.label(mono(format!("{:.1}×", self.view.zoom)).color(STRIP_DIM));
+        let digits = if self.view.zoom < 0.1 {
+            3
+        } else if self.view.zoom < 1.0 {
+            2
+        } else {
+            1
+        };
+        ui.label(mono(format!("{:.*}×", digits, self.view.zoom)).color(STRIP_DIM));
         if ui.button("+").clicked() {
             self.view.zoom_at(centre, centre, 1.25, limits);
             self.touched = true;
@@ -1108,7 +1246,7 @@ impl App {
             self.touched = true;
         }
         let before = (self.stretch, self.invert);
-        ui.add_enabled_ui(self.built.bin == 1, |ui| {
+        ui.scope(|ui| {
             ui.menu_button("Stretch", |ui| {
                 ui.selectable_value(&mut self.stretch, Stretch::Auto, "Auto");
                 ui.selectable_value(&mut self.stretch, Stretch::Linear, "Linear");
@@ -1118,6 +1256,10 @@ impl App {
         });
         ui.toggle_value(&mut self.invert, "Invert");
         if before != (self.stretch, self.invert) {
+            self.stop_blink();
+            if self.stretch == Stretch::Auto {
+                self.inspect.range = None;
+            }
             self.texture = None;
             ctx.request_repaint();
         }
@@ -1125,6 +1267,13 @@ impl App {
             ui.checkbox(&mut self.show_det, "Detections (D)");
             ui.checkbox(&mut self.show_cat, "Catalogue objects (C)");
             ui.checkbox(&mut self.show_labels, "Labels (L)");
+            if let Some(layer) = &self.built.diffuse {
+                ui.separator();
+                if ui.checkbox(&mut self.show_diffuse, format!("Diffuse light ({})", layer.regions.len())).changed() {
+                    self.texture = None;
+                }
+                ui.label(small("Orange +   Cyan −"));
+            }
         });
     }
 
@@ -1152,7 +1301,7 @@ impl App {
         ui.label(mono(text).color(STRIP_TEXT));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let n = self.built.data["detections"].as_u64().unwrap_or(0);
-            ui.label(mono(format!("{n} detections")).color(STRIP_TEXT));
+            ui.label(mono(super::count(n as usize, "detection")).color(STRIP_TEXT));
         });
     }
 
@@ -1166,8 +1315,8 @@ impl App {
 
     fn command_text(&self) -> Option<String> {
         let (x, y, _) = self.target()?;
-        let n = shell_word(&self.name)?;
-        Some(format!("astrocrab identify {n} --pixel {x:.3} {y:.3}"))
+        let prefix = self.built.data["command"].as_str()?;
+        Some(format!("{prefix}{x:.3} {y:.3}"))
     }
 
     fn canvas(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
@@ -1201,15 +1350,11 @@ impl App {
             self.touched = true;
         }
         self.hover = resp.hover_pos().map(|p| self.view.to_fits(centre, (f64::from(p.x), f64::from(p.y))));
-        let nearest = self.view.zoom >= 2.0;
-        if nearest != self.texture_nearest {
-            self.texture_nearest = nearest;
-            self.texture = None;
-        }
         if resp.clicked()
             && let Some(p) = resp.interact_pointer_pos()
         {
             let (x, y) = self.view.to_fits(centre, (f64::from(p.x), f64::from(p.y)));
+            self.stop_blink();
             self.select_at(x, y, PICK_SCREEN / self.view.zoom);
         }
         if !ctx.egui_wants_keyboard_input() {
@@ -1233,22 +1378,33 @@ impl App {
                 self.step(if r { 1 } else { -1 });
             }
         }
+        // Rebuild on a change of level, after handling the current input and
+        // before painting. Dropping a texture and waiting a frame loses the
+        // image for a fast wheel event, inversion or change of stretch.
+        let bin = self.built.bin;
+        let level = Level::at(self.view.zoom, bin, ctx.pixels_per_point());
+        if self.texture_level != level || self.texture.is_none() {
+            self.texture_level = level;
+            self.build_texture(ctx);
+        }
         let painter = ui.painter_at(rect);
-        if let Some(t) = &self.texture {
+        let alternate = self.blink_frame(&painter, ctx, centre);
+        if !alternate && let Some(t) = &self.texture {
             let tl = self.view.to_screen(centre, (0.5, h as f64 + 0.5));
             let br = self.view.to_screen(centre, (w as f64 + 0.5, 0.5));
             let img = Rect::from_min_max(Pos2::new(tl.0 as f32, tl.1 as f32), Pos2::new(br.0 as f32, br.1 as f32));
-            painter.image(t.id(), img, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
+            painter.image(t.id(), img, level.uv(w.div_ceil(bin), h.div_ceil(bin)), Color32::WHITE);
         }
         let to_pos = |x: f64, y: f64| {
             let s = self.view.to_screen(centre, (x, y));
             Pos2::new(s.0 as f32, s.1 as f32)
         };
+        self.paint_tools(&painter, &to_pos);
         let selected: Option<Cand> = self.sel.as_ref().and_then(|s| s.chosen);
         let mut labels: Vec<(Pos2, String, bool)> = vec![];
         for (i, m) in self.marks().iter().enumerate() {
             let is_sel = selected == Some(Cand::Mark(i));
-            if !is_sel && !self.visible(i) {
+            if (is_sel && self.measuring()) || (!is_sel && !self.visible(i)) {
                 continue;
             }
             let Some((x, y)) = self.mark_xy(i) else { continue };
@@ -1384,6 +1540,10 @@ impl App {
 
     fn side(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         ui.add_space(4.0);
+        self.panel_tabs(ui);
+        if self.panel_contents(ui, ctx) {
+            return;
+        }
         self.find_box(ui);
         ui.add_space(8.0);
         let mut copied: Option<String> = None;
@@ -1411,8 +1571,9 @@ impl App {
         let n = d["detections"].as_u64().unwrap_or(0);
         let cat = self.marks().len() as u64 - n;
         ui.label(format!(
-            "{n} detections{}",
-            if cat > 0 { format!(" · {cat} catalogue objects") } else { String::new() }
+            "{}{}",
+            super::count(n as usize, "detection"),
+            if cat > 0 { format!(" · {}", super::count(cat as usize, "catalogue object")) } else { String::new() }
         ));
         if let Some(e) = d["no_sky"].as_str() {
             ui.add_space(4.0);
@@ -1420,12 +1581,42 @@ impl App {
             ui.label(small(format!("{e}. Pixels and detections work; catalogues cannot be asked.")));
         }
         ui.add_space(6.0);
-        ui.label(small("Click a source, or any pixel, to see what is measured there and to ask the catalogues. Marks are hidden until you turn them on (Marks menu, D or C)."));
+        ui.label(small(
+            "Click a source or pixel to inspect it. Use Marks to show detections (D) or catalogue entries (C).",
+        ));
+        if !self.offline && self.has_sky() {
+            ui.label(small("Press Q to query catalogues for the selection."));
+        }
+        if self.show_diffuse
+            && let Some(layer) = &self.built.diffuse
+        {
+            ui.label(small(format!(
+                "{}. Orange is positive and cyan is negative. Click a tinted pixel for its footprint.",
+                super::count(layer.regions.len(), "diffuse region")
+            )));
+        }
     }
 
     fn selection(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, sel: &Sel, copied: &mut Option<String>) {
         let (w, h) = self.size();
         ui.spacing_mut().item_spacing.y = 3.0;
+        if self.show_diffuse
+            && let Some(layer) = &self.built.diffuse
+            && let Some((x, y)) = pixel_of(sel.x, sel.y, w, h)
+            && let Some(r) = layer.at(x, y)
+        {
+            ui.label(bold(format!("Diffuse #{} · {}", r.id, r.sign)));
+            ui.label(mono(format!("{} px · Score {:.2} at {} px", r.area_px, r.score, r.scale_px)));
+            ui.label(small(format!(
+                "Footprint flux {:.3}{}",
+                r.flux,
+                r.mag_per_arcsec2.map_or(String::new(), |m| format!(" · {m:.2} mag/arcsec²"))
+            )));
+            if !r.flags.is_empty() {
+                ui.label(small(r.flags.join(", ").replace('_', " ")));
+            }
+            ui.separator();
+        }
         if sel.cands.len() > 1 && sel.chosen.is_none() {
             ui.label(bold("Several sources").size(20.0));
             ui.label(small(format!("{} sources are near the click. None is chosen for you.", sel.cands.len())));
@@ -1452,7 +1643,9 @@ impl App {
             }
             return;
         }
-        let key = self.target().map(|(x, y, _)| format!("{}|{}|{x:.3}|{y:.3}", self.name, self.built.part));
+        let key = self
+            .target()
+            .map(|(x, y, _)| format!("{}|{}|{}|{x:.3}|{y:.3}", self.name, self.built.part, self.built.plane));
         // Title and the one action to take it away
         let (title, sub) = match sel.chosen {
             Some(Cand::Mark(i)) => {
@@ -1460,7 +1653,7 @@ impl App {
                 (m["name"].as_str().unwrap_or("?").to_string(), m["class"].as_str().unwrap_or("").to_string())
             }
             Some(Cand::Pin(_)) => ("Pixel".to_string(), "from a saved report".to_string()),
-            None => ("Pixel".to_string(), "no source here".to_string()),
+            None => ("Pixel".to_string(), "no point source selected".to_string()),
         };
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
@@ -1533,7 +1726,7 @@ impl App {
         ui.add_space(8.0);
         // Tabs
         ui.horizontal(|ui| {
-            for (t, name) in [(Tab::Catalogues, "Catalogues"), (Tab::Measurements, "Measurements")] {
+            for (t, name) in [(Tab::Catalogues, "Catalogues"), (Tab::Measurements, "Detection")] {
                 let on = self.tab == t;
                 let r =
                     ui.selectable_label(on, egui::RichText::new(name).color(if on { BLUE } else { MUTED }).size(14.0));
@@ -1684,7 +1877,7 @@ impl App {
                 ui.label(small("Cancelled. No answer was kept."));
             }
             _ => {
-                if saved.is_empty() {
+                if saved.is_empty() && blocker.is_none() {
                     ui.label(small("Nothing has been asked for this position."));
                 }
             }
@@ -1713,7 +1906,7 @@ impl App {
                     .as_u64()
                     .unwrap_or(d["detections"].as_u64().unwrap_or(0))
             )));
-            if let Some(sha) = self.sha.get() {
+            if let Some(sha) = self.built.sha256.as_deref() {
                 ui.label(small(format!("SHA-256 {}… (the file is only read)", &sha[..16])));
             }
             for n in d["notes"].as_array().into_iter().flatten().filter_map(Value::as_str) {
@@ -1742,6 +1935,12 @@ impl App {
                     ("/", "find by name"),
                     ("Ctrl+C", "copy coordinates"),
                     ("Ctrl+E", "save the selection as JSON"),
+                    ("Ctrl+S", "save the view session"),
+                    ("PgUp / Dn", "previous / next file"),
+                    ("[   ]", "previous / next plane"),
+                    ("B", "blink against the last frame"),
+                    ("R", "set or clear ruler origin"),
+                    ("T", "toggle the source table"),
                     ("Drop a FITS", "open it in a new window"),
                 ] {
                     ui.horizontal(|ui| {
@@ -1757,38 +1956,43 @@ impl App {
     fn save_selection(&self) -> Result<String, String> {
         let s = self.sel.as_ref().ok_or("nothing is selected")?;
         let (x, y, what) = self.target().unwrap_or((s.x, s.y, "pixel".into()));
-        let key = format!("{}|{}|{x:.3}|{y:.3}", self.name, self.built.part);
+        let key = format!("{}|{}|{}|{x:.3}|{y:.3}", self.name, self.built.part, self.built.plane);
         let live = self.live_report(&key).and_then(Result::ok);
         let doc = json!({
             "schema": "astrocrab.view.selection", "version": 1, "astrocrab": env!("CARGO_PKG_VERSION"),
-            "file": self.name, "sha256": self.sha.get(), "part": self.built.part,
+            "file": self.name, "sha256": self.built.sha256.as_deref().ok_or("no image checksum")?, "part": self.built.part, "plane": self.built.plane,
             "clicked": {"x": s.x, "y": s.y}, "target": what, "target_pixel": {"x": x, "y": y},
             "sky": self.sky_at(x, y).map(|(ra, dec)| json!({"ra": ra, "dec": dec})),
             "mark": match s.chosen { Some(Cand::Mark(i)) => self.marks()[i].clone(), _ => Value::Null },
             "saved_reports": self.reports_of(s.chosen), "live_report": live,
             "command": self.command_text(),
         });
-        let stem = super::stem(&self.name);
-        for n in 0..1000 {
-            let name = if n == 0 { format!("{stem}.selection.json") } else { format!("{stem}.selection-{n}.json") };
-            match std::fs::OpenOptions::new().write(true).create_new(true).open(&name) {
-                Ok(mut f) => {
-                    use std::io::Write;
-                    f.write_all(serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?.as_bytes())
-                        .map_err(|e| e.to_string())?;
-                    return Ok(name);
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-                Err(e) => return Err(format!("{name}: {e}")),
-            }
-        }
-        Err("too many saved selections in this folder".into())
+        self.save_bytes("selection", "json", &serde_json::to_vec_pretty(&doc).map_err(|e| e.to_string())?)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shortcuts_follow_the_key_press_even_if_modifiers_change_before_paint() {
+        use egui::{Event, Key, Modifiers};
+        let event =
+            |key, modifiers, pressed, repeat| Event::Key { key, physical_key: None, pressed, repeat, modifiers };
+        for cmd in [Modifiers::CTRL, Modifiers::MAC_CMD] {
+            let events = [
+                event(Key::E, cmd | Modifiers::COMMAND, true, false),
+                event(Key::E, Modifiers::NONE, false, false),
+                event(Key::Q, cmd | Modifiers::COMMAND, true, false),
+                event(Key::Q, Modifiers::NONE, false, false),
+                event(Key::Q, Modifiers::NONE, true, true),
+            ];
+            assert!(shortcut(&events, Key::E, Modifiers::COMMAND));
+            assert!(!shortcut(&events, Key::Q, Modifiers::NONE));
+        }
+        assert!(shortcut(&[event(Key::Q, Modifiers::NONE, true, false)], Key::Q, Modifiers::NONE));
+    }
 
     #[test]
     fn the_fits_position_under_the_pointer_does_not_move_when_zooming() {

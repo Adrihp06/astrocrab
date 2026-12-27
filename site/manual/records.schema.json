@@ -11,9 +11,181 @@
     {"$ref": "#/$defs/local"},
     {"$ref": "#/$defs/unknown"},
     {"$ref": "#/$defs/health"},
-    {"$ref": "#/$defs/rejectedRow"}
+    {"$ref": "#/$defs/rejectedRow"},
+    {"$ref":"#/$defs/report"},
+    {"$ref":"#/$defs/annotate"},
+    {"$ref":"#/$defs/doctor"},
+    {"$ref":"#/$defs/compare"},
+    {"$ref":"#/$defs/moving"},
+    {"$ref":"#/$defs/view_selection"},
+    {"$ref":"#/$defs/view_session"},
+    {"$ref":"#/$defs/investigate"},
+    {"$ref":"#/$defs/photometry"},
+    {"$ref":"#/$defs/deep"}
   ],
   "$defs": {
+    "observingFrame": {
+      "type": "object",
+      "required": ["file","sha256","part","plane","frame","width","height","counts_for_repetition"],
+      "properties": {
+        "file": {"type":"string"},
+        "part": {"type":"integer","minimum":0},
+        "plane": {"type":"integer","minimum":1},
+        "sha256": {"type":"string","pattern":"^[a-fA-F0-9]{64}$"},
+        "width": {"type":"integer","minimum":1},
+        "height": {"type":"integer","minimum":1},
+        "frame": {"type":"integer","minimum":1},
+        "counts_for_repetition": {"type":"boolean"}
+      }
+    },
+    "report": {
+      "type": "object",
+      "required": ["schema","version","command","astrocrab_version","generated_utc","sky","analysis"],
+      "properties": {
+        "schema": {"const":"astrocrab.report"},
+        "version": {"const":1},
+        "command": {"enum":["look","find","identify"]},
+        "sky": {"type":"object","required":["status","asked_now","outcome"],"properties":{"status":{"type":"string"},"asked_now":{"type":"boolean"},"outcome":{"type":["object","null"]}}},
+        "analysis": {"type":"object"}
+      }
+    },
+    "annotate": {
+      "type": "object",
+      "required": ["schema","version","image","catalogue","settings","counts","objects","notes"],
+      "properties": {
+        "schema": {"const":"astrocrab.annotate"},
+        "version": {"const":1},
+        "image": {"type":"object","required":["file","width","height"],"properties":{"width":{"type":"integer","minimum":1},"height":{"type":"integer","minimum":1}}},
+        "settings": {"type":"object"},
+        "counts": {"type":"object"},
+        "objects": {"type":"array","items":{"type":"object"}},
+        "notes": {"type":"array","items":{"type":"string"}}
+      }
+    },
+    "doctor": {
+      "type": "object",
+      "required": ["schema","version","file","overall","checks","notes"],
+      "properties": {
+        "schema": {"const":"astrocrab.doctor"},
+        "version": {"const":1},
+        "file": {"type":"string"},
+        "part": {"type":["integer","null"]},
+        "overall": {"type":"object","required":["verdict","exit_code","counts"],"properties":{"exit_code":{"enum":[0,2,3,4]},"counts":{"type":"object"}}},
+        "checks": {"type":"array","items":{"type":"object"}},
+        "notes": {"$ref":"#/$defs/strings"}
+      }
+    },
+    "compare": {
+      "type": "object",
+      "required": ["schema","version","tool","status","exit_code","warnings","sign","science","reference","outputs","limits"],
+      "properties": {
+        "schema": {"const":"astrocrab.compare"},
+        "version": {"const":1},
+        "status": {"type":"string"},
+        "exit_code": {"enum":[0,2,3,4]},
+        "warnings": {"type":"array","items":{"type":"object"}},
+        "outputs": {"type":"array","items":{"type":"object"}},
+        "reference": {"type":"object"},
+        "rejected": {"type":"object","required":["code","cause"],"properties":{"code":{"type":"string"}}},
+        "residuals": {"type":"object"}
+      },
+      "oneOf": [{"required":["rejected"]},{"required":["residuals","psf","sensitivity"]}]
+    },
+    "moving": {
+      "type": "object",
+      "required": ["schema","version","exposures","not_used","sensor_defects","candidates","known_data","exit_code","incomplete"],
+      "properties": {
+        "schema": {"const":"astrocrab.moving"},
+        "version": {"const":1},
+        "exposures": {"type":"array","items":{"type":"object"}},
+        "not_used": {"type":"array","items":{"type":"object"}},
+        "candidates": {"type":"array","items":{"type":"object"}},
+        "sensor_defects": {"type":"object"},
+        "known_data": {"type":"object"},
+        "incomplete": {"$ref":"#/$defs/strings"},
+        "exit_code": {"type":"integer","minimum":0}
+      }
+    },
+    "view_selection": {
+      "type": "object",
+      "required": ["schema","version","file","sha256","part","plane","clicked","target_pixel","sky","saved_reports"],
+      "properties": {
+        "schema": {"const":"astrocrab.view.selection"},
+        "version": {"const":1},
+        "file": {"type":"string"},
+        "part": {"type":"integer","minimum":0},
+        "plane": {"type":"integer","minimum":1},
+        "sha256": {"type":"string","pattern":"^[a-fA-F0-9]{64}$"},
+        "clicked": {"type":"object","required":["x","y"],"properties":{"x":{"type":"number"},"y":{"type":"number"}}},
+        "target_pixel": {"type":"object","required":["x","y"],"properties":{"x":{"type":"number"},"y":{"type":"number"}}},
+        "sky": {"anyOf":[{"$ref":"#/$defs/position"},{"type":"null"}]},
+        "saved_reports": {"type":"array","items":{"type":"object"}}
+      }
+    },
+    "view_session": {
+      "type": "object",
+      "required": ["schema","version","file","sha256","part","plane","offline","target","sky_deg","viewport","aperture_px","stretch","invert","marks"],
+      "properties": {
+        "schema": {"const":"astrocrab.view.session"},
+        "version": {"const":1},
+        "file": {"type":"string"},
+        "part": {"type":"integer","minimum":0},
+        "plane": {"type":"integer","minimum":1},
+        "sha256": {"type":"string","pattern":"^[a-fA-F0-9]{64}$"},
+        "offline": {"type":"boolean"},
+        "viewport": {"type":"object","required":["cx","cy","zoom"],"properties":{"cx":{"type":"number"},"cy":{"type":"number"},"zoom":{"type":"number","exclusiveMinimum":0}}},
+        "target": {"anyOf":[{"type":"array","items":{"type":"number"},"minItems":2,"maxItems":2},{"type":"null"}]},
+        "sky_deg": {"anyOf":[{"type":"array","items":{"type":"number"},"minItems":2,"maxItems":2},{"type":"null"}]},
+        "aperture_px": {"type":"number"},
+        "stretch": {"type":"string"},
+        "invert": {"type":"boolean"},
+        "marks": {"type":"array","items":{"type":"boolean"}}
+      }
+    },
+    "investigate": {
+      "type": "object",
+      "required": ["schema","version","astrocrab","frames","incomplete","eligible","positions","for_review","skipped","counts"],
+      "properties": {
+        "schema": {"const":"astrocrab.investigate"},
+        "version": {"const":1},
+        "frames": {"type":"array","items":{"$ref":"#/$defs/observingFrame"}},
+        "incomplete": {"type":"boolean"},
+        "eligible": {"type":"integer","minimum":0},
+        "for_review": {"type":"integer","minimum":0},
+        "positions": {"type":"array","items":{"type":"object","required":["id","state","ra","dec","counted","records","review","action"],"properties":{"id":{"type":"integer","minimum":1},"ra":{"type":"number"},"dec":{"type":"number"},"state":{"type":"string"},"counted":{"type":"integer","minimum":0},"records":{"type":"array","items":{"type":"object"}},"review":{"type":"boolean"},"action":{"type":"string"}}}},
+        "counts": {"type":"object"},
+        "skipped": {"type":"array","items":{"type":"object"}}
+      }
+    },
+    "photometry": {
+      "type": "object",
+      "required": ["schema","version","astrocrab","frames","incomplete","groups","target","points","radius_px","skipped","comparison_stars"],
+      "properties": {
+        "schema": {"const":"astrocrab.photometry"},
+        "version": {"const":1},
+        "frames": {"type":"array","items":{"$ref":"#/$defs/observingFrame"}},
+        "incomplete": {"type":"boolean"},
+        "groups": {"type":"array","items":{"type":"object"}},
+        "target": {"type":"object","required":["position"],"properties":{"position":{"$ref":"#/$defs/position"}}},
+        "radius_px": {"type":"number","exclusiveMinimum":0},
+        "points": {"type":"array","items":{"type":"object","required":["frame","target","relative_flux","relative_flux_error","warnings"],"properties":{"frame":{"type":"integer","minimum":1},"target":{"type":"object"},"relative_flux":{"type":["number","null"]},"relative_flux_error":{"type":["number","null"]},"warnings":{"$ref":"#/$defs/strings"}}}},
+        "skipped": {"type":"array","items":{"type":"object"}},
+        "comparison_stars": {"type":"array","items":{"type":"object"}}
+      }
+    },
+    "deep": {
+      "type": "object",
+      "required": ["schema","version","astrocrab","image","settings","background","coverage","counts","regions","warnings","limits"],
+      "properties": {
+        "schema": {"const":"astrocrab.deep"},
+        "version": {"const":1},
+        "image": {"type":"object","required":["file","sha256","width","height","part","plane"],"properties":{"file":{"type":"string"},"part":{"type":"integer","minimum":0},"plane":{"type":"integer","minimum":1},"sha256":{"type":"string","pattern":"^[a-fA-F0-9]{64}$"},"width":{"type":"integer","minimum":1},"height":{"type":"integer","minimum":1}}},
+        "settings": {"type":"object"},
+        "regions": {"type":"array","items":{"type":"object","required":["id","sign","x","y","runs","area_px","flags"],"properties":{"id":{"type":"integer","minimum":1},"sign":{"enum":["positive","negative"]},"x":{"type":"number"},"y":{"type":"number"},"area_px":{"type":"integer","minimum":1},"flags":{"$ref":"#/$defs/strings"},"runs":{"type":"array","items":{"type":"array","items":{"type":"integer","minimum":1},"minItems":3,"maxItems":3},"minItems":1}}}},
+        "warnings": {"$ref":"#/$defs/strings"},
+        "limits": {"$ref":"#/$defs/strings"}
+      }
+    },
     "position": {
       "type": "object",
       "required": ["ra", "dec"],

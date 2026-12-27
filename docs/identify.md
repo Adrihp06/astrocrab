@@ -11,6 +11,11 @@ astrocrab identify sky.fits --pixel 50 35 --cutout check.png     # also the comp
 astrocrab look 150.1056981 2.1931705 --report look.html
 ```
 
+For a reproducible single-thread measurement in Astrocrab
+0.7.0, use `astrocrab identify sky.fits --pixel 50 35 --threads 1 --offline`.
+The thread budget applies to FITS reading and source measurement. The native
+viewer passes its budget to the local `identify` command when you press Query.
+
 ## The pixel
 
 `--pixel X Y` takes the centre of the first pixel as 1,1, as the FITS standard does, with decimals allowed. `--origin 0`

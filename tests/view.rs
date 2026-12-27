@@ -61,6 +61,34 @@ fn mark<'a>(d: &'a Value, name: &str) -> &'a Value {
 }
 
 #[test]
+fn copied_commands_keep_explicit_offline_and_thread_options() {
+    let dir = scratch("command-options");
+    let image = dir.join("sky.fits");
+    std::fs::copy(SKY, &image).unwrap();
+    let out = dir.join("sky.html");
+    for (flags, extra) in [
+        (vec!["--offline"], " --offline"),
+        (vec!["--threads", "2"], " --threads 2"),
+        (vec!["--threads", "1", "--offline"], " --offline --threads 1"),
+    ] {
+        let mut args = vec![image.to_str().unwrap(), "-o", out.to_str().unwrap()];
+        args.extend_from_slice(&flags);
+        ok(&args);
+        let (_, d) = page(&out);
+        let prefix = d["command"].as_str().unwrap();
+        assert_eq!(prefix, format!("astrocrab identify sky.fits{extra} --pixel "));
+        if flags.contains(&"--offline") {
+            let mut query = command(&[]);
+            query.args(prefix.split_whitespace().skip(1)).args(["50.263", "34.660", "--json"]);
+            let result = query.current_dir(&dir).output().unwrap();
+            assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+            let report: Value = serde_json::from_slice(&result.stdout).unwrap();
+            assert_eq!(report["measurement"]["source"]["name"], "d6");
+        }
+    }
+}
+
+#[test]
 fn the_published_image_gives_its_detections_in_one_self_contained_page() {
     let dir = scratch("sky");
     let out = dir.join("sky.html");
@@ -557,4 +585,127 @@ fn the_window_is_asked_for_by_name_and_says_why_it_cannot_open_and_no_page_is_wr
         let r = command(&["view", SKY, args[0], args[1]]).output().unwrap();
         assert!(!r.status.success(), "{args:?}");
     }
+}
+
+/// A real field in HDU 0 and four different planes of an IMAGE extension.
+/// Reverse the pixels in flat order except on plane 3. Axis 3 varies fastest.
+fn cube(dir: &Path, coupled: bool) -> (String, Vec<u8>) {
+    let mut file = std::fs::read(SKY).unwrap();
+    let pixels = file[2880..2880 + 4 * 256 * 256].to_vec();
+    let mut extension = vec![];
+    for card in [
+        "XTENSION= 'IMAGE   '",
+        "BITPIX  =                  -32",
+        "NAXIS   =                    4",
+        "NAXIS1  =                  256",
+        "NAXIS2  =                  256",
+        "NAXIS3  =                    2",
+        "NAXIS4  =                    2",
+        "PCOUNT  =                    0",
+        "GCOUNT  =                    1",
+        "CTYPE1  = 'RA---TAN'",
+        "CTYPE2  = 'DEC--TAN'",
+        "CRVAL1  =                170.0",
+        "CRVAL2  =                 20.0",
+        "CRPIX1  =                128.0",
+        "CRPIX2  =                128.0",
+        "CD1_1   =               -0.001",
+        "CD1_2   =                  0.0",
+        "CD2_1   =                  0.0",
+        "CD2_2   =                0.001",
+        if coupled { "CD1_4   =                0.005" } else { "COMMENT uncoupled" },
+        "END",
+    ] {
+        extension.extend(format!("{card:<80}").bytes());
+    }
+    extension.resize(2880, b' ');
+    for i in 1..=4 {
+        if i == 3 {
+            extension.extend_from_slice(&pixels);
+        } else {
+            for chunk in pixels.as_chunks::<4>().0.iter().rev() {
+                extension.extend_from_slice(chunk);
+            }
+        }
+    }
+    extension.resize(extension.len().next_multiple_of(2880), 0);
+    file.extend(extension);
+    let path = dir.join("planes.fits");
+    std::fs::write(&path, &file).unwrap();
+    (path.display().to_string(), file)
+}
+
+#[test]
+fn one_part_and_one_plane_from_the_file_to_the_report_and_back() {
+    let dir = scratch("planes");
+    let (path, file) = cube(&dir, false);
+    let html = dir.join("plane.html");
+    let out = html.to_str().unwrap();
+    let report = dir.join("selection.json");
+    let r = command(&[
+        "identify",
+        &path,
+        "--part",
+        "1",
+        "--plane",
+        "3",
+        "--offline",
+        "--pixel",
+        "50",
+        "35",
+        "--report",
+        report.to_str().unwrap(),
+    ])
+    .output()
+    .unwrap();
+    assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+    let doc: Value = serde_json::from_slice(&std::fs::read(&report).unwrap()).unwrap();
+    assert_eq!(doc["image"]["part"], 1);
+    assert_eq!(doc["image"]["plane"], 3);
+    assert_eq!(doc["measurement"]["source"]["x"], 50.263);
+    for plane in ["3", "1"] {
+        ok(&[&path, "--part", "1", "--plane", plane, "--offline", "--identify", report.to_str().unwrap(), "-o", out]);
+        let (_, v) = page(&html);
+        assert_eq!(v["reports"][0]["joined"], plane == "3");
+        assert_eq!(v["part"], 1);
+        assert_eq!(v["plane"], plane.parse::<usize>().unwrap());
+        if plane == "3" {
+            assert!(v["command"].as_str().unwrap().contains("--part 1 --plane 3"));
+            assert_eq!(mark(&v, "d6")["position"]["x"], 50.263);
+            assert!((mark(&v, "d6")["position"]["ra"].as_f64().unwrap() - 170.).abs() < 0.1);
+        } else {
+            assert!(v["reports"][0]["why"].as_str().unwrap().contains("plane"));
+            assert_ne!(mark(&v, "d6")["position"]["x"], 50.263);
+        }
+    }
+    for plane in ["0", "5"] {
+        assert!(err(&[&path, "--part", "1", "--plane", plane, "-o", out]).contains("plane"));
+    }
+    let a =
+        command(&["annotate", &path, "--part", "1", "--plane", "3", "--offline", "--format", "json"]).output().unwrap();
+    let v: Value = serde_json::from_slice(&a.stdout).unwrap();
+    assert_eq!((v["image"]["part"].as_u64(), v["image"]["plane"].as_u64()), (Some(1), Some(3)));
+    assert_eq!(std::fs::read(path).unwrap(), file);
+}
+
+#[test]
+fn a_coupled_sky_axis_is_pixel_only() {
+    let dir = scratch("coupled");
+    let (path, _) = cube(&dir, true);
+    let html = dir.join("coupled.html");
+    ok(&[&path, "--part", "1", "--plane", "3", "--offline", "-o", html.to_str().unwrap()]);
+    let (_, v) = page(&html);
+    assert!(v["no_sky"].as_str().unwrap().contains("CD1_4"));
+    assert!(v["command"].is_null());
+    assert_eq!(v["detections"], 72);
+    assert!(err(&[&path, "--part", "1", "--plane", "3", "--online", "-o", html.to_str().unwrap()]).contains("CD1_4"));
+    let mut bytes = std::fs::read(&path).unwrap();
+    let i = bytes.windows(8).position(|raw| raw == b"CD1_4   ").unwrap();
+    bytes[i..i + 8].copy_from_slice(b"PC001004");
+    std::fs::write(&path, bytes).unwrap();
+    let legacy = dir.join("legacy.html");
+    ok(&[&path, "--part", "1", "--plane", "3", "--offline", "-o", legacy.to_str().unwrap()]);
+    let (_, v) = page(&legacy);
+    assert!(v["no_sky"].as_str().unwrap().contains("PC001004"));
+    assert!(v["command"].is_null());
 }

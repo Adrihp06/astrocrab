@@ -24,6 +24,9 @@ pub struct Options {
     /// Part (HDU) of the file to read, the first one being 0. By default, the first that is an image
     #[arg(long)]
     part: Option<usize>,
+    /// One-based plane in a cube, axis 3 varying fastest. A two-dimensional image has plane 1
+    #[arg(long, default_value_t = 1)]
+    plane: usize,
     /// One JSON object per line instead of a table
     #[arg(long)]
     json: bool,
@@ -87,25 +90,36 @@ pub(crate) fn from_arcsine(v: f32, offset: f64, soft: f64) -> f32 {
 }
 
 fn read(o: &Options, threads: usize) -> Result<Image, String> {
-    read_file(&o.file, o.part, threads)
+    let file = crabfits::open(&o.file).map_err(|e| e.to_string())?;
+    read_plane(file, o.part, o.plane, threads, Vec::new())
 }
 
 /// The pixels of one part of a file, as `detect` reads them.
 pub(crate) fn read_file(file: &str, part_wanted: Option<usize>, threads: usize) -> Result<Image, String> {
-    read_file_into(file, part_wanted, threads, Vec::new())
+    let f = crabfits::open(file).map_err(|e| e.to_string())?;
+    read_open(f, part_wanted, threads, Vec::new())
 }
 
-/// The same, but if `spare` already has exactly the pixels of the image it is filled and reused instead of asking the
-/// system for a new vector (a new one costs a page fault for each 4 KiB; see docs/reader-optimisation.md). The values
-/// are those of a new vector: every pixel is written. Anything else in `spare` is dropped.
-pub(crate) fn read_file_into(
-    file: &str,
+/// Consume the open source so the inflated bytes are released before detection.
+/// A spare of the right size is filled completely and reused across exposures.
+pub(crate) fn read_open(
+    file: crate::fits::Opened,
     part_wanted: Option<usize>,
+    threads: usize,
+    spare: Vec<f32>,
+) -> Result<Image, String> {
+    read_plane(file, part_wanted, 1, threads, spare)
+}
+
+pub(crate) fn read_plane(
+    file: crate::fits::Opened,
+    part_wanted: Option<usize>,
+    plane: usize,
     threads: usize,
     mut spare: Vec<f32>,
 ) -> Result<Image, String> {
     let text = |e: crabfits::Error| e.to_string();
-    let f = crabfits::open(file).map_err(text)?.threads(threads);
+    let f = file.threads(threads);
     let images: Vec<usize> = (0..f.parts().len()).filter(|i| f.parts()[*i].content() == Content::Image).collect();
     let part = match part_wanted {
         Some(p) => p,
@@ -130,12 +144,12 @@ pub(crate) fn read_file_into(
     if part_wanted.is_none() && images.len() > 1 {
         notes.push(format!("the file has {} images: this is part {part}. For another, use --part", images.len()));
     }
-    let count: usize = planes.iter().product();
+    let count = crate::fits::plane_count(planes)?;
     if count > 1 {
-        notes.push(format!("the image has {count} planes: only the first one is read"));
+        notes.push(format!("the image has {count} planes: reading plane {plane}"));
     }
     let mut ranges = vec![0..width, 0..height];
-    ranges.extend(planes.iter().map(|_| 0..1));
+    ranges.extend(crate::fits::plane_ranges(planes, plane)?);
     let mut pixels: Vec<f32> = if !spare.is_empty() && spare.len() == width * height {
         image.region_into(&ranges, &mut spare).map_err(text)?;
         spare
@@ -144,7 +158,7 @@ pub(crate) fn read_file_into(
         image.region(&ranges).map_err(text)?
     };
     let parts = f.parts();
-    let header = if part == 0 { parts[0].header.clone() } else { parts[part].header.with(&parts[0].header) };
+    let header = if part == 0 { parts[0].header.clone() } else { parts[part].header.with_primary(&parts[0].header) };
     let units = units(&header).map_err(text)?;
     if let Some((offset, soft)) = units.arcsine {
         let share = (1 << 16) / width + 1;
@@ -159,7 +173,7 @@ pub(crate) fn read_file_into(
             },
         );
     }
-    let sky = f.sky(part).map_err(text);
+    let sky = crabfits::Sky::new(&header).map_err(text);
     Ok(Image { part, width, height, pixels, units, sky, notes })
 }
 

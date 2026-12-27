@@ -116,6 +116,50 @@ pub fn kernel(src: &[f32], w: usize, h: usize, k: &[f32], half: usize, threads: 
     out
 }
 
+/// Bilinear interpolation of four kernels with the same flux sum. Interpolate
+/// along Y once per output row. At an edge choose the nearest quadrant centre.
+pub fn spatial(src: &[f32], w: usize, h: usize, k: &[Vec<f32>; 4], half: usize, threads: usize) -> Vec<f32> {
+    let side = 2 * half + 1;
+    let (v, m) = split(src);
+    let total: f32 = k[0].iter().sum();
+    let mut out = vec![f32::NAN; w * h];
+    let location = |i: usize, n: usize| (2. * (i as f32 + 0.5) / n as f32 - 0.5).clamp(0., 1.);
+    super::par::rows(threads, w, &mut out, |y, row| {
+        if y < half || y + half >= h {
+            return;
+        }
+        let dy = location(y, h);
+        let mut left = Vec::with_capacity(side * side);
+        let mut delta = Vec::with_capacity(side * side);
+        for i in 0..side * side {
+            let a = k[0][i] + dy * (k[2][i] - k[0][i]);
+            let b = k[1][i] + dy * (k[3][i] - k[1][i]);
+            left.push(a);
+            delta.push(b - a);
+        }
+        for x in half..w.saturating_sub(half) {
+            let dx = location(x, w);
+            let (mut sum, mut abs, mut present, mut weight) = (0., 0., 0., 0.);
+            for j in 0..side {
+                let base = (y + j - half) * w + x - half;
+                let (sv, sm) = (&v[base..][..side], &m[base..][..side]);
+                let (a, b) = (&left[j * side..][..side], &delta[j * side..][..side]);
+                for i in 0..side {
+                    let t = a[i] + dx * b[i];
+                    sum += t * sv[i];
+                    abs += t.abs();
+                    present += t * sm[i];
+                    weight += t.abs() * sm[i];
+                }
+            }
+            if src[y * w + x].is_finite() && weight >= ENOUGH * abs && present * total.signum() >= 0.5 * total.abs() {
+                row[x] = if weight < abs { sum * total / present } else { sum };
+            }
+        }
+    });
+    out
+}
+
 /// Separable convolution where what lies outside the image, and any pixel that is not finite, counts as zero: for sums
 /// of weights and of weighted values, never for pixels that are shown.
 pub fn separable_zero(src: &[f32], w: usize, h: usize, taps: &[f32], threads: usize) -> Vec<f32> {
@@ -149,6 +193,18 @@ pub fn separable_zero(src: &[f32], w: usize, h: usize, taps: &[f32], threads: us
 #[cfg(test)]
 mod bench {
     use super::*;
+
+    #[test]
+    fn four_equal_kernels_reproduce_the_global_convolution_with_holes() {
+        let taps = vec![0.05, 0.1, 0.05, 0.1, 0.4, 0.1, 0.05, 0.1, 0.05];
+        let mut px: Vec<_> = (0..221).map(|i| (i % 37) as f32).collect();
+        px[83..90].fill(f32::NAN);
+        let global = kernel(&px, 17, 13, &taps, 1, 1);
+        let local = spatial(&px, 17, 13, &std::array::from_fn(|_| taps.clone()), 1, 2);
+        for (x, y) in global.iter().zip(&local) {
+            assert!(x == y || (x.is_nan() && y.is_nan()), "{x} vs {y}");
+        }
+    }
 
     /// Run by `scripts/compare_gnuastro.py`: blurs a raw little-endian f32 image, writes the result and the time.
     /// It does nothing unless `ASTROCRAB_BENCH_IN` is set.

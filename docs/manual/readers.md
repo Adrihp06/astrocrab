@@ -1,3 +1,5 @@
+For the 0.7.0 changes, use the [one-thread comparison with 0.6.3](reader-latency.html). The tables below preserve the original comparison among readers and keep those measurements separate from the new ones.
+
 This page compares how long different programs take to **read the pixels of one FITS image** into memory, and how much memory the read peaks at. It
 is a technical sample, not a verdict. It says nothing about the speed of `detect`, of the viewer or of the desktop window, and it does not
 name a best reader: where two results are within 10 % or within 2 MAD of each other, treat them as a tie. No claim is made about the median, the tail or the memory in general.

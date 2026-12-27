@@ -127,6 +127,8 @@ impl Scaling {
         match self.kind {
             Kind::U8 => from_u8,
             Kind::I8 => from_i8,
+            #[cfg(all(target_arch = "x86_64", feature = "runtime-dispatch"))]
+            Kind::I16 if self.linear.is_some() => scaled_i16,
             Kind::I16 => from_i16,
             Kind::U16 => from_u16,
             Kind::I32 => from_i32,
@@ -151,7 +153,8 @@ impl Kind {
 }
 
 macro_rules! stored {
-    ($name:ident, $raw:ty, $n:literal, $flip:literal, $v:ty, $of:ident, $wide:ty) => {
+    ($(#[$attr:meta])* $name:ident, $raw:ty, $n:literal, $flip:literal, $v:ty, $of:ident, $wide:ty) => {
+        $(#[$attr])*
         fn $name<T: Pixel>(bytes: &[u8], out: &mut [T], s: &Scaling) -> bool {
             let cells = bytes.as_chunks::<$n>().0.iter().map(|b| <$raw>::from_be_bytes(*b));
             let mut fits = true;
@@ -181,7 +184,25 @@ macro_rules! stored {
 }
 stored!(from_u8, u8, 1, 0, u8, of_i64, i64);
 stored!(from_i8, u8, 1, 0x80, i8, of_i64, i64);
-stored!(from_i16, i16, 2, 0, i16, of_i64, i64);
+stored!(
+    #[inline(always)]
+    from_i16,
+    i16,
+    2,
+    0,
+    i16,
+    of_i64,
+    i64
+);
+
+// Only the linear transform benefits from wider vectors here. Keep direct
+// conversion and unsigned offsets on the existing portable path.
+#[cfg(all(target_arch = "x86_64", feature = "runtime-dispatch"))]
+#[multiversion::multiversion(targets("x86_64+avx2"))]
+fn scaled_i16<T: Pixel>(bytes: &[u8], out: &mut [T], s: &Scaling) -> bool {
+    from_i16(bytes, out, s)
+}
+
 stored!(from_u16, i16, 2, -0x8000, u16, of_i64, i64);
 stored!(from_i32, i32, 4, 0, i32, of_i64, i64);
 stored!(from_u32, i32, 4, -0x8000_0000, u32, of_i64, i64);

@@ -1,0 +1,854 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recovery and false alarms — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><aside><strong>On this page</strong><a href="#what-survived-five-exposures">What survived five exposures?</a><a href="#diffuse-light-at-the-pilot-settings">Diffuse light at the pilot settings</a><a href="#position-checks">Position checks</a><a href="#differential-photometry">Differential photometry</a><a href="#subtraction-and-varying-star-widths">Subtraction and varying star widths</a><a href="#how-much-does-catalogue-coverage-matter">How much does catalogue coverage matter?</a><a href="#reproduction-notes">Reproduction notes</a></aside><main id="content"><p class="edition">Astrocrab 0.7.0</p><h1>Recovery and false alarms</h1>
+<p>Astrocrab 0.7.0 was tested on planted signals in three held-out backgrounds and a separate set of historical supernovae. The most useful distinctions are between clean and masked detections, measured and calibrated flux, and a missing record versus a catalogue that never answered.</p>
+<p>See the <a href="science-controls.html">protocol fixed before scoring</a>, <a href="https://github.com/Adrihp06/astrocrab/tree/v0.7.0/docs/science-data">score tables and input hashes</a> and <a href="https://github.com/Adrihp06/astrocrab/tree/v0.7.0/scripts/science">reproduction scripts</a>. SDSS, ZTF and WISE identify the background images. This experiment measures performance on those three images and synthetic time series. The 95% ranges for recovery resample whole fields and layouts in 10,000 paired draws. With just three fields, interpret them descriptively.</p>
+<h2 id="what-survived-five-exposures">What survived five exposures?</h2>
+<p>Of 768 planted stars, <a href="investigate.html">investigate</a> put 413 on the review list (53.8%, descriptive 95% interval 6.4–79.4%). The backgrounds are disjoint patches presented as separate exposures. Each row gives clean recoveries over injections at the stated nominal signal-to-noise ratio. Masked repetitions are separate from clean reviews.</p>
+<div aria-label="Recovery and false alarms table 1" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>4</th>
+<th>7</th>
+<th>12</th>
+<th>22</th>
+<th>Masked</th>
+<th>Extra reviews</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SDSS</td>
+<td>12/64</td>
+<td>64/64</td>
+<td>64/64</td>
+<td>64/64</td>
+<td>0/256</td>
+<td>0</td>
+</tr>
+<tr>
+<td>ZTF</td>
+<td>2/64</td>
+<td>64/64</td>
+<td>64/64</td>
+<td>64/64</td>
+<td>0/256</td>
+<td>2</td>
+</tr>
+<tr>
+<td>WISE</td>
+<td>0/64</td>
+<td>2/64</td>
+<td>5/64</td>
+<td>8/64</td>
+<td>125/256</td>
+<td>0</td>
+</tr>
+</tbody>
+</table></div>
+<p>WISE has extensive invalid pixels. A source may be visible on several frames and still lack clean measurements. Extra reviews on archive backgrounds can include real sky structure. The next table checks the central reference, the specific mover and the stationary detector pattern. The last two columns count positions across all injected series, including unrelated detections.</p>
+<div aria-label="Recovery and false alarms table 2" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Center</th>
+<th>Mover</th>
+<th>Defect</th>
+<th>Ambiguous</th>
+<th>Unassessed</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SDSS</td>
+<td>16/16</td>
+<td>15/16</td>
+<td>16/16</td>
+<td>1</td>
+<td>0</td>
+</tr>
+<tr>
+<td>ZTF</td>
+<td>16/16</td>
+<td>16/16</td>
+<td>16/16</td>
+<td>2</td>
+<td>0</td>
+</tr>
+<tr>
+<td>WISE</td>
+<td>1/16</td>
+<td>13/16</td>
+<td>16/16</td>
+<td>4</td>
+<td>0</td>
+</tr>
+</tbody>
+</table></div>
+<p>Independent noise and single-pixel hits produced 0 reviews in 48 series. For a constant Poisson rate and independent series, the one-sided 95% upper limit is 0.062 reviews per five-frame series. All 12 duplicate trials kept the epoch count unchanged. All 12 incomplete-catalogue trials prevented a clean review.</p>
+<h2 id="diffuse-light-at-the-pilot-settings">Diffuse light at the pilot settings</h2>
+<p>The two thresholds were matched on pilot false alarms. Both stayed fixed for the test. A recovery needs at least 20% of the injected light on newly positive pixels. Large blends can pass this test. The results describe these masks and this definition of recovery.</p>
+<div aria-label="Recovery and false alarms table 3" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Found</th>
+<th>Rate</th>
+<th>95% range (%)</th>
+<th>Islands / Mpx tested</th>
+<th>False / Mpx</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Astrocrab</td>
+<td>263/648</td>
+<td>40.6%</td>
+<td>24.1–54.0</td>
+<td>22/9.45</td>
+<td>2.33</td>
+</tr>
+<tr>
+<td>NoiseChisel</td>
+<td>281/648</td>
+<td>43.4%</td>
+<td>29.2–53.5</td>
+<td>21/9.45</td>
+<td>2.22</td>
+</tr>
+</tbody>
+</table></div>
+<p>The paired difference in recovery (Astrocrab minus NoiseChisel) was -2.8 percentage points. The 95% interval runs from -7.1 to +1.5 points. False islands use Gaussian nulls with masks, a gradient and approximate neighbor correlation. Sky areas use nominal pixel scales.</p>
+<div aria-label="Recovery and false alarms table 4" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Method</th>
+<th>Found</th>
+<th>False / Mpx</th>
+<th>False / arcmin²</th>
+<th>Null area marked</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SDSS</td>
+<td>Astrocrab</td>
+<td>94/216</td>
+<td>1.87</td>
+<td>0.0429</td>
+<td>0.41%</td>
+</tr>
+<tr>
+<td>ZTF</td>
+<td>Astrocrab</td>
+<td>118/216</td>
+<td>2.80</td>
+<td>0.0099</td>
+<td>0.67%</td>
+</tr>
+<tr>
+<td>WISE</td>
+<td>Astrocrab</td>
+<td>51/216</td>
+<td>2.31</td>
+<td>0.0011</td>
+<td>0.45%</td>
+</tr>
+<tr>
+<td>SDSS</td>
+<td>NoiseChisel</td>
+<td>104/216</td>
+<td>3.74</td>
+<td>0.0858</td>
+<td>0.08%</td>
+</tr>
+<tr>
+<td>ZTF</td>
+<td>NoiseChisel</td>
+<td>116/216</td>
+<td>2.18</td>
+<td>0.0077</td>
+<td>0.03%</td>
+</tr>
+<tr>
+<td>WISE</td>
+<td>NoiseChisel</td>
+<td>61/216</td>
+<td>0.66</td>
+<td>0.0003</td>
+<td>0.00%</td>
+</tr>
+</tbody>
+</table></div>
+<p>Light fractions below are medians. Original overlap measures injected light landing on an existing detection. Newly marked light excludes that overlap. Net light also subtracts the change in estimated sky. The first three fractions include failures and flux lost in holes. Shared counts recovered objects assigned to the same dominant island as another recovery.</p>
+<div aria-label="Recovery and false alarms table 5" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Original overlap</th>
+<th>Newly marked</th>
+<th>Net, all</th>
+<th>Net, found</th>
+<th>Shared</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Astrocrab</td>
+<td>0.0%</td>
+<td>0.4%</td>
+<td>0.2%</td>
+<td>63.1%</td>
+<td>8/263</td>
+</tr>
+<tr>
+<td>NoiseChisel</td>
+<td>2.4%</td>
+<td>8.3%</td>
+<td>11.1%</td>
+<td>65.2%</td>
+<td>22/281</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="recovery-by-shape-and-peak">Recovery by shape and peak</h3>
+<div aria-label="Recovery and false alarms table 6" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Profile</th>
+<th>Method</th>
+<th>0.20 σ</th>
+<th>0.45 σ</th>
+<th>0.85 σ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Galaxy</td>
+<td>Astrocrab</td>
+<td>1/72</td>
+<td>18/72</td>
+<td>40/72</td>
+</tr>
+<tr>
+<td>Galaxy</td>
+<td>NoiseChisel</td>
+<td>3/72</td>
+<td>6/72</td>
+<td>43/72</td>
+</tr>
+<tr>
+<td>Halo</td>
+<td>Astrocrab</td>
+<td>12/72</td>
+<td>46/72</td>
+<td>66/72</td>
+</tr>
+<tr>
+<td>Halo</td>
+<td>NoiseChisel</td>
+<td>13/72</td>
+<td>46/72</td>
+<td>68/72</td>
+</tr>
+<tr>
+<td>Stream</td>
+<td>Astrocrab</td>
+<td>2/72</td>
+<td>23/72</td>
+<td>55/72</td>
+</tr>
+<tr>
+<td>Stream</td>
+<td>NoiseChisel</td>
+<td>6/72</td>
+<td>34/72</td>
+<td>62/72</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="recovery-by-scale">Recovery by scale</h3>
+<p>The sizes give disk scale lengths, halo radii and transverse stream widths. The angular range spans the three image scales.</p>
+<div aria-label="Recovery and false alarms table 7" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Profile</th>
+<th>Pixels</th>
+<th>Arcsec</th>
+<th>Astrocrab</th>
+<th>NoiseChisel</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Galaxy</td>
+<td>4</td>
+<td>1.58–11.00</td>
+<td>7/72</td>
+<td>7/72</td>
+</tr>
+<tr>
+<td>Galaxy</td>
+<td>8</td>
+<td>3.17–22.00</td>
+<td>20/72</td>
+<td>21/72</td>
+</tr>
+<tr>
+<td>Galaxy</td>
+<td>13</td>
+<td>5.15–35.75</td>
+<td>32/72</td>
+<td>24/72</td>
+</tr>
+<tr>
+<td>Halo</td>
+<td>8</td>
+<td>3.17–22.00</td>
+<td>28/72</td>
+<td>34/72</td>
+</tr>
+<tr>
+<td>Halo</td>
+<td>14</td>
+<td>5.54–38.50</td>
+<td>45/72</td>
+<td>45/72</td>
+</tr>
+<tr>
+<td>Halo</td>
+<td>22</td>
+<td>8.71–60.50</td>
+<td>51/72</td>
+<td>48/72</td>
+</tr>
+<tr>
+<td>Stream</td>
+<td>1.5</td>
+<td>0.59–4.12</td>
+<td>14/72</td>
+<td>23/72</td>
+</tr>
+<tr>
+<td>Stream</td>
+<td>3</td>
+<td>1.19–8.25</td>
+<td>29/72</td>
+<td>33/72</td>
+</tr>
+<tr>
+<td>Stream</td>
+<td>5</td>
+<td>1.98–13.75</td>
+<td>37/72</td>
+<td>46/72</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="time-and-memory-on-one-thread">Time and memory on one thread</h3>
+<p>Each entry covers 32 interleaved command runs on one logical CPU. Timings include input and output. Both produce the detection map. Stages, sky outputs and file sizes differ. Median CPU time, resident memory and output size accompany elapsed times. System load ranged from 21.8 to 31.8. The p95 is sensitive to competing work.</p>
+<div aria-label="Recovery and false alarms table 8" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Method</th>
+<th>Median ms</th>
+<th>p95 ms</th>
+<th>CPU ms</th>
+<th>Peak MiB</th>
+<th>Output KiB</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SDSS</td>
+<td>Astrocrab</td>
+<td>104.5</td>
+<td>126.8</td>
+<td>88.4</td>
+<td>25.9</td>
+<td>866</td>
+</tr>
+<tr>
+<td>SDSS</td>
+<td>NoiseChisel</td>
+<td>1061.5</td>
+<td>1239.6</td>
+<td>912.0</td>
+<td>41.7</td>
+<td>810</td>
+</tr>
+<tr>
+<td>ZTF</td>
+<td>Astrocrab</td>
+<td>81.3</td>
+<td>96.6</td>
+<td>78.1</td>
+<td>25.9</td>
+<td>897</td>
+</tr>
+<tr>
+<td>ZTF</td>
+<td>NoiseChisel</td>
+<td>856.4</td>
+<td>936.1</td>
+<td>830.0</td>
+<td>40.5</td>
+<td>810</td>
+</tr>
+<tr>
+<td>WISE</td>
+<td>Astrocrab</td>
+<td>75.1</td>
+<td>93.1</td>
+<td>71.2</td>
+<td>25.8</td>
+<td>843</td>
+</tr>
+<tr>
+<td>WISE</td>
+<td>NoiseChisel</td>
+<td>812.1</td>
+<td>927.2</td>
+<td>798.1</td>
+<td>40.6</td>
+<td>810</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="position-checks">Position checks</h2>
+<p>The reference stars move from 2016.0 to the simulated observation date. The planted header offset is up to three pixels in each coordinate. A failing header can still have an accurate measured correction. Error is the distance from the planted vector. Cross-validation uses held-out pairs after association. All columns after the counts use pixels.</p>
+<div aria-label="Recovery and false alarms table 9" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Offset fitted</th>
+<th>Four folds</th>
+<th>Median error</th>
+<th>Max error</th>
+<th>Median fold p95</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SDSS</td>
+<td>8/8</td>
+<td>8/8</td>
+<td>0.00050</td>
+<td>0.00203</td>
+<td>0.0081</td>
+</tr>
+<tr>
+<td>ZTF</td>
+<td>8/8</td>
+<td>8/8</td>
+<td>0.00065</td>
+<td>0.00147</td>
+<td>0.0082</td>
+</tr>
+<tr>
+<td>WISE</td>
+<td>1/8</td>
+<td>0/8</td>
+<td>0.00128</td>
+<td>0.00128</td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<p>A missing solution is an inconclusive position check. Only one WISE layout supported a shift. The small errors for successful associations cannot be used as a general astrometric precision.</p>
+<h2 id="differential-photometry">Differential photometry</h2>
+<p>The simulated star dimmed to 75% of baseline during two of ten exposures. The model varies transparency and width. It adds four reference stars, including one deliberately unstable star. Each archive frame uses a different background patch. This stresses crowded or clipped measurements. A real time series usually has more common structure across frames.</p>
+<div aria-label="Recovery and false alarms table 10" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Background</th>
+<th>Flux</th>
+<th>Ratio</th>
+<th>Masked</th>
+<th>Flagged detection</th>
+<th>Stability unchecked</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Gaussian</td>
+<td>240/240</td>
+<td>240/240</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td>SDSS</td>
+<td>80/80</td>
+<td>20/80</td>
+<td>0</td>
+<td>0</td>
+<td>20</td>
+</tr>
+<tr>
+<td>ZTF</td>
+<td>80/80</td>
+<td>0/80</td>
+<td>0</td>
+<td>16</td>
+<td>0</td>
+</tr>
+<tr>
+<td>WISE</td>
+<td>3/80</td>
+<td>0/80</td>
+<td>77</td>
+<td>74</td>
+<td>0</td>
+</tr>
+</tbody>
+</table></div>
+<p>Flags overlap. All 24 Gaussian layouts excluded the variable comparison. The ratios on the SDSS background carry the stability warning. With no common, verifiable set, some frames retain only the aperture flux. All 403 finite weight comparisons against Photutils agreed within 0.0001 flux units using the same sky. The clipped aperture and clipped sky checks passed in each layout and background mode.</p>
+<h3 id="flux-and-uncertainty">Flux and uncertainty</h3>
+<p>Bias and scatter below use measured minus injected flux in aperture units. The reference integrates the exact circle. Scatter is 1.4826 times the median absolute deviation. Coverage counts use the reported error for each usable measurement. A background-only error can miss contamination or source noise.</p>
+<div aria-label="Recovery and false alarms table 11" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Background</th>
+<th>Bias</th>
+<th>Scatter</th>
+<th>Within 1 σ</th>
+<th>Within 2 σ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Gaussian</td>
+<td>+0.7968</td>
+<td>9.0837</td>
+<td>162/240</td>
+<td>226/240</td>
+</tr>
+<tr>
+<td>SDSS</td>
+<td>+2.9078</td>
+<td>8.0598</td>
+<td>50/80</td>
+<td>75/80</td>
+</tr>
+<tr>
+<td>ZTF</td>
+<td>-2.0031</td>
+<td>9.8206</td>
+<td>47/80</td>
+<td>69/80</td>
+</tr>
+<tr>
+<td>WISE</td>
+<td>-13.8250</td>
+<td>0.8498</td>
+<td>0/3</td>
+<td>3/3</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="depth-of-the-dip">Depth of the dip</h3>
+<div aria-label="Recovery and false alarms table 12" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Background</th>
+<th>Usable</th>
+<th>Bias from 0.75</th>
+<th>Scatter</th>
+<th>Within 1 σ</th>
+<th>Within 2 σ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Gaussian</td>
+<td>48/48</td>
+<td>+0.0011</td>
+<td>0.0086</td>
+<td>33/48</td>
+<td>42/48</td>
+</tr>
+<tr>
+<td>SDSS</td>
+<td>4/16</td>
+<td>+0.0065</td>
+<td>0.0055</td>
+<td>2/4</td>
+<td>4/4</td>
+</tr>
+<tr>
+<td>ZTF</td>
+<td>0/16</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td>WISE</td>
+<td>0/16</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="subtraction-and-varying-star-widths">Subtraction and varying star widths</h2>
+<p>Each pair has 121 stars and one of four width gradients. A planted 600-unit point source is recovered only with one candidate within two pixels. Counts include degraded subtractions. The global fit is the default. The optional spatial fit must pass its validation gates or keep the global model.</p>
+<div aria-label="Recovery and false alarms table 13" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Fit</th>
+<th>Found</th>
+<th>Rejected</th>
+<th>Warned</th>
+<th>Fallback</th>
+<th>Calibrated</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SDSS</td>
+<td>global</td>
+<td>8/8</td>
+<td>0</td>
+<td>12</td>
+<td>—</td>
+<td>4</td>
+</tr>
+<tr>
+<td>SDSS</td>
+<td>trial</td>
+<td>8/8</td>
+<td>0</td>
+<td>16</td>
+<td>10</td>
+<td>4</td>
+</tr>
+<tr>
+<td>ZTF</td>
+<td>global</td>
+<td>8/8</td>
+<td>0</td>
+<td>12</td>
+<td>—</td>
+<td>4</td>
+</tr>
+<tr>
+<td>ZTF</td>
+<td>trial</td>
+<td>8/8</td>
+<td>0</td>
+<td>16</td>
+<td>12</td>
+<td>4</td>
+</tr>
+<tr>
+<td>WISE</td>
+<td>global</td>
+<td>8/8</td>
+<td>0</td>
+<td>16</td>
+<td>—</td>
+<td>4</td>
+</tr>
+<tr>
+<td>WISE</td>
+<td>trial</td>
+<td>8/8</td>
+<td>0</td>
+<td>16</td>
+<td>6</td>
+<td>4</td>
+</tr>
+</tbody>
+</table></div>
+<p>Counts after the recovery column refer to all 16 comparisons in each row. The next table gives flux errors for recoveries, other residuals in the injected pairs and both signs in pairs without a planted source. Different background patches can leave unmatched light. Residuals here include genuine image differences.</p>
+<div aria-label="Recovery and false alarms table 14" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Fit</th>
+<th>Median error</th>
+<th>Max absolute</th>
+<th>Others</th>
+<th>No injection +</th>
+<th>No injection −</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SDSS</td>
+<td>global</td>
+<td>+64.2</td>
+<td>172.2</td>
+<td>60</td>
+<td>17</td>
+<td>43</td>
+</tr>
+<tr>
+<td>SDSS</td>
+<td>trial</td>
+<td>+58.5</td>
+<td>172.2</td>
+<td>62</td>
+<td>19</td>
+<td>43</td>
+</tr>
+<tr>
+<td>ZTF</td>
+<td>global</td>
+<td>+51.8</td>
+<td>144.1</td>
+<td>45</td>
+<td>18</td>
+<td>27</td>
+</tr>
+<tr>
+<td>ZTF</td>
+<td>trial</td>
+<td>+49.2</td>
+<td>144.1</td>
+<td>45</td>
+<td>18</td>
+<td>27</td>
+</tr>
+<tr>
+<td>WISE</td>
+<td>global</td>
+<td>+55.4</td>
+<td>171.3</td>
+<td>4</td>
+<td>4</td>
+<td>0</td>
+</tr>
+<tr>
+<td>WISE</td>
+<td>trial</td>
+<td>+53.2</td>
+<td>127.4</td>
+<td>4</td>
+<td>4</td>
+<td>0</td>
+</tr>
+</tbody>
+</table></div>
+<p>The trial selected a spatial kernel in 20/48 comparisons. In those pairs, the median stellar validation residual fell from 8.2% to 5.5%. Selection depends on this residual. Only 0/20 of the selected pairs passed the separate calibration checks. Smaller residuals alone cannot validate a flux or detection limit.</p>
+<h2 id="how-much-does-catalogue-coverage-matter">How much does catalogue coverage matter?</h2>
+<p>We scored the production host ranker on 2,203 additional supernovae. The reference center is inferred from historical offsets. Agreement tests a position. It cannot confirm which galaxy physically hosted an event. Each row gives a count, percentage and 95% Wilson interval. The available subset requires a compatible center in the supplied cones.</p>
+<div aria-label="Recovery and false alarms table 15" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Subset</th>
+<th>Agreement, all</th>
+<th>If available</th>
+<th>Among sure</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>All</td>
+<td>1843/2203 · 83.7% (82.1–85.1)</td>
+<td>1843/1882 · 97.9% (97.2–98.5)</td>
+<td>1755/1878 · 93.5% (92.2–94.5)</td>
+</tr>
+<tr>
+<td>B brighter than 16</td>
+<td>1448/1554 · 93.2% (91.8–94.3)</td>
+<td>1448/1471 · 98.4% (97.7–99.0)</td>
+<td>1401/1492 · 93.9% (92.6–95.0)</td>
+</tr>
+<tr>
+<td>B of 16 or fainter</td>
+<td>118/131 · 90.1% (83.8–94.1)</td>
+<td>118/123 · 95.9% (90.8–98.3)</td>
+<td>106/116 · 91.4% (84.9–95.3)</td>
+</tr>
+<tr>
+<td>No B magnitude</td>
+<td>277/518 · 53.5% (49.2–57.7)</td>
+<td>277/288 · 96.2% (93.3–97.9)</td>
+<td>248/270 · 91.9% (88.0–94.6)</td>
+</tr>
+<tr>
+<td>Crowded</td>
+<td>174/196 · 88.8% (83.6–92.5)</td>
+<td>174/189 · 92.1% (87.3–95.1)</td>
+<td>140/154 · 90.9% (85.3–94.5)</td>
+</tr>
+<tr>
+<td>Less crowded</td>
+<td>1669/2007 · 83.2% (81.5–84.7)</td>
+<td>1669/1693 · 98.6% (97.9–99.0)</td>
+<td>1615/1724 · 93.7% (92.4–94.7)</td>
+</tr>
+</tbody>
+</table></div>
+<p>In the two-catalogue trial 1853 shortlists contained a compatible center. 180 shortlists had multiple possibilities. In 33 cases the preferred galaxy had competing alternatives. None of those was marked <code>sure</code>. Brightness and crowding are separate partitions.</p>
+<div aria-label="Recovery and false alarms table 16" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Trial</th>
+<th>Available</th>
+<th>Answered</th>
+<th>Unanswered</th>
+<th>Agree</th>
+<th>Sure / all</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PGC and SGA</td>
+<td>1882</td>
+<td>1989</td>
+<td>214</td>
+<td>1843</td>
+<td>1878/2203 · 85.2% (83.7–86.7)</td>
+</tr>
+<tr>
+<td>SGA outage</td>
+<td>1833</td>
+<td>1939</td>
+<td>264</td>
+<td>1788</td>
+<td>0/2203 · 0.0% (0.0–0.2)</td>
+</tr>
+<tr>
+<td>Compatible centers hidden</td>
+<td>0</td>
+<td>329</td>
+<td>1874</td>
+<td>0</td>
+<td>191/2203 · 8.7% (7.6–9.9)</td>
+</tr>
+<tr>
+<td>Total outage</td>
+<td>0</td>
+<td>0</td>
+<td>2203</td>
+<td>0</td>
+<td>0/2203 · 0.0% (0.0–0.2)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Silent omissions remain a risk.</strong> Removing every compatible center without signalling an outage still produced 191 strong assignments among 329 answers. The flag describes the geometry of the available alternatives. Check catalogue depth, image structure and independent sources before assigning a host.</p>
+<h2 id="reproduction-notes">Reproduction notes</h2>
+<p>All three first-choice test images were available. The analysis used the frozen settings throughout. An offline repetition reproduced all scientific scores. After the test we corrected the handling of signed sexagesimal arguments, invalid plane numbers in selections and overlap of the desktop scrollbar. The original source hashes and a reversible patch are included. The small downloadable observing exercises are separate teaching examples. They were excluded from scoring. The catalogue study uses local data and does not measure live service uptime.</p>
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

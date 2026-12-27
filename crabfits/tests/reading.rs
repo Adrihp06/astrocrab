@@ -101,6 +101,107 @@ fn a_part_is_the_same_as_cutting_the_whole() {
 }
 
 #[test]
+fn narrow_integer_window_only_requires_selected_pixels_to_fit() {
+    let mut broken = vec![];
+    for name in [
+        "rice_i16",
+        "rice_f32_dither2",
+        "rice_f64_plain",
+        "gzip1_i16",
+        "gzip2_i32",
+        "gzip2_f32_exact",
+        "plio_mask",
+        "hcompress_i16",
+        "hcompress_i32",
+        "hcompress_lossy_smooth",
+    ] {
+        let packed = open(sample(name)).unwrap();
+        let image = packed.image(1).unwrap();
+        let truth = open(sample(&format!("{name}.plain"))).unwrap().image(0).unwrap().read::<f64>().unwrap();
+        let fits = |v: f64| (v as u8) as f64 == v;
+        let window = truth.chunks_exact(image.shape()[0]).enumerate().find_map(|(y, row)| {
+            let x = row.windows(2).position(|p| !fits(p[0]) && fits(p[1]))?;
+            Some((x, y, row[x + 1] as u8))
+        });
+        let (x, y, wanted) = window.unwrap_or_else(|| panic!("no mixed pair in {name}"));
+        assert!(image.region::<u8>(&[x..x + 2, y..y + 1]).is_err(), "{name}");
+        if image.region::<u8>(&[x + 1..x + 2, y..y + 1]).ok() != Some(vec![wanted]) {
+            broken.push(name);
+        }
+    }
+    assert!(broken.is_empty(), "refused a pixel which fits in u8 in {broken:?}");
+}
+
+#[test]
+fn linear_i16_preserves_every_code_the_blank_and_a_short_tail() {
+    let mut file = header(&[
+        "SIMPLE  =                    T",
+        "BITPIX  =                   16",
+        "NAXIS   =                    2",
+        "NAXIS1  =                65539",
+        "NAXIS2  =                    1",
+        "BSCALE  =              -0.0031",
+        "BZERO   =                 1.22",
+        "BLANK   =                   -7",
+    ]);
+    let inputs = || (i16::MIN..=i16::MAX).chain([-7, 0, 7]);
+    for v in inputs() {
+        file.extend(v.to_be_bytes());
+    }
+    file.resize(file.len().next_multiple_of(2880), 0);
+    let f = Fits::new(file).unwrap();
+    let image = f.image(0).unwrap();
+    let a = image.read::<f64>().unwrap();
+    let b = image.read::<f32>().unwrap();
+    for (i, v) in inputs().enumerate() {
+        if v == -7 {
+            assert!(a[i].is_nan() && b[i].is_nan());
+        } else {
+            let expected = f64::from(v) * -0.0031 + 1.22;
+            assert_eq!(a[i].to_bits(), expected.to_bits());
+            assert_eq!(b[i].to_bits(), (expected as f32).to_bits());
+        }
+    }
+    assert!(image.read::<i32>().is_err());
+}
+
+#[test]
+fn row_groups_on_a_plane_boundary_and_with_a_single_selected_row() {
+    let mut file = header(&[
+        "SIMPLE  =                    T",
+        "BITPIX  =                   16",
+        "NAXIS   =                    3",
+        "NAXIS1  =                  317",
+        "NAXIS2  =                  127",
+        "NAXIS3  =                    5",
+    ]);
+    let value = |x: usize, y: usize, z: usize| (x + 71 * y + 1031 * z) as i16;
+    for z in 0..5 {
+        for y in 0..127 {
+            for x in 0..317 {
+                file.extend(value(x, y, z).to_be_bytes());
+            }
+        }
+    }
+    file.resize(file.len().next_multiple_of(2880), 0);
+    let f = Fits::new(file).unwrap();
+    let image = f.image(0).unwrap();
+    for [xs, ys, zs] in
+        [[5..316, 1..126, 1..5], [0..317, 119..127, 0..5], [4..167, 15..16, 0..4], [316..317, 126..127, 4..5]]
+    {
+        let mut got = vec![i16::MIN; xs.len() * ys.len() * zs.len()];
+        image.region_into(&[xs.clone(), ys.clone(), zs.clone()], &mut got).unwrap();
+        let mut rows = got.chunks_exact(xs.len());
+        for z in zs {
+            for y in ys.clone() {
+                let expected: Vec<_> = xs.clone().map(|x| value(x, y, z)).collect();
+                assert_eq!(rows.next().unwrap(), expected);
+            }
+        }
+    }
+}
+
+#[test]
 fn every_type_of_plain_image() {
     let f = open(sample("images")).unwrap();
     let kinds = [
@@ -236,6 +337,36 @@ fn keywords_as_people_write_them() {
     assert_eq!(h.int("COUNT").unwrap(), Some(12));
     assert!(h.is_true("SIMPLE") && !h.has("COMMENT") && h.float("OBJECT").is_err() && h.int("EXPTIME").is_ok());
     assert_eq!((f.parts()[0].content(), h.cards().count()), (Content::Nothing, 14));
+}
+
+#[test]
+fn short_pipe_reads_keep_the_prefix_and_retry_interrupted_gzip_input() {
+    use std::io::{self, Read, Write};
+    struct Pipe<'a>(&'a [u8], usize);
+    impl Read for Pipe<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            self.1 += 1;
+            if self.1.is_multiple_of(31) {
+                return Err(io::ErrorKind::Interrupted.into());
+            }
+            let n = buf.len().min(1);
+            self.0.read(&mut buf[..n])
+        }
+    }
+    let bytes = std::fs::read(sample("gzip2_f32_exact")).unwrap();
+    let expected = open(sample("gzip2_f32_exact")).unwrap().first_image().unwrap().numbers().unwrap();
+    let mut packed = Vec::new();
+    for chunk in bytes.chunks(2951) {
+        let mut z = flate2::write::GzEncoder::new(&mut packed, flate2::Compression::fast());
+        z.write_all(chunk).unwrap();
+        z.finish().unwrap();
+    }
+    for source in [&bytes, &packed] {
+        let f = crabfits::from_reader(Pipe(source, 0)).unwrap();
+        assert_eq!(all_bits(&f.first_image().unwrap().numbers().unwrap()), all_bits(&expected));
+    }
+    packed.pop();
+    assert!(crabfits::from_reader(Pipe(&packed, 0)).is_err());
 }
 
 #[test]

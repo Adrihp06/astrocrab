@@ -9,12 +9,16 @@
 <nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
 <a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
 <a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
-<div class="layout"><aside><strong>On this page</strong><a href="#statuses-and-exit-codes">Statuses and exit codes</a><a href="#the-checks">The checks</a><a href="#astrometry-against-catalogued-stars">Astrometry against catalogued stars</a><a href="#limits-stated">Limits, stated</a><a href="#json">JSON</a><a href="#how-it-was-checked">How it was checked</a><a href="#gnuastro">Gnuastro</a></aside><main id="content"><p class="edition">Astrocrab 0.6.3</p><h1>Image doctor</h1>
+<div class="layout"><aside><strong>On this page</strong><a href="#statuses-and-exit-codes">Statuses and exit codes</a><a href="#the-checks">The checks</a><a href="#astrometry-against-catalogued-stars">Astrometry against catalogued stars</a><a href="#limits-stated">Limits, stated</a><a href="#json">JSON</a><a href="#how-it-was-checked">How it was checked</a><a href="#gnuastro">Gnuastro</a></aside><main id="content"><p class="edition">Astrocrab 0.7.0</p><h1>Image doctor</h1>
 <pre><code class="language-sh">astrocrab doctor m101.fits                           # the checks that need no reference; nothing is asked
 astrocrab doctor m101.fits <span class="flag">--catalogue</span> stars.csv     # also compare the WCS with these catalogued stars
 astrocrab doctor m101.fits <span class="flag">--online</span>                  # also ask the public services for the stars of the field
 astrocrab doctor m101.fits <span class="flag">--catalogue</span> stars.csv <span class="flag">--json</span> <span class="flag">--report</span> doctor.json
+astrocrab doctor cube.fits <span class="flag">--part</span> 1 <span class="flag">--plane</span> 2
 </code></pre>
+<p>HDUs start at 0. Planes start at 1, with the third FITS axis varying first. The pixel checks inspect
+only that plane. Checksums cover the whole HDU. A sky coordinate coupled to a higher axis needs a
+multidimensional transform and cannot be verified with a two-dimensional WCS.</p>
 <p><code>doctor</code> reads the image and never writes it. It is local by default: without <code>--catalogue</code> or <code>--online</code> no file but
 the image is read and the network is not touched. It runs eight checks and gives each one a status, the numbers behind it,
 what to do about it and what the check cannot tell.</p>
@@ -70,9 +74,9 @@ truncated image is a finding (<code>4</code>), not an error of the command.</p>
 </tr>
 <tr>
 <td><code>date</code></td>
-<td><code>DATE-OBS</code> (with a time of day) and <code>MJD-OBS</code>, read as the other commands read them</td>
-<td>No date, a date that is not one, one before 1950 or in the future</td>
-<td>A day without a time, <code>MJD-OBS</code> and <code>DATE-OBS</code> further apart than the exposure</td>
+<td>The observation time, its source and whether position lookups can use it</td>
+<td>Absent or invalid time, an implausible date, conflicting archive times</td>
+<td>Day without a time, disagreement between standard fields, a usable archive time only</td>
 <td></td>
 </tr>
 <tr>
@@ -127,6 +131,17 @@ change of scale or turn. <code>doctor</code> never applies it: apply it to a cop
 <p><code>date</code> reads the date the way <code>identify</code> and <code>annotate</code> do (so a date <code>doctor</code> accepts is a date they use). Both keywords are
 shown. If they disagree by more than the exposure time, that is a warning. A date in the header is the file's own claim: it
 cannot be checked against the sky here.</p>
+<p>In 0.7.0, a WISE exposure with <code>MJD_OBS</code> or <code>DATE_OBS</code> alone
+gets a warning when its time can be read. In the JSON, <code>sequence_utc</code> and
+<code>sequence_keyword</code> show the time and keyword used by <code>moving</code> and <code>compare</code>.
+An explicit midpoint already includes the exposure correction. A pair of
+archive times must agree to within one second after the correction. A broken
+clock value, a conflict or an unsupported <code>TIMESYS</code> leaves the sequence time
+empty and fails the check. Standard observation keywords take precedence.</p>
+<p><code>used_utc</code> and <code>used_keyword</code> stay empty for an archive-only time. Check the
+observing position before supplying a time to <code>identify</code> or <code>annotate</code>. For
+example, a geocentric prediction can miss a nearby asteroid observed from a
+spacecraft.</p>
 <p>The old form <code>dd/mm/yy</code> of old archives (HST FOS, FOC, HRS, UIT...) is read only as FITS 4.0 (4.4.2.2) defines it: day, month and a
 year of 1900 to 1999, with the hour of <code>TIME-OBS</code>, <code>UT</code> or <code>UTC-OBS</code>. Nothing else is guessed: not <code>mm/dd/yy</code>, not a 4-digit year, not
 <code>22/04/93 GMT</code>. It is shown as written (<code>utc</code> of the keyword, <code>form</code> says it is the old one) and it is a <strong>warning</strong>: the standard
@@ -242,9 +257,9 @@ reference. A shift of the header by <code>CRPIX + d</code> gives a recovered shi
 <ul>
 <li><strong>The reference is not the truth.</strong> Where the WCS and a catalogue disagree this check cannot say which one is wrong. It measures
   agreement between two independent lists of positions, one from the image and one from a catalogue.</li>
-<li><strong>Proper motion is not applied.</strong> Catalogue positions are used at their own epoch. Over a few years most stars move less than a
-  tenth of an arcsecond, and the few that move more are removed as outliers by the clipping; if the image and the catalogue are
-  decades apart, the offsets contain that motion.</li>
+<li><strong>Epoch differences.</strong> Stars with a full motion solution can be advanced to the image epoch.
+  Stars without one keep their supplied coordinates. See <a href="epochs.html">position propagation and cross-validation</a>
+  for units and the date requirement.</li>
 <li><strong>Detection centroids</strong> are those of <code>detect</code>. A bias of its centroid (blends, bright neighbours) is not separated from an offset
   of the WCS. The positional error of the catalogue is read only if the file gives <code>error_arcsec</code>, and it is not added to the
   uncertainty: the scatter of the associations already contains it.</li>

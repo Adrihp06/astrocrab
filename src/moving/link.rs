@@ -95,6 +95,16 @@ fn near<'a>(g: &'a Grid, x: f64, y: f64, r: f64, size: f64) -> impl Iterator<Ite
 /// A source that is in the same place of the sky in most of the exposures that cover it does not move.
 /// Returns how many were marked.
 pub fn mark_static(ex: &[Exposure], all: &mut [Det], by: &[Vec<usize>], p: &Params) -> usize {
+    mark_static_in(ex, all, by, p, |_| true)
+}
+
+pub(crate) fn mark_static_in(
+    ex: &[Exposure],
+    all: &mut [Det],
+    by: &[Vec<usize>],
+    p: &Params,
+    eligible: impl Fn(usize) -> bool,
+) -> usize {
     let grids: Vec<Grid> = by
         .iter()
         .map(|ids| {
@@ -110,7 +120,7 @@ pub fn mark_static(ex: &[Exposure], all: &mut [Det], by: &[Vec<usize>], p: &Para
             let (mut covered, mut matched) = (0usize, 0usize);
             let mut fluxes: Vec<f64> = vec![];
             for (g, other) in ex.iter().enumerate().filter(|(g, _)| *g != f) {
-                if !other.covers(d.ra, d.dec, 0.0) {
+                if !eligible(g) || !other.covers(d.ra, d.dec, 0.0) {
                     continue;
                 }
                 covered += 1;
@@ -380,7 +390,13 @@ pub fn search(points: &[Point], times: &[f64], p: &Params) -> Search {
     };
     // The nearest source of a slot within `r` of a position, unless it is the slot of `skip`
     let nearest = |slot: usize, x: f64, y: f64, r: f64| {
-        near(&grids[slot], x, y, r, p.tol)
+        // Two close times followed by another night can give an enormous
+        // extrapolation circle. Scanning the actual points bounds the work.
+        let scan = (2. * r / p.tol).powi(2) > by[slot].len().max(64) as f64;
+        let cells = (!scan).then(|| near(&grids[slot], x, y, r, p.tol)).into_iter().flatten();
+        let direct = scan.then(|| by[slot].iter().copied()).into_iter().flatten();
+        cells
+            .chain(direct)
             .map(|k| (k, (points[k].xi - x).hypot(points[k].eta - y)))
             .filter(|(_, d)| *d <= r)
             .min_by(|a, b| a.1.total_cmp(&b.1))
@@ -590,6 +606,14 @@ mod tests {
         let r = search(&pts, &times, &params());
         assert!(!r.tracks.is_empty());
         assert!(r.tracks.iter().any(|t| !t.crowded.is_empty()), "{:?}", r.tracks);
+    }
+
+    #[test]
+    fn a_short_pair_and_a_distant_epoch_have_a_bounded_search() {
+        let v = [pt(0, 0, 0., 0.), pt(1, 1, 1., 0.), pt(2, 2, 1e7, 0.)];
+        let f = search(&v, &[0., 1., 1e7], &Params { max_rate: 2., ..params() });
+        assert!(f.complete);
+        assert_eq!(f.tracks.len(), 1);
     }
 
     #[test]

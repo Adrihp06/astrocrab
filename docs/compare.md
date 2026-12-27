@@ -5,6 +5,7 @@ astrocrab compare tonight.fits reference.fits --output out/             # two fi
 astrocrab compare tonight.fits --survey legacy --output out/            # reference from a public survey
 astrocrab compare tonight.fits reference.fits --stamps 63 --output out/ # also cutouts of every residual
 astrocrab compare tonight.fits reference.fits --catalogue objects.csv   # associations, offline
+astrocrab compare a.fits b.fits --science-part 1 --science-plane 2 --reference-part 3 --reference-plane 1
 astrocrab compare tonight.fits reference.fits --inject-random 20 --seed 3   # what would be found? (simulated)
 astrocrab compare tonight.fits reference.fits --json                    # the report, schema astrocrab.compare
 ```
@@ -20,7 +21,9 @@ input (also through a link), and files of an earlier run are replaced only with 
 
 1. **Reading.** Pixels without data (NaN) and, if the header says `SATURATE`, saturated pixels and the cores of saturated
    stars are masked. Stars are found with the detector of `detect`. The band is read from the header (`FILTER`, `BAND`,
-   WISE bands).
+   WISE bands). In 0.7.0, `date_keyword` identifies the exact time keyword, including the archive
+   aliases `MJD_OBS` and `DATE_OBS`. When the two archive times disagree by more than one second after conversion
+   to mid-exposure, the date stays empty and the image notes explain why.
 2. **Mapping.** A map from science pixels to reference pixels from the two WCS (TAN, SIP, TPV, SIN), on a grid of nodes
    checked against the exact WCS.
 3. **Registration.** The stars of both images are paired from a vote on the offsets between star lists, then a polynomial
@@ -70,7 +73,7 @@ input (also through a link), and files of an earlier run are replaced only with 
 | The two images look like the same exposure (the difference has far less noise than two independent images would leave) | warning `same_exposure_suspected` (exit 2), adequacy `poor`, `sensitivity.valid = false`. **A pair of the same exposure validates nothing about sensitivity or depth, and an empty result says nothing about change in time** |
 | Too few stars to verify alignment, PSF or scale (`--trust-wcs` with fewer than `--min-stars` stars in common, or fewer than that for the kernel) | warnings `alignment_not_verified` and `calibration_unverified` (exit 2), adequacy at best `marginal`, `sensitivity.valid = false`, `residuals.calibrated = false`, and **every residual is flagged `scale_unverified`** (text, HTML, JSON, `residuals.csv`; also in an injection run, whose report says it is not a validation). The PSF width, the flux scale and so the PSF-fit fluxes and significances can be biased by more than their quoted errors; a residual on a star can be that bias alone. Nothing in the numbers is changed, and thresholds are not lowered: it is not told to be calibrated |
 | The scatter of the significance is clearly under 1 but above a copy (below 0.6, above 0.25) | warning `noise_suppressed_possible_correlation` (exit 2), `sensitivity.valid = false`, `depth_verified = false`: the images may share part of their noise (for instance a reference stacked with the science frames), and independence and depth are not verified. The cause is not looked for or named |
-| PSF changes across the field | warning `psf_varies_across_the_image`: one kernel serves the whole image |
+| PSF changes across the field | check `psf_varies_across_the_image` and `psf.spatial`. See the optional [spatial fit](#spatial-fit) |
 
 Exit codes: 0 compared; 1 usage or file error; 2 degraded (any warning that is not information, or a clap usage error);
 3 incomplete (a catalogue or survey could not be asked); 4 rejected. The text of every warning is in the report.
@@ -120,7 +123,7 @@ with `EXPECTED.md`), `scripts/compare_validate.py`, `scripts/compare_benchmark.p
   light is added. **The significance is not a probability of being real.**
 * With `--trust-wcs` and few stars the alignment, the PSF width (it was 3.9 px against 4.6 to 4.9 px in a Legacy Survey cutout with 4 stars), the flux scale (kernel sum 0.92 for a true 1.00) and the fluxes that follow (an injected source recovered 27% low, 21 times its quoted error) are biased, and the quoted errors do not include that bias. The program flags and warns; it does not correct it. Get more stars, a wider field, or do not trust the numbers of such a run. `--inject` on such a pair is not a validation either.
 * A scatter of the significance under about 0.6 means the noise of the difference is less than two independent images would leave. Shared noise is one possible cause, and then the flux limit is not a depth. A scatter that is only slightly under 1 is not warned about: noise that is only partly shared can still hide there.
-* One PSF kernel serves the whole image: a PSF that changes across the field is measured and warned about, not corrected.
+* The default kernel is global. Even after a successful spatial fit, each exposure has a single width for point-source detection and flux estimation. Inspect residuals across the field.
 * The alignment is a polynomial of the star offsets (a shift to a quadratic map); distortions beyond that are not modelled.
 * Colour terms and photometric calibration are not corrected: scale and background are fitted, not calibrated.
 * A survey reference is one request around the middle of the image: where the footprint is larger, only that part is compared.
@@ -141,3 +144,33 @@ Two limits matter before you believe a flux, a significance or a depth.
 - **Shared noise or a shared exposure.** If the two images share noise, or the reference was built with the science exposure among
   its inputs (a stack that includes tonight's frame), the comparison cannot validate its depth or the independence of the two sides, even
   when the two FITS files are not identical. The same-exposure warning detects identical files, not this. Ask where the reference came from.
+
+## Spatial fit
+
+```sh
+astrocrab compare tonight.fits reference.fits --spatial-psf --json > difference.json
+```
+
+This optional trial models smooth changes in the stellar profile. It first fits the usual global kernel. It also needs a verified alignment, at least 32 fit stars, at least eight in each quadrant and at least 12 additional matched stars. Every fourth star in brightness order goes to the latter set. A diagonal penalty of 1% of the mean normal-matrix diagonal stabilizes each local fit. A usable quadrant retains at least six stars. Its kernel must have a sum between 70 and 130% of the global sum, a centroid shift of at most 1.5 pixels and a ratio of absolute weight to flux scale of at most three. The four accepted kernels are normalized to the global sum and interpolated bilinearly between quadrant centres. Outside the centres the nearest edge value applies.
+
+Alternate reserved stars select the model. For at least six such stamps, the median residual RMS divided by local signal RMS must improve by more than 10% and the 90th percentile must increase by at most 10%. The local 90th percentile must also stay at or below 0.15 and the worst normalized residual at or below 0.25. The local sky offset is estimated just outside the evaluation disk. The other reserved stars supply the systematic error estimate when the local fit wins. If the trial fails, the original global path reuses its whole validation set. A systematic fraction above 0.10 together with significance scatter above 2 flags unverified calibration and depth. Scatter above 3 suffices on its own. These stars still share the registration, input pixels and sky model. Independent images remain essential for validation.
+
+Read `psf.spatial.selected` and `reason` in JSON. A failed trial retains the global kernel and records `spatial_psf_fallback`. The fitted kernel cannot calibrate bad registration, colour terms or different instrument responses. The comparison catalogue uses the science image date for [stellar motions](epochs.md).
+
+### Registration radius
+
+The offset histogram uses one-pixel bins anchored at zero and evaluates the 3 × 3 support around observed offsets. Equal support favours the bin with the most direct pairs and then the smallest correction to the WCS. In a development control a fractional search radius of 11.88 pixels put the first tied bin almost two pixels from the correct offset, outside a 1.5 pixel matching gate. The regression test now checks the same stars at four search radii. The subsequent mutual matching and fit still have to pass.
+
+## Sky coordinates in output images
+
+Select each HDU from zero and each plane from one. The third FITS axis varies first.
+The JSON records the selected HDU and plane of each local file. A comparison of slices from
+one file without distinct observation times cannot establish a temporal change.
+
+Differences and all stamp extensions now carry the science WCS, including its CD or PC
+matrix. Stamp reference pixels include the crop offset, even where an edge has been padded.
+Older products could lose the linear matrix. Regenerate those files from the original observations
+before using sky coordinates. A local linear transform in an extension takes precedence over
+one in the primary HDU. Celestial units must be degrees, following the
+[FITS standard, section 8](https://fits.gsfc.nasa.gov/standard40/fits_standard40aa-le.pdf#page=37).
+Explicit non-degree units or a coupling to a higher axis preclude a two-dimensional sky solution.

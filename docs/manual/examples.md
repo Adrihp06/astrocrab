@@ -19,7 +19,7 @@ with the optional [catalogue_galaxy.csv](../examples/compare/catalogue_galaxy.cs
 astrocrab compare science.fits reference.fits --output out
 ```
 
-Results with Astrocrab 0.6.3, 26 December 2026:
+The following results were reproduced with Astrocrab 0.7.0.
 
 ```text
 status: compared (exit 0)

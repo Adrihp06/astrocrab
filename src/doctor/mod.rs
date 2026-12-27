@@ -24,6 +24,9 @@ pub struct Options {
     /// Part (HDU) of the file to check, the first one being 0. By default, the first that is an image
     #[arg(long)]
     part: Option<usize>,
+    /// One-based plane to inspect. For a cube, the third axis varies first
+    #[arg(long, default_value_t = 1)]
+    plane: usize,
     /// Reference stars saved before, to compare the WCS with: the JSON of `astrocrab region --json` or of `annotate
     /// --report`, or a CSV with the columns ra and dec in degrees and, if there are, name, kind, mag and error_arcsec.
     /// Only stars (or objects with no kind) are used. Without a reference, and without --online, nothing is asked and
@@ -95,14 +98,23 @@ fn stars_of(objects: Vec<Cat>) -> (Vec<RefStar>, usize) {
     (stars, left_out)
 }
 
-fn reference(o: &Options, threads: usize, field: Option<(Position, f64)>) -> Result<Reference, String> {
+fn reference(
+    o: &Options,
+    threads: usize,
+    field: Option<(Position, f64)>,
+    year: Option<f64>,
+) -> Result<Reference, String> {
     let mut stars = vec![];
+    let mut shifts = vec![];
     let mut parts: Vec<String> = vec![];
     let mut j = json!({"mode": "none"});
     let (mut incomplete, mut missing) = (vec![], None);
     if let Some(file) = &o.catalogue {
-        let l = annotate::load_catalogue(file, threads)?;
+        let mut l = annotate::load_catalogue(file, threads)?;
         let read = l.objects.len();
+        if let Some(stats) = annotate::at_epoch(&mut l.objects, year) {
+            shifts.push(stats)
+        }
         let (s, left) = stars_of(l.objects);
         parts.push(format!(
             "file {} ({} of {})",
@@ -122,9 +134,12 @@ fn reference(o: &Options, threads: usize, field: Option<(Position, f64)>) -> Res
                 parts.push("services not asked (no WCS)".into());
             }
             Some((centre, radius)) => match annotate::ask_services(centre, radius.min(7200.0), &[Kind::Star]) {
-                Ok(a) => {
+                Ok(mut a) => {
                     incomplete = a.failed.iter().map(|(s, e)| format!("{s}: {e}")).collect();
                     let got = a.objects.len();
+                    if let Some(stats) = annotate::at_epoch(&mut a.objects, year) {
+                        shifts.push(stats)
+                    }
                     let (s, left) = stars_of(a.objects);
                     parts.push(format!(
                         "services ({} of {}; {} of {} did not answer)",
@@ -160,6 +175,17 @@ fn reference(o: &Options, threads: usize, field: Option<(Position, f64)>) -> Res
         missing = Some(
             "no reference catalogue: give --catalogue FILE with stars, or --online to ask the services".to_string(),
         );
+    }
+    if !shifts.is_empty() {
+        let n: u64 = shifts.iter().filter_map(|s| s["propagated"].as_u64()).sum();
+        let skipped: u64 = shifts.iter().filter_map(|s| s["without_image_epoch"].as_u64()).sum();
+        j["proper_motion"] =
+            json!({"year":year,"propagated":n,"without_image_epoch":skipped,"model":"linear_tangent_plane_mas_yr"});
+        if let Some(y) = year {
+            parts.push(format!("proper motion applied to {n} at J{y:.4}"));
+        } else {
+            parts.push(format!("{skipped} with proper motion left out, no reliable image epoch"));
+        }
     }
     let description =
         if parts.is_empty() { "none (local mode, nothing asked)".to_string() } else { parts.join(" and ") };
@@ -243,10 +269,9 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
         }
         return finish(o, None, "none (no image)", json!({"mode": "none"}), all, notes, started, verbose);
     };
-    let header = if part == 0 { parts[0].header.clone() } else { parts[part].header.with(&parts[0].header) };
+    let header = if part == 0 { parts[0].header.clone() } else { parts[part].header.with_primary(&parts[0].header) };
     let shape: Vec<usize> = file.image(part).map(|m| m.shape().to_vec()).unwrap_or_default();
     let integrity = file.check(part).ok();
-    let read = detect::read_file(&o.file, Some(part), threads);
     let mut fits_m = json!({"parts": parts.iter().enumerate().map(|(i, p)| json!({"index": i, "content": format!("{:?}", p.content()).to_lowercase(), "name": p.name().map(|n| clean(&n))})).collect::<Vec<_>>(),
         "part_checked": part, "shape": shape, "bitpix": header.int("BITPIX").ok().flatten(),
         "datasum_agrees": integrity.and_then(|c| c.data), "checksum_agrees": integrity.and_then(|c| c.whole)});
@@ -260,10 +285,7 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
         fits.saw(format!("the file has {} images; part {part} was checked (use --part for another)", images.len()));
     }
     if shape.len() > 2 && shape[2..].iter().product::<usize>() > 1 {
-        fits.saw(format!(
-            "the image has {} planes: only the first one is checked",
-            shape[2..].iter().product::<usize>()
-        ));
+        fits.saw(format!("the image has {} planes. Checking plane {}", shape[2..].iter().product::<usize>(), o.plane));
     }
     match integrity {
         Some(c) => {
@@ -288,7 +310,8 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
         }
         None => fits.saw("the sums could not be computed (compressed or unusual data)"),
     }
-    let mut data = match read {
+    let sky = file.sky(part);
+    let mut data = match detect::read_plane(file, Some(part), o.plane, threads, Vec::new()) {
         Ok(d) => {
             for n in &d.notes {
                 fits.saw(clean(n));
@@ -317,7 +340,6 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
         (None, [w, h, ..]) => (*w as f64, *h as f64),
         _ => (0.0, 0.0),
     };
-    let sky = file.sky(part);
     let (wcs_check, wcs) = if width >= 1.0 {
         headers::wcs(&header, width, height, sky)
     } else {
@@ -333,6 +355,7 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
     let mut empty_check = Check::cannot("nodata", "Pixels without data", "the pixels could not be read");
     let mut stars_check = Check::cannot("stars", "Compact sources (star candidates)", "the pixels could not be read");
     let mut frame_pixels: Vec<f32> = vec![];
+    let mut padding = None;
     let mut width_from_sources: Option<(f64, usize)> = None;
     if let Some(d) = data.as_mut() {
         let (w, h) = (d.width, d.height);
@@ -351,7 +374,7 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
                 saturation: level.value.or(d.units.saturation),
             };
             let settings = Settings { threshold: o.threshold, pixels: o.min_size as usize, fwhm: None, threads };
-            let mut first = detect::detect(&mut frame, &settings);
+            let mut first = detect::detect_preserving(&mut frame, &settings);
             // Without enough bright stars to measure their width, `detect` guesses it and flags the real stars as extended.
             // The width of the sources it did find is a better one.
             if let Ok(f) = &first
@@ -360,9 +383,10 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
             {
                 let mut widths: Vec<f64> = f.sources.iter().map(|s| s.fwhm).filter(|v| v.is_finite()).collect();
                 widths.sort_by(f64::total_cmp);
-                let width = widths[widths.len() / 2];
-                if (1.0..=30.0).contains(&width)
-                    && let Ok(again) = detect::detect(&mut frame, &Settings { fwhm: Some(width), ..settings })
+                if let Some(&width) = widths.get(widths.len() / 2)
+                    && (1.0..=30.0).contains(&width)
+                    && let Ok(again) =
+                        detect::detect_preserving(&mut frame, &Settings { fwhm: Some(width), ..settings })
                 {
                     width_from_sources = Some((width, f.sources.len()));
                     first = Ok(again);
@@ -370,8 +394,8 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
             }
             first
         };
-        let after = pix.iter().filter(|v| !v.is_finite()).count();
-        let padded = found.as_ref().ok().and_then(|f| f.padding).map(|v| (v, after.saturating_sub(empty.count)));
+        padding = found.as_ref().ok().and_then(|f| f.padding);
+        let padded = padding.map(|v| (v, pix.iter().filter(|&&p| p == v).count()));
         empty_check = pixels::empty_check(&empty, padded);
         let (c, u) = pixels::stars(found.as_ref().map_err(String::as_str), scale_at, o.threshold, width_from_sources);
         stars_check = c;
@@ -387,7 +411,9 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
             || (i >= 0
                 && j >= 0
                 && (i as usize) < width_px
-                && frame_pixels.get(j as usize * width_px + i as usize).is_none_or(|v| v.is_finite()))
+                && frame_pixels
+                    .get(j as usize * width_px + i as usize)
+                    .is_some_and(|v| v.is_finite() && Some(*v) != padding))
     };
     let field = wcs.as_ref().map(|w| {
         let (cx, cy) = ((width + 1.0) / 2.0, (height + 1.0) / 2.0);
@@ -408,7 +434,10 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
     });
     let tolerance_px = o.tolerance.map_or(1.0, |t| t / scale_at.unwrap_or(1.0));
     let search_for_reference = field.map(|(c, r)| (c, r + search_arcsec));
-    let reference = reference(o, threads, search_for_reference)?;
+    let reference = reference(o, threads, search_for_reference, crate::observations::epoch(&header))?;
+    if reference.json["proper_motion"]["without_image_epoch"].as_u64().unwrap_or(0) > 0 {
+        notes.push("Reference positions with a supplied motion need a reliable UTC epoch. They were omitted.".into());
+    }
     for f in &reference.incomplete {
         notes.push(format!("a service did not answer: {f}"));
     }
@@ -474,7 +503,7 @@ fn finish(
     let (verdict, code) = report::overall(&checks);
     let doc = json!({
         "schema": "astrocrab.doctor", "version": 1,
-        "file": clean(&o.file), "part": part,
+        "file": clean(&o.file), "part": part, "plane": o.plane,
         "overall": {"verdict": verdict, "exit_code": code, "counts": report::counts(&checks)},
         "reference": reference_json,
         "checks": checks,

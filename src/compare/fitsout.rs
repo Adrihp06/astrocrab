@@ -93,18 +93,47 @@ fn block(cards: &[Card]) -> Vec<u8> {
 
 /// The WCS keywords of a header, with the reference pixel moved by `(dx, dy)` pixels (what a cutout needs).
 pub fn wcs_cards(h: &Header, dx: f64, dy: f64) -> Vec<Card> {
+    // Follow Sky::new's precedence and emit just one linear transform.
+    // Once a cube plane is selected, higher axes have no place in this WCS.
     let mut out = vec![];
+    let pairs = [("1_1", "PC001001"), ("1_2", "PC001002"), ("2_1", "PC002001"), ("2_2", "PC002002")];
+    let cd = pairs.iter().any(|(ij, _)| h.has(&format!("CD{ij}")));
+    let mut pc = false;
+    for (ij, legacy) in pairs {
+        let key = format!("{}{ij}", if cd { "CD" } else { "PC" });
+        let src = if cd || h.has(&key) { &key } else { legacy };
+        if let Ok(Some(v)) = h.float(src) {
+            out.push(float(&key, v, ""));
+            pc = !cd;
+        }
+    }
+    if let Some(frame) = h.text("RADESYS").or_else(|| h.text("RADECSYS")) {
+        out.push(text("RADESYS", &frame, ""));
+    }
+    if let Ok(Some(year)) = h.float(if h.has("EQUINOX") { "EQUINOX" } else { "EPOCH" }) {
+        out.push(float("EQUINOX", year, ""));
+    }
     for c in h.cards().filter(|c| c.valued) {
         let k = c.key;
-        let numeric =
-            (k.starts_with("CRVAL") || k.starts_with("CDELT") || k.starts_with("PV") || k.starts_with("CRPIX"))
-                || (k.len() == 6 && (k.starts_with("CD") || k.starts_with("PC")) && k.as_bytes()[3] == b'_')
-                || ["LONPOLE", "LATPOLE", "EQUINOX", "A_ORDER", "B_ORDER", "AP_ORDER", "BP_ORDER", "A_DMAX", "B_DMAX"]
-                    .contains(&k)
-                || ["A_", "B_", "AP_", "BP_"]
-                    .iter()
-                    .any(|p| k.starts_with(p) && k[p.len()..].chars().all(|c| c.is_ascii_digit() || c == '_'));
-        let texty = k.starts_with("CTYPE") || k.starts_with("CUNIT") || k == "RADESYS";
+        let numeric = matches!(
+            k,
+            "CRVAL1"
+                | "CRVAL2"
+                | "CRPIX1"
+                | "CRPIX2"
+                | "LONPOLE"
+                | "LATPOLE"
+                | "A_ORDER"
+                | "B_ORDER"
+                | "AP_ORDER"
+                | "BP_ORDER"
+                | "A_DMAX"
+                | "B_DMAX"
+        ) || (!cd && matches!(k, "CDELT1" | "CDELT2"))
+            || (!cd && !pc && matches!(k, "CROTA1" | "CROTA2"))
+            || ["PV1_", "PV2_", "A_", "B_", "AP_", "BP_"].iter().any(|p| {
+                k.strip_prefix(p).is_some_and(|s| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit() || c == b'_'))
+            });
         if numeric {
             if let Ok(Some(v)) = h.float(k) {
                 let v = match k {
@@ -112,13 +141,15 @@ pub fn wcs_cards(h: &Header, dx: f64, dy: f64) -> Vec<Card> {
                     "CRPIX2" => v - dy,
                     _ => v,
                 };
-                if k.contains("ORDER") {
+                if k.ends_with("_ORDER") {
                     out.push(int(k, v as i64, ""));
                 } else {
                     out.push(float(k, v, ""));
                 }
             }
-        } else if texty && let Some(t) = h.text(k) {
+        } else if matches!(k, "CTYPE1" | "CTYPE2" | "CUNIT1" | "CUNIT2")
+            && let Some(t) = h.text(k)
+        {
             out.push(text(k, &t, ""));
         }
     }
@@ -172,9 +203,51 @@ pub fn write(path: &Path, hdus: &[Hdu], overwrite: bool) -> Result<(), String> {
         bytes.resize(bytes.len().div_ceil(2880) * 2880, 0);
     }
     let tmp = path.with_extension(format!("part{}", std::process::id()));
-    std::fs::write(&tmp, &bytes).map_err(|e| format!("{}: {e}", tmp.display()))?;
-    std::fs::rename(&tmp, path).map_err(|e| {
+    let mut buffer = std::fs::File::create_new(&tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
+    let written = std::io::Write::write_all(&mut buffer, &bytes);
+    drop(buffer);
+    written.and_then(|_| std::fs::rename(&tmp, path)).map_err(|e| {
         let _ = std::fs::remove_file(&tmp);
         format!("{}: {e}", path.display())
     })
+}
+
+/// A sky-aligned classification map, opened exclusively. Higher axes of
+/// a selected plane are absent from this two-dimensional product.
+pub(crate) fn classification(
+    path: &Path,
+    size: (usize, usize),
+    data: &[u8],
+    header: Option<&Header>,
+    labels: &[&str],
+    threshold: f64,
+) -> Result<(), String> {
+    use std::io::Write;
+    let (w, h) = size;
+    if data.len() != w * h {
+        return Err("invalid size of output mask".into());
+    }
+    let mut keys = vec![
+        card("SIMPLE", Value::Bool(true), ""),
+        int("BITPIX", 8, ""),
+        int("NAXIS", 2, ""),
+        int("NAXIS1", w as i64, ""),
+        int("NAXIS2", h as i64, ""),
+        text("EXTNAME", "DETECTIONS", ""),
+        text("CREATOR", &format!("astrocrab {}", env!("CARGO_PKG_VERSION")), ""),
+        float("THRESH", threshold, "selection score"),
+    ];
+    if let Some(h) = header {
+        keys.extend(wcs_cards(h, 0., 0.));
+    }
+    for line in labels {
+        keys.extend(history(line))
+    }
+    let mut f = std::fs::File::create_new(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let pad = (2880 - data.len() % 2880) % 2880;
+    f.write_all(&block(&keys))
+        .and_then(|_| f.write_all(data))
+        .and_then(|_| f.write_all(&[0u8; 2880][..pad]))
+        .and_then(|_| f.flush())
+        .map_err(|e| format!("{}: {e}", path.display()))
 }

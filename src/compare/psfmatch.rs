@@ -115,6 +115,7 @@ pub fn fit(
     target: f64,
     half: usize,
     threads: usize,
+    regularization: f64,
 ) -> Result<Kernel, String> {
     let side = 2 * half + 1;
     let n = side * side;
@@ -232,7 +233,7 @@ pub fn fit(
         }
         let tr: f64 = (0..n).map(|p| m[p * n + p]).sum::<f64>() / n as f64;
         let mut ridge = m.clone();
-        (0..n).for_each(|p| ridge[p * n + p] += 1e-9 * tr);
+        (0..n).for_each(|p| ridge[p * n + p] += regularization * tr);
         taps =
             cholesky_solve(ridge, n, &v).ok_or("the kernel equations are singular: the stars do not constrain it")?;
         // Reduced chi squared of every star about this kernel.
@@ -264,7 +265,10 @@ pub fn fit(
         return Err("fewer than 4 stars agree with a common kernel".into());
     }
     let sum: f64 = taps.iter().sum();
-    // Moments of the positive part of the kernel.
+    if !sum.is_finite() || sum <= 0. {
+        return Err("invalid kernel flux scale".into());
+    }
+    // Signed moments of the kernel. A deconvolving fit can have a negative second moment.
     let (mut s0, mut sx, mut sy) = (0.0, 0.0, 0.0);
     for (i, t) in taps.iter().enumerate() {
         let (x, y) = ((i % side) as f64 - half as f64, (i / side) as f64 - half as f64);

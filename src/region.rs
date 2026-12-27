@@ -25,6 +25,9 @@ pub struct Found {
     pub kind: Kind,
     pub position: Position,
     pub date: Option<String>,
+    /// Retain the motion only of the row supplying this position.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub proper_motion: Option<crate::geo::Motion>,
     pub separation_arcsec: f64,
     pub sources: Vec<String>,
     /// Only if a service that answered gave it. Left out of the JSON otherwise
@@ -139,6 +142,9 @@ impl Engine {
                         kind: r.kind,
                         position: r.pos,
                         date: r.date,
+                        proper_motion: r.pm.and_then(|(a, d)| {
+                            crate::geo::Motion::from_columns(r.pos, r.epoch, Some(a), Some(d)).ok().flatten()
+                        }),
                         separation_arcsec,
                         sources: vec![],
                         redshift: r.redshift.map(|value| Cited { value, source: id.clone() }),

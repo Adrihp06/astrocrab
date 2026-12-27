@@ -30,7 +30,8 @@ impl<'a> Bits<'a> {
 
     #[cold]
     fn fill_at_the_end(&mut self) {
-        while self.have <= 56 {
+        // Match fill's 56..=63 invariant, even when the last word is byte aligned.
+        while self.have < 56 {
             let b = self.data.get(self.next).copied().unwrap_or(0);
             self.word |= u64::from(b) << (56 - self.have);
             self.next += 1;

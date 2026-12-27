@@ -178,34 +178,42 @@ fn pairs(map: &Mapping, a: &[Source], b: &[Source], search: f64, tol: f64) -> (V
     for s in a {
         nominal.push(map.nominal_at(s.x - 1.0, s.y - 1.0));
     }
-    let bin = 1.0;
-    let n = (2.0 * search / bin).ceil() as usize + 1;
-    let mut hist = vec![0.0f64; n * n];
+    // Anchor one-pixel bins at zero. Changing the search radius must
+    // not translate the bins. A sparse histogram also bounds storage
+    // by the number of star pairs at very fine angular sampling.
+    let mut hist = std::collections::BTreeMap::<(i64, i64), usize>::new();
     for nom in nominal.iter().flatten() {
         for r in b {
             let (dx, dy) = (r.x - 1.0 - nom.0, r.y - 1.0 - nom.1);
             if dx.abs() <= search && dy.abs() <= search {
-                let (i, j) = (((dx + search) / bin) as usize, ((dy + search) / bin) as usize);
-                hist[j * n + i] += 1.0;
+                *hist.entry((dx.round() as i64, dy.round() as i64)).or_default() += 1;
             }
         }
     }
-    // The peak of the histogram smoothed over 3 x 3 bins.
-    let mut best = (0.0, (0.0, 0.0));
-    for j in 1..n.saturating_sub(1) {
-        for i in 1..n.saturating_sub(1) {
-            let s: f64 =
-                (0..3).flat_map(|b| (0..3).map(move |a| (a, b))).map(|(a, c)| hist[(j + c - 1) * n + i + a - 1]).sum();
-            if s > best.0 {
-                best = (s, ((i as f64 + 0.5) * bin - search, (j as f64 + 0.5) * bin - search));
+    // A compact peak gives nine equally good smoothed bins. Choose
+    // an occupied bin, preferring its own support and then the WCS.
+    let mut best = (0, 0, f64::INFINITY);
+    let mut offset = (0., 0.);
+    for (&(i, j), &count) in &hist {
+        let mut support = 0;
+        for y in j.saturating_sub(1)..=j.saturating_add(1) {
+            for x in i.saturating_sub(1)..=i.saturating_add(1) {
+                support += hist.get(&(x, y)).copied().unwrap_or_default();
             }
         }
+        let d = (i as f64).hypot(j as f64);
+        if (support, count) > (best.0, best.1) || ((support, count) == (best.0, best.1) && d < best.2) {
+            best = (support, count, d);
+            offset = (i as f64, j as f64);
+        }
     }
-    let mut offset = best.1;
+    if hist.is_empty() {
+        return (vec![], offset);
+    }
     let mut out = vec![];
     for round in 0..3 {
         out.clear();
-        let t = if round == 0 { tol.max(1.5 * bin) } else { tol };
+        let t = if round == 0 { tol.max(1.5) } else { tol };
         // Nearest pairs both ways.
         let mut near_b: Vec<Option<(usize, f64)>> = vec![None; b.len()];
         let mut best_a: Vec<Option<(usize, f64)>> = vec![None; a.len()];
@@ -285,7 +293,7 @@ pub fn run(sci: &Frame, refr: &Frame, map: &mut Mapping, p: &Params) -> Registra
     let half = (centre.0.max(1.0), centre.1.max(1.0));
     if found.len() < 3 {
         reg.reason = Some(format!(
-            "{} clean stars of the science image and {} of the reference have no common star within {:.1} reference pixels of one offset: the images may not overlap, or the WCS is off by more than the search",
+            "{} clean stars of the science image and {} of the reference have fewer than three common stars within {:.1} reference pixels of one offset: the images may not overlap, or the WCS is off by more than the search",
             a.len(),
             b.len(),
             p.search_px

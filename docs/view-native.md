@@ -17,6 +17,12 @@ was checked and what is still missing. The HTML page of `astrocrab view` is desc
 * `--html`, `--output` and `--no-open` never need a graphical library, in any build, and never start a window.
 * A build without the `desktop` feature has no window: `--window` fails and says how to build one; without options it behaves as before.
 
+The command in the clipboard and the JSON
+selection preserves an explicit `--offline` or `--threads N`. Both use
+the same command prefix as the standalone page. Without a usable sky
+position the JSON command is null. When running a copied command from
+0.6.3, add `--offline` yourself for a local measurement.
+
 ## Build
 
 The window is the optional Cargo feature `desktop`, off by default, so the CPU and server build has no graphical dependency:
@@ -78,8 +84,45 @@ Keys: `0` `F` fit · `1` 1:1 · `+` `-` zoom · `Left` `Right` previous or next 
 `Esc` cancel the query or clear · `/` find by name · `Ctrl+C` coordinates · `Ctrl+E` save selection · `?` the key list.
 Keys are not taken while a text box has the focus.
 
-`--threads` sets the threads of the reading and the detection, as in `annotate`; the window itself is one thread plus one for the
-query. Everything that takes time (reading, detection) happens before the window opens, and the query never blocks it.
+## Opening a large field
+
+The window and FITS reader start together. The reader decodes the chosen image once.
+It can show a preview before detection finishes for fields with at least 2,000,000 pixels
+and for field searches with `--online`. A fast analysis skips the preview. The image
+has the FITS orientation, uses the same automatic contrast curve and samples one
+pixel near the centre of each block. A short last block is still represented. The
+longest side has at most 512 samples. A small or faint source may be absent from
+this display. The space for the inspector and toolbars is reserved from the first
+frame, so that the field keeps the same position while measurements arrive.
+
+The preview accepts no clicks, measurements or catalogue queries. Esc closes it.
+The interactive view replaces it after detection, catalogue matching and sky grid
+validation. It uses the original measurements. A read failure closes the window,
+returns an error to the terminal and leaves the FITS and any HTML files alone.
+With `--verbose`, the terminal reports preparation of the preview texture when
+shown. The ready time includes preparation of the final texture. Neither time
+measures the moment the desktop compositor finishes drawing.
+
+The measured view keeps the original float values and the full display stretch.
+When several samples fit under a screen pixel, the window averages the stretched
+grey and opacity values in squares of 2, 4, 8 or 16 samples before sending the
+texture to the graphics driver. This reduces both texture memory and aliasing.
+An incomplete last square occupies only its true fraction of the display.
+The level follows the display scale and current zoom. At 1:1, no additional
+averaging occurs. The original `--bin` setting and automatic bin for very large
+images still apply. The sampler has no role in photometry, coordinates, picking
+a source or saving a selection.
+
+The Linux [window checks](../scripts/reader-ab/README.md) cover early dismissal,
+the original FITS checksum, quick key combinations, cancellation, delayed replies
+and closing the application while a query is active. The query stand-in invokes
+`identify --offline`. The timing run uses an isolated X11 display with software
+rendering. The [desktop measurements](reader-latency.md#desktop-window) separate
+the first visible field, the interactive view and the process memory peak.
+
+`--threads` sets the budget for reading and measuring, including the `identify`
+process started with Query. The GUI has its own thread. `--offline` disables
+catalogue requests. Closing the window cancels any current point query.
 
 ## How it was checked
 
@@ -117,13 +160,12 @@ The window was on screen 0.1 s after the start for `sky.fits` and 0.3 to 0.45 s 
 type and no laptop: they say nothing about 8192 x 8192, compressed files or a GPU. The query took 36.9 s with the real services; that is
 network time, not the window's. Pointer and zoom latency were not measured.
 
-## Not in this version
+## Series viewer
 
-HDU choice and FITS plane selection in the window (the reader opens the image it opens for the CLI), navigating a folder, histogram, a
-list of sources with sorting, filters by class, exporting the cutout, DS9 regions and Siril catalogue from the window (the CLI does them),
-opening a record link from the window (it is copied, so no browser is started), label size, a red night mode, and a stretch of an image shown
-in blocks (`--bin`). Image sizes above 16 megapixels are shown in blocks as in the page. The test hook `ASTROCRAB_VIEW_QUERY_PROGRAM` replaces the
-program that makes the query (used by the tests with a program that answers late or fails).
+The follow-up [series viewer](series.md) adds HDU and plane selection, folders, a source list, WCS blink, a histogram,
+measurements and exports. The V1 figures above describe the initial build. For the newer build see the timing tables in
+that guide. The window still copies links without opening a browser. The test hook `ASTROCRAB_VIEW_QUERY_PROGRAM` lets the
+interaction tests use a local response in place of a query.
 
 ## Requirements on Linux
 

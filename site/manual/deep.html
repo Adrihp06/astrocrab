@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Low surface brightness — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><aside><strong>On this page</strong><a href="#try-the-example">Try the example</a><a href="#recheck-the-background">Recheck the background</a><a href="#how-a-region-is-made">How a region is made</a><a href="#outputs-and-limits">Outputs and limits</a></aside><main id="content"><p class="edition">Astrocrab 0.7.0</p><h1>Low surface brightness</h1>
+<p>Use <code>deep</code> on a calibrated, linear image. It looks for connected patches of light or deficits at several widths. The first question is whether a feature survives a change of background scale. A second exposure can then show whether it follows the sky.</p>
+<pre><code class="language-sh">astrocrab deep field.fits <span class="flag">--report</span> light.json <span class="flag">--map</span> mask.fits <span class="flag">--csv</span> light.csv <span class="flag">--ds9</span> bounds.reg
+astrocrab view field.fits <span class="flag">--deep</span> light.json <span class="flag">--offline</span>
+astrocrab view field.fits <span class="flag">--deep</span> light.json <span class="flag">--offline</span> <span class="flag">--no-open</span> <span class="flag">-o</span> light.html
+</code></pre>
+<p>Orange marks positive regions and cyan marks negative ones. Click a coloured pixel for its region number, signed score, area, flux and warnings. Zoom in to inspect holes and edges. In Marks, turn off Diffuse light to inspect the original pixels. A coarse display cell can include both signs and appear purple. The inspector always looks up the original pixel. Point detections and catalogue matches are separate. A catalogue query at one point cannot identify an entire patch.</p>
+<p>Use the same zero-based <code>--part</code> and one-based <code>--plane</code> for analysis and viewing. The viewer checks the SHA-256 of the entire FITS file, dimensions, part, plane, coordinate ranges, areas and overlaps. A 64 MiB limit applies to imported reports. The viewer trusts the supplied measurements after these consistency checks. It does not open paths named inside the report. The HTML embeds the measurements and picture. Review them before sharing.</p>
+<h2 id="try-the-example">Try the example</h2>
+<p>Open the <a href="../examples/view/diffuse.html">interactive example</a> or download <a href="../examples/diffuse.fits">diffuse.fits</a> to reproduce it. This synthetic image has a known sky of 100 units. Use the automatic background on your own field unless you have an independent estimate.</p>
+<pre><code class="language-sh">astrocrab deep diffuse.fits <span class="flag">--sky-level</span> 100 <span class="flag">--scales</span> 9,17,33 <span class="flag">--zero-point</span> 24 <span class="flag">--map</span> mask.fits <span class="flag">--report</span> layer.json <span class="flag">--ds9</span> bounds.reg
+astrocrab view diffuse.fits <span class="flag">--deep</span> layer.json <span class="flag">--offline</span>
+</code></pre>
+<p>Look for one positive region near FITS (78, 66) and one negative region near (190, 173). Check the mask warning on the positive region. The <a href="night.html">five-frame exercise</a> illustrates an independent check for a point source. See <a href="science-validation.html">field tests</a> for recovery, flux missed and false alarms by area.</p>
+<h2 id="recheck-the-background">Recheck the background</h2>
+<pre><code class="language-sh">astrocrab deep field.fits <span class="flag">--mask</span> defects.fits <span class="flag">--scales</span> 9,17,33,65 <span class="flag">--mesh-size</span> 256 <span class="flag">--report</span> coarse.json
+astrocrab deep field.fits <span class="flag">--threshold</span> 4.5 <span class="flag">--grow</span> 0 <span class="flag">--report</span> cores.json
+</code></pre>
+<p>Use a nonzero mask for bad pixels, halos of foreground stars or scattered light. The first plane of the first image in the mask must have the same dimensions. Astrocrab checks the two WCS solutions on a 3 × 3 grid to 0.05 pixel when both are available. With a missing solution it warns and assumes pixel alignment. No resampling takes place. Inspect the mask yourself, especially for distortion between check points.</p>
+<p>Use <code>--sky-level</code> only for an externally measured background in the same units. It fixes the level and disables the per-width offset subtraction. Noise is still estimated from the image. Large structures can raise the fitted sky or the scatter. Small mesh cells can subtract the object itself. Try a coarser mesh and an independent exposure before reporting a faint halo.</p>
+<h2 id="how-a-region-is-made">How a region is made</h2>
+<ol>
+<li>Estimate the local median and 1.4826 times the median absolute deviation (MAD) on a stratified grid with three rounds of 3-sigma clipping. The default mesh is twice the widest box or 64 pixels, whichever is larger. Empty cells use medians of the successful cells. Bilinear interpolation joins their centres. At least one cell needs 48 usable samples and measurable noise.</li>
+<li>Exclude non-finite pixels, user masks and saturation. Mask isolated excursions of either sign at <code>--clip</code> (5.5 local noise units) and enlarge their mask and the saturation mask by <code>--grow-mask</code> (3 pixels per side). The same rules apply to both signs.</li>
+<li>At each valid pixel sum the standardized samples in each square and divide by the square root of the useful count. At least 65% of the full square must be usable. The default widths are 9, 17, 33 and 65 pixels when three widths fit across the short axis. Supply up to 16 odd widths between 5 and 511, at most half the shorter dimension. The image must be at least 32 × 32.</li>
+<li>Subtract the median box score unless using a fixed sky. Estimate the scatter by scaled MAD. With at least 1,024 samples a second width from (P30 − P10)/0.75715 can reduce the estimate by at most 20% if bright wings raise the MAD. The applied scale is at least one. A usable width needs at least 64 samples with nonzero scatter. <code>filters</code> records the actual offsets, widths and scales.</li>
+<li>Keep the largest absolute adjusted score per pixel with its sign. Require 12 eight-connected centres of one sign at an absolute score of 3.875 by default. Grow accepted cores by at most 24 steps through centres of that sign scoring at least 1.75. <code>--min-area</code>, <code>--threshold</code>, <code>--grow</code> and <code>--grow-to</code> control these choices. Equal or higher growth thresholds or zero steps leave just the cores. A footprint can join separate cores. <code>joined_cores</code> flags that case. No deblending is assumed.</li>
+</ol>
+<p>Overlapping filters, multiple widths and correlated sky structure matter. A score of 4 must not be interpreted as a four-sigma false-alarm probability. Check the negative structures for indications of oversubtraction, background gradients or reduction artefacts. A negative patch can also be astrophysical. The <a href="science-controls.html">field controls</a> explain the operating point and how to repeat the injections.</p>
+<h2 id="outputs-and-limits">Outputs and limits</h2>
+<div aria-label="Low surface brightness table 1" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Output</th>
+<th>Reading</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--map</code></td>
+<td>An 8-bit FITS image. 0 below the cut, 1 positive, 2 negative, 255 masked or untested. The image stores classes, not successive region IDs.</td>
+</tr>
+<tr>
+<td><code>--report</code> or <code>--json</code></td>
+<td>The model grid, masks, scales, coverage, flags, measurements and exact footprints. Each <code>runs</code> entry is <code>[y, first_x, last_x]</code> in one-based FITS coordinates with both endpoints included. A file report also includes local paths.</td>
+</tr>
+<tr>
+<td><code>--csv</code></td>
+<td>One row per footprint ordered by absolute peak score. Coordinates are geometric centres and may fall outside a curved region. RMS axes are geometric moments of the footprint.</td>
+</tr>
+<tr>
+<td><code>--ds9</code></td>
+<td>Image-coordinate bounding boxes labelled with sign and region ID. For an exact mask use the FITS map or the JSON spans.</td>
+</tr>
+<tr>
+<td>Text</td>
+<td>At most 24 rows. Exit 0 means the configured widths were measured. Exit 2 means at least one width was omitted. A failed measurement is an error.</td>
+</tr>
+</tbody>
+</table></div>
+<p>The flux is the signed sum of the input minus the fitted sky over the retained pixels. It includes sky noise selected by the search. It omits masked samples, faint outskirts and light absorbed by the background model. There is no correction to total flux or derived distance. <code>core_px</code> counts high-score pixels in the final footprint and <code>cores</code> counts the accepted seed islands. Inspect <code>edge</code>, <code>near_mask</code>, <code>sky_extrapolated</code>, <code>joined_cores</code>, <code>compact</code> and <code>check_flux_sign</code> before interpreting the result.</p>
+<p>For a positive region and positive flux, a celestial WCS and a zero point allow a mean surface brightness in magnitudes per square arcsecond. The calculation is <code>ZP − 2.5 log10(flux / area_arcsec2)</code>, using the local WCS Jacobian at the centre. <code>--zero-point</code> refers to one unit of the integrated image flux. If your calibration is for counts per second and the pixels are counts, adjust for exposure time first. The total tested area uses a single central scale. Inspect projected areas separately in wide, distorted fields.</p>
+<p>A single image cannot establish catalogue completeness, the distance of an object or its discovery. For repeated point detections use <a href="investigate.html">investigate</a>. For changes between epochs use <a href="compare.html">compare</a>.</p>
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>
