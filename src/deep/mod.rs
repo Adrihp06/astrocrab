@@ -4,7 +4,10 @@ mod background;
 mod regions;
 mod scales;
 
-use crate::{detect, identify, observations::Output};
+use crate::{
+    detect, identify,
+    observations::{Output, count},
+};
 use serde::Serialize;
 use serde_json::json;
 use std::fmt::Write as _;
@@ -219,8 +222,8 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
     let grid = background::Grid::fit(&img.pixels, w, h, mesh, o.sky_level, threads)?;
     if grid.fallback_cells > 0 {
         notes.push(format!(
-            "{} sky cells lack reliable local estimates. Inspect masks and nearby regions.",
-            grid.fallback_cells
+            "No reliable local sky estimate in {}. Inspect masks and nearby regions.",
+            count(grid.fallback_cells, "cell")
         ))
     }
     let mut z = grid.standardize(&img.pixels, w, h, threads);
@@ -317,8 +320,11 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
         "flags",
     ])
     .map_err(|e| e.to_string())?;
-    let mut text =
-        format!("{} × {} px. {tested} tested centres. {positive} positive, {negative} negative regions.\n", w, h);
+    let mut text = format!(
+        "{w} × {h} px. {}. {} ({positive} positive, {negative} negative).\n",
+        count(tested, "tested centre"),
+        count(regions.len(), "region")
+    );
     for line in &notes {
         let _ = writeln!(text, "Warning: {line}");
     }

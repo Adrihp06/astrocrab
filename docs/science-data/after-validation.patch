@@ -1,5 +1,40 @@
+diff --git a/src/deep/mod.rs b/src/deep/mod.rs
+index 0f8c0be..5158344 100644
+--- a/src/deep/mod.rs
++++ b/src/deep/mod.rs
+@@ -5,5 +5,8 @@ mod regions;
+ mod scales;
+
+-use crate::{detect, identify, observations::Output};
++use crate::{
++    detect, identify,
++    observations::{Output, count},
++};
+ use serde::Serialize;
+ use serde_json::json;
+@@ -220,6 +223,6 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
+     if grid.fallback_cells > 0 {
+         notes.push(format!(
+-            "{} sky cells lack reliable local estimates. Inspect masks and nearby regions.",
+-            grid.fallback_cells
++            "No reliable local sky estimate in {}. Inspect masks and nearby regions.",
++            count(grid.fallback_cells, "cell")
+         ))
+     }
+@@ -318,6 +321,9 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
+     ])
+     .map_err(|e| e.to_string())?;
+-    let mut text =
+-        format!("{} × {} px. {tested} tested centres. {positive} positive, {negative} negative regions.\n", w, h);
++    let mut text = format!(
++        "{w} × {h} px. {}. {} ({positive} positive, {negative} negative).\n",
++        count(tested, "tested centre"),
++        count(regions.len(), "region")
++    );
+     for line in &notes {
+         let _ = writeln!(text, "Warning: {line}");
 diff --git a/src/investigate/mod.rs b/src/investigate/mod.rs
-index 1467cd8..d5c6c95 100644
+index 1467cd8..61701f3 100644
 --- a/src/investigate/mod.rs
 +++ b/src/investigate/mod.rs
 @@ -23,5 +23,5 @@ pub struct Options {
@@ -9,11 +44,32 @@ index 1467cd8..d5c6c95 100644
 +    #[arg(long,num_args=2,allow_hyphen_values=true,value_names=["RA","DEC"],conflicts_with_all=["unknown","selection"])]
      sky: Option<Vec<String>>,
      /// Inspect a target saved by the native viewer. Requires a matching input
+@@ -455,8 +455,9 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
+     let for_review = results.iter().filter(|r| r.review).count();
+     let mut text = format!(
+-        "{eligible} of {n} exposures eligible, {} skipped. Motion: {}. Search radius {radius:.3} arcsec.\n{} positions, {for_review} for visual review. Catalogue absence alone cannot establish novelty.\n",
++        "{eligible} of {} eligible, {} skipped. Motion: {}. Search radius {radius:.3} arcsec.\n{}, {for_review} for visual review. Catalogue absence alone cannot establish novelty.\n",
++        observations::count(n, "exposure"),
+         field.input.skipped.len(),
+         field.motion,
+-        results.len()
++        observations::count(results.len(), "position")
+     );
+     for line in &field.input.skipped {
 diff --git a/src/observations.rs b/src/observations.rs
-index 5f52a43..e58fbdd 100644
+index 5f52a43..7b68833 100644
 --- a/src/observations.rs
 +++ b/src/observations.rs
-@@ -107,11 +107,12 @@ pub(crate) fn read_selection(path: &Path) -> Result<Value, String> {
+@@ -45,4 +45,8 @@ pub(crate) struct Output {
+ }
+
++pub(crate) fn count(n: usize, unit: &str) -> String {
++    if n == 1 { format!("1 {unit}") } else { format!("{n} {unit}s") }
++}
++
+ pub(crate) fn new_file(path: &Path, contents: &[u8]) -> Result<(), String> {
+     let mut f = std::fs::File::create_new(path).map_err(|e| format!("{}: {e}", path.display()))?;
+@@ -107,11 +111,12 @@ pub(crate) fn read_selection(path: &Path) -> Result<Value, String> {
  pub(crate) fn selection(path: &Path, exposures: &[Exposure]) -> Result<Position, String> {
      let s = read_selection(path)?;
 +    // Selections from 0.6.3 always referred to the first plane.
@@ -31,8 +87,15 @@ index 5f52a43..e58fbdd 100644
 +        .find(|f| s["sha256"] == f.sha256 && s["part"] == f.image.part && plane == f.image.plane as u64)
          .ok_or("selection has no matching FITS checksum, HDU and plane in this series")?;
      let pixel = |axis: &str| s["target_pixel"][axis].as_f64().ok_or("selection has no target pixel");
+@@ -323,5 +328,5 @@ pub(crate) fn read_series<T>(
+         exclude(&mut p, &e, &series.provenance, &series.frames);
+         if verbose {
+-            eprintln!("{}   {} detections   {:?}", crate::model::clean(&path), e.dets.len(), p.excluded);
++            eprintln!("{}   {}   {:?}", crate::model::clean(&path), count(e.dets.len(), "detection"), p.excluded);
+         }
+         series.frames.push(e);
 diff --git a/src/photometry.rs b/src/photometry.rs
-index ee88eee..44df5fb 100644
+index ee88eee..479d47d 100644
 --- a/src/photometry.rs
 +++ b/src/photometry.rs
 @@ -17,5 +17,5 @@ pub struct Options {
@@ -49,6 +112,60 @@ index ee88eee..44df5fb 100644
 +    #[arg(long,num_args=2,allow_hyphen_values=true,value_names=["RA","DEC"],action=clap::ArgAction::Append)]
      comparison: Vec<String>,
      /// Local table of comparison stars. Accepts the same epoch and motion columns as annotate
+@@ -236,5 +236,17 @@ fn ensemble(v: &[Point], ids: &[usize], n: usize) -> (Vec<usize>, Vec<Value>) {
+ }
+
+-fn calibrate(data: &mut Series<Point>, refs: &[Object], o: &Options) -> Vec<Value> {
++#[derive(Serialize)]
++struct Calibration {
++    group: usize,
++    band: Option<String>,
++    instrument: Option<String>,
++    bunit: String,
++    eligible: usize,
++    used_comparisons: Vec<usize>,
++    comparison_screen: Vec<Value>,
++    median_ratio: Option<f64>,
++}
++
++fn calibrate(data: &mut Series<Point>, refs: &[Object], o: &Options) -> Vec<Calibration> {
+     let mut groups = BTreeMap::new();
+     for (i, p) in data.extra.iter_mut().enumerate() {
+@@ -334,7 +346,14 @@ fn calibrate(data: &mut Series<Point>, refs: &[Object], o: &Options) -> Vec<Valu
+             }
+         }
+-        result.push(json!({"group":number,"band":band,"instrument":instrument,"bunit":unit,
+-            "eligible":ids.len(),"used_comparisons":use_ref.iter().map(|j|j+1).collect::<Vec<_>>(),
+-            "comparison_screen":stats,"median_ratio":norm}));
++        result.push(Calibration {
++            group: number,
++            band,
++            instrument,
++            bunit: unit,
++            eligible: ids.len(),
++            used_comparisons: use_ref.iter().map(|j| j + 1).collect(),
++            comparison_screen: stats,
++            median_ratio: norm,
++        });
+     }
+     result
+@@ -380,9 +399,11 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
+     ])
+     .map_err(|e| e.to_string())?;
+-    let mut text = format!(
+-        "Aperture {:.2} px, {} comparison stars. Raw flux in image units. Errors assume independent pixels.\n",
+-        o.radius,
+-        refs.len()
+-    );
++    let mut text = format!("Aperture {:.2} px. Raw flux in image units. Errors assume independent pixels.\n", o.radius);
++    if !refs.is_empty() {
++        let supplied = observations::count(refs.len(), "comparison star");
++        for g in &groups {
++            let _ = writeln!(text, "Set {} retained {} of {supplied}.", g.group, g.used_comparisons.len());
++        }
++    }
+     let _ = writeln!(text, "Frame  UTC                          Set          flux       error     relative   flags");
+     let mut partial = !data.skipped.is_empty();
 diff --git a/src/view/native.rs b/src/view/native.rs
 index 3bc1030..14c1554 100644
 --- a/src/view/native.rs

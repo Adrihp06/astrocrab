@@ -463,7 +463,7 @@ def report():
     hosts()
     text("## Reproduction notes")
     text(
-        "All three first-choice test images were available. The analysis used the frozen settings throughout. An offline repetition reproduced all scientific scores. After the test we corrected the handling of signed sexagesimal arguments, invalid plane numbers in selections and overlap of the desktop scrollbar. The original source hashes and a reversible patch are included. The small downloadable observing exercises are separate teaching examples. They were excluded from scoring. The catalogue study uses local data and does not measure live service uptime."
+        "All three first-choice test images were available. The analysis used the frozen settings throughout. An offline repetition reproduced all scientific scores. After the test we corrected the handling of signed sexagesimal arguments, invalid plane numbers in selections and overlap of the desktop scrollbar. We also clarified terminal counts, including the number of comparison stars retained per group. The original source hashes and a reversible patch are included. The small downloadable observing exercises are separate teaching examples. They were excluded from scoring. The catalogue study uses local data and does not measure live service uptime."
     )
     return "\n\n".join(PARTS) + "\n"
 

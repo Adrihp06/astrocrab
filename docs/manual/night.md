@@ -10,9 +10,9 @@ Can you find the star missing from a reference list and tell when it faded? This
 astrocrab view night --offline
 ```
 
-On the desktop, click the star at FITS `105, 105` in the first frame. Press Page Down. The same position has moved to pixel `112, 101`. Press `B` to blink between the aligned frames. Look for an object that shifts against the stars. Use the [series controls](series.html) to measure separations or save a session.
+On the desktop, click the star at FITS `105, 105` in the first frame. Press Ctrl+E (Command+E on macOS) to save `01.selection.json` in your working directory. Then press Page Down. The same position has moved to pixel `112, 101`. Press `B` to blink between the aligned frames. Look for an object that shifts against the stars. Use the [series controls](series.html) to measure separations or save a session.
 
-On a server, save the first exposure as an interactive page and open `first.html` in a browser.
+Close the window to return to the terminal. On a server, save the first exposure as an interactive page and open `first.html` in a browser.
 
 ```sh
 astrocrab view night/01.fits --catalogue catalogue.csv --offline --no-open -o first.html
@@ -34,7 +34,7 @@ In `evidence.json`, look at `counts`. The moving source has a separate `motion` 
 astrocrab photometry night --sky 150 2 --references comparison.csv --radius 5 --csv curve.csv --report curve.json
 ```
 
-Read `relative_flux` in `curve.csv`. The fixed set of comparison stars lets you distinguish a change in the target from an exposure that was brighter for all stars. Your last digits may vary.
+Look for `Set 1 retained 4 of 4 comparison stars.` Read `relative_flux` in `curve.csv`. The fixed set of comparison stars lets you distinguish a change in the target from an exposure that was brighter for all stars. Your last digits may vary.
 
 | Frame | FITS X, Y | Relative flux | Estimated error |
 | --- | --- | --- | --- |
@@ -45,6 +45,17 @@ Read `relative_flux` in `curve.csv`. The fixed set of comparison stars lets you 
 | 05 | 97, 96 | 0.754 | 0.0034 |
 
 The last two points recover the planted **25% drop**. The simulation has a deliberately high gain. In observations with real stars, check the [uncertainties and reference-star flags](photometry.html) before interpreting a dip. Five points alone cannot establish its cause.
+
+## Use your click instead of typing coordinates
+
+If you saved a selection on the first frame, run these two commands in the same directory. Check the filename shown by the viewer if you saved more than once.
+
+```sh
+astrocrab investigate night --selection 01.selection.json --catalogue catalogue.csv
+astrocrab photometry night --selection 01.selection.json --references comparison.csv --radius 5
+```
+
+The first command checks just the selected position. Look for five clean measurements. The second follows your chosen point through the exposures. If the viewer snapped to the measured centre, its subpixel position may differ slightly from the planted coordinates. Expect a similar dip. The sky sample and error estimate can differ.
 
 ## Try a diffuse source
 

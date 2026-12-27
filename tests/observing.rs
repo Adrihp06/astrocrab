@@ -128,6 +128,9 @@ fn a_repeat_needs_distinct_input_and_dithering_and_keeps_catalogues_apart() {
     let v = run(&d, "investigate", &[".", "--sky", RA, "0", "--report", "find.json", "--csv", "find.csv"], 0);
     assert_eq!(v["positions"][0]["state"], "repeated", "{v}");
     assert_eq!(v["positions"][0]["counted"], 3);
+    let response = cli(&d, "investigate", &[".", "--sky", RA, "0", "--threads", "1"]);
+    assert!(response.status.success());
+    assert!(String::from_utf8_lossy(&response.stdout).contains("1 position, 0 for visual review"));
     assert_eq!(v["for_review"], 0);
     assert_eq!(v["positions"][0]["catalogue"], "not_asked");
     assert_eq!(v, serde_json::from_slice::<Value>(&std::fs::read(d.join("find.json")).unwrap()).unwrap());
@@ -368,6 +371,9 @@ fn ensemble_removes_transparency_but_measures_a_real_dip() {
     let args = [".", "--sky", RA, "0", "--radius", "5", "--references", "stars.csv", "--csv", "time.csv"];
     let result = run(&dir, "photometry", &args, 0);
     let group = &result["groups"][0];
+    let plain = cli(&dir, "photometry", &args[..args.len() - 2]);
+    assert!(plain.status.success());
+    assert!(String::from_utf8_lossy(&plain.stdout).contains("Set 1 retained 3 of 4 comparison stars"));
     assert_eq!(group["used_comparisons"], json!([1, 2, 3]), "{group}");
     assert_eq!(group["comparison_screen"][3]["reason"], "unstable_comparison");
     let points = result["points"].as_array().unwrap();
@@ -571,7 +577,13 @@ fn no_ensemble_can_fall_back_to_one_unverified_star() {
         f.star();
         f.add(-40., 0., if k % 2 == 0 { 70. } else { 140. }, 1.4);
     });
-    let d = run(&dir, "photometry", &[".", "--sky", RA, "0", "--comparison", &ra, "0", "--comparison", "12.", "0"], 2);
+    let args = [".", "--sky", RA, "0", "--comparison", &ra, "0", "--comparison", "12.", "0"];
+    let d = run(&dir, "photometry", &args, 2);
+    let plain = cli(&dir, "photometry", &args);
+    assert_eq!(plain.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&plain.stdout).contains("Set 1 retained 0 of 2 comparison stars"));
+    let single = cli(&dir, "photometry", &args[..7]);
+    assert!(String::from_utf8_lossy(&single.stdout).contains("Set 1 retained 1 of 1 comparison star."));
     assert_eq!(d["groups"][0]["comparison_screen"][0]["reason"], "ensemble_not_verifiable");
     for p in d["points"].as_array().unwrap() {
         assert!(p["ratio"].is_null() && p["relative_flux"].is_null());

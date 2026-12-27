@@ -44,6 +44,10 @@ pub(crate) struct Output {
     pub csv: Option<PathBuf>,
 }
 
+pub(crate) fn count(n: usize, unit: &str) -> String {
+    if n == 1 { format!("1 {unit}") } else { format!("{n} {unit}s") }
+}
+
 pub(crate) fn new_file(path: &Path, contents: &[u8]) -> Result<(), String> {
     let mut f = std::fs::File::create_new(path).map_err(|e| format!("{}: {e}", path.display()))?;
     f.write_all(contents).and_then(|_| f.flush()).map_err(|e| format!("{}: {e}", path.display()))
@@ -323,7 +327,7 @@ pub(crate) fn read_series<T>(
         }
         exclude(&mut p, &e, &series.provenance, &series.frames);
         if verbose {
-            eprintln!("{}   {} detections   {:?}", crate::model::clean(&path), e.dets.len(), p.excluded);
+            eprintln!("{}   {}   {:?}", crate::model::clean(&path), count(e.dets.len(), "detection"), p.excluded);
         }
         series.frames.push(e);
         series.provenance.push(p);

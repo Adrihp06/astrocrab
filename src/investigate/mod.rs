@@ -454,10 +454,11 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
     .map_err(|e| e.to_string())?;
     let for_review = results.iter().filter(|r| r.review).count();
     let mut text = format!(
-        "{eligible} of {n} exposures eligible, {} skipped. Motion: {}. Search radius {radius:.3} arcsec.\n{} positions, {for_review} for visual review. Catalogue absence alone cannot establish novelty.\n",
+        "{eligible} of {} eligible, {} skipped. Motion: {}. Search radius {radius:.3} arcsec.\n{}, {for_review} for visual review. Catalogue absence alone cannot establish novelty.\n",
+        observations::count(n, "exposure"),
         field.input.skipped.len(),
         field.motion,
-        results.len()
+        observations::count(results.len(), "position")
     );
     for line in &field.input.skipped {
         let _ = writeln!(text, "Skipped {}: {}", line["file"], line["reason"]);

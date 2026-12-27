@@ -235,7 +235,19 @@ fn ensemble(v: &[Point], ids: &[usize], n: usize) -> (Vec<usize>, Vec<Value>) {
     (keep, per_star)
 }
 
-fn calibrate(data: &mut Series<Point>, refs: &[Object], o: &Options) -> Vec<Value> {
+#[derive(Serialize)]
+struct Calibration {
+    group: usize,
+    band: Option<String>,
+    instrument: Option<String>,
+    bunit: String,
+    eligible: usize,
+    used_comparisons: Vec<usize>,
+    comparison_screen: Vec<Value>,
+    median_ratio: Option<f64>,
+}
+
+fn calibrate(data: &mut Series<Point>, refs: &[Object], o: &Options) -> Vec<Calibration> {
     let mut groups = BTreeMap::new();
     for (i, p) in data.extra.iter_mut().enumerate() {
         let e = &data.frames[i];
@@ -333,9 +345,16 @@ fn calibrate(data: &mut Series<Point>, refs: &[Object], o: &Options) -> Vec<Valu
                 p.relative_flux_error = p.ratio_error.map(|s| s / a);
             }
         }
-        result.push(json!({"group":number,"band":band,"instrument":instrument,"bunit":unit,
-            "eligible":ids.len(),"used_comparisons":use_ref.iter().map(|j|j+1).collect::<Vec<_>>(),
-            "comparison_screen":stats,"median_ratio":norm}));
+        result.push(Calibration {
+            group: number,
+            band,
+            instrument,
+            bunit: unit,
+            eligible: ids.len(),
+            used_comparisons: use_ref.iter().map(|j| j + 1).collect(),
+            comparison_screen: stats,
+            median_ratio: norm,
+        });
     }
     result
 }
@@ -379,11 +398,13 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
         "flags",
     ])
     .map_err(|e| e.to_string())?;
-    let mut text = format!(
-        "Aperture {:.2} px, {} comparison stars. Raw flux in image units. Errors assume independent pixels.\n",
-        o.radius,
-        refs.len()
-    );
+    let mut text = format!("Aperture {:.2} px. Raw flux in image units. Errors assume independent pixels.\n", o.radius);
+    if !refs.is_empty() {
+        let supplied = observations::count(refs.len(), "comparison star");
+        for g in &groups {
+            let _ = writeln!(text, "Set {} retained {} of {supplied}.", g.group, g.used_comparisons.len());
+        }
+    }
     let _ = writeln!(text, "Frame  UTC                          Set          flux       error     relative   flags");
     let mut partial = !data.skipped.is_empty();
     let mut light: Vec<_> = data.extra.iter().collect();
