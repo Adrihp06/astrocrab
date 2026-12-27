@@ -9,19 +9,36 @@
 <nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
 <a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
 <a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
-<div class="layout"><aside><strong>On this page</strong><a href="#what-it-does-and-does-not-do">What it does and does not do</a><a href="#the-page">The page</a><a href="#joining-a-saved-point-report-identify-filejson">Joining a saved point report: --identify FILE.json</a><a href="#what-the-file-keeps-from-your-machine">What the file keeps from your machine</a><a href="#size-speed-and-limits">Size, speed and limits</a><a href="#tests">Tests</a></aside><main id="content"><p class="edition">Astrocrab 0.7.0</p><h1>Browser view page</h1>
-<p><code>astrocrab view photo.fits</code> writes one local HTML page and opens it in your default browser. The page shows the image, the sources
+<div class="layout"><aside><strong>On this page</strong><a href="#focus-and-brightness">Focus and brightness</a><a href="#what-it-does-and-does-not-do">What it does and does not do</a><a href="#the-page">The page</a><a href="#joining-a-saved-point-report-identify-filejson">Joining a saved point report: --identify FILE.json</a><a href="#what-the-file-keeps-from-your-machine">What the file keeps from your machine</a><a href="#size-speed-and-limits">Size, speed and limits</a><a href="#tests">Tests</a></aside><main id="content"><p class="edition">Astrocrab 0.7.1-dev</p><p class="notice">Development manual for 0.7.1-dev. The public downloads are for 0.7.0. <a href="release-notes.html">Check which features need a local build</a>.</p><h1>Browser view page</h1>
+<p><code>astrocrab view photo.fits --html</code> writes one local HTML page and opens it in your default browser. The page shows the image, the sources
 that <code>detect</code> measures in it and, if you give it a saved catalogue, the objects that the catalogue lists there. You can zoom to a
 point, pan, invert the brightness, hide the detections or the catalogue objects, choose a source by name or by click, and copy the
 <code>astrocrab identify</code> command that asks the services about the exact point. It is the light, portable way to look at a field: no
 server, no installation, no graphics library in the binary, and it works over a copy of the file on any computer that has a browser.
 The native window of the desktop builds is the <a href="desktop.html">desktop viewer</a> of the manual.</p>
-<pre><code class="language-sh">astrocrab view photo.fits                       # offline: detections only; opens the page
-astrocrab view photo.fits <span class="flag">--catalogue</span> field.json
-astrocrab view photo.fits <span class="flag">--identify</span> d6.json    # join a saved point report to the source it was made for
+<pre><code class="language-sh">astrocrab view photo.fits <span class="flag">--html</span> <span class="flag">--offline</span>
+astrocrab view photo.fits <span class="flag">--html</span> <span class="flag">--catalogue</span> field.json
+astrocrab view photo.fits <span class="flag">--html</span> <span class="flag">--identify</span> d6.json
 astrocrab view photo.fits <span class="flag">--online</span> <span class="flag">--no-open</span> <span class="flag">-o</span> review.html   # ask the field once, keep the page, open nothing
 </code></pre>
 <p>The path of the page is always printed on the standard output, and nothing else is. A short summary goes to the standard error.</p>
+<h2 id="focus-and-brightness">Focus and brightness</h2>
+<pre><code class="language-sh">astrocrab view field.fits <span class="flag">--stretch</span> zscale <span class="flag">--no-open</span> <span class="flag">-o</span> field.html
+astrocrab view planet.fits <span class="flag">--limits</span> 100,4000 <span class="flag">--center</span> 512,490 <span class="flag">--zoom</span> 3 <span class="flag">--no-open</span> <span class="flag">-o</span> planet.html
+</code></pre>
+<p>Press <code>1</code> or <strong>1:1</strong> to see a single detector pixel on each physical screen pixel.
+<code>0</code> fits the whole image. The centre is in one-based FITS coordinates with Y upwards.
+<code>--center X,Y</code> starts at 1:1 unless you supply a zoom factor.
+A high-density screen shows more of the field at the same physical magnification.</p>
+<p>The page keeps the stretch used at generation. Use <code>--stretch zscale</code> for a star
+field. Its default contrast is 0.25. Larger values narrow the interval.
+The algorithm samples up to 1,000 values across the plane, sorts finite samples
+and fits a line to the ranks with iterative rejection. A degenerate fit falls back
+to the finite range. Different programs can select different limits.
+For bright objects try Auto first. For repeatable comparisons use <code>--limits BLACK,WHITE</code>
+in image units. A fixed interval defaults to linear and also works with <code>--stretch log</code>
+or <code>--stretch asinh</code>. <code>--stretch minmax</code> uses the full finite range. Open the
+<a href="desktop.html">desktop viewer</a> to change levels interactively.</p>
 <h2 id="what-it-does-and-does-not-do">What it does and does not do</h2>
 <ul>
 <li><strong>Offline by default.</strong> Making the page asks nothing. The page itself never makes a request: not when it opens, not when you click a
@@ -86,8 +103,8 @@ A source can also be chosen by name (type in the search; arrows and Enter choose
 <td>Select the pixel under the cursor</td>
 </tr>
 <tr>
-<td><code>+</code> <code>-</code> <code>0</code></td>
-<td>Zoom in, zoom out, fit</td>
+<td><code>+</code> <code>-</code> <code>0</code> <code>1</code></td>
+<td>Zoom in, zoom out, fit, actual pixels</td>
 </tr>
 <tr>
 <td><code>[</code> <code>]</code></td>
@@ -147,7 +164,7 @@ source. They answer one question and would claim more in the field than the fiel
 made in this view. Two reports of the same source are shown as two blocks, each with its own date, not merged. Two entries of
 the same service stay two rows (NED lists COSMOS 1622959 and COSMOS 1622958 near d6 of <code>site/sky.fits</code>; they are two rows).</p>
 <h2 id="what-the-file-keeps-from-your-machine">What the file keeps from your machine</h2>
-<p>The page contains the image as a PNG (grey levels, the stretch of <code>annotate</code>), the values of the pixels for images up to 1 megapixel,
+<p>The page contains an overview and, for larger fields, embedded PNG tiles. It includes float32 pixel values for unbinned images up to one million pixels,
 the marks, the notes and the saved reports it joined. It does not contain the folders of any file (names only), the header of the
 FITS file, observers, dates other than those of the saved answers, or anything about the session. Every name and text from a
 catalogue or a report is put into the page as text, never as markup or code: there is one <code>&lt;script&gt;</code> that is this program's, and
@@ -156,38 +173,17 @@ the data is JSON in a block that cannot be closed from inside.</p>
 link), over any file that is a FITS image or named like one, over the <code>--catalogue</code> or <code>--identify</code> files, or over a file that is not
 a page of this command. It is written beside its destination and renamed, so a failure leaves the old page.</p>
 <h2 id="size-speed-and-limits">Size, speed and limits</h2>
-<div aria-label="Browser view page table 2" class="scroll" role="region" tabindex="0"><table>
-<thead>
-<tr>
-<th>Case</th>
-<th>Page</th>
-<th>Time to write it (release)</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>site/sky.fits</code> (256 x 256), saved catalogue and report</td>
-<td>0.67 MB</td>
-<td>0.02 s</td>
-</tr>
-<tr>
-<td>3900 x 3900, 8700 sources, noise</td>
-<td>20.8 MB</td>
-<td>1.1 s</td>
-</tr>
-<tr>
-<td>4500 x 4500, 8800 sources, noise (shown in 2 x 2 blocks)</td>
-<td>8.6 MB</td>
-<td>0.6 s</td>
-</tr>
-</tbody>
-</table></div>
-<p>The picture is kept at the resolution of the file up to 16 megapixels. A larger image is shown in blocks of 2 x 2 pixels or more
-(<code>--bin N</code> chooses one for a smaller page); positions are still those of the pixels of the file. A noisy image does not compress,
-so the page is about 1.4 bytes for each pixel in the picture. The values of the pixels are kept only up to 1 megapixel. The binary
-grows by 0.24 MB (1.3%), with no new dependency.</p>
-<p>The page does not make a node for each source. Marks are drawn on a canvas, only those in view, found through a grid; the list of
-names is windowed (about 40 rows exist at a time). The 8700-source field opens in 0.9 s in Chromium with 79 DOM nodes and 12 wheel steps take 0.7 s.</p>
+<p>A field over four million display pixels or wider or taller than 4096 pixels
+gets a small overview and multiple zoom levels. All levels are embedded in
+the page. The browser decodes the visible 512 × 512 regions as needed. At full
+zoom each input sample has a separate eight-bit display value. FITS colours,
+the precision of the original floating-point array and the raw file are not
+recoverable from the display. Use the original FITS for measurements.</p>
+<p>The export limit is 256 million display samples before building the overview.
+Noisy images can produce large HTML files. Use <code>--bin 2</code> for an intentionally
+smaller page, or open the native window to avoid embedding all regions.
+Binning changes only the rendered picture. Selected positions stay in the
+original grid. The browser creates list rows as they come into view.</p>
 <p>Limits that matter. The detection is that of <code>detect</code>: stars and small galaxies, not faint extended light. A catalogue-only mark is a
 position that a catalogue lists where nothing was detected at the threshold; it says nothing about what is there. The images of the
 survey cutouts and the comparison with a reference are not in the page (use <code>cutout</code> and <code>compare</code>). The page needs a modern

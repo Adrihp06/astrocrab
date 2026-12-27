@@ -8,8 +8,8 @@ mod noise;
 mod segment;
 
 pub use border::Margins;
+pub(crate) use command::{Image, from_arcsine, read_file, read_plane, units};
 pub use command::{Options, run};
-pub(crate) use command::{from_arcsine, read_file, read_plane, units};
 use measure::{Bench, Raw, Shape, Stamp, Tools, axes};
 use mesh::Mesh;
 use noise::Noise;
@@ -159,6 +159,32 @@ pub fn detect(f: &mut Frame, s: &Settings) -> Result<Found, String> {
 /// Most fields can be measured in place without ever writing to the pixels.
 pub(crate) fn detect_preserving(f: &mut Frame, s: &Settings) -> Result<Found, String> {
     run_detector(f, s, true)
+}
+
+/// An otherwise valid image may contain too little noise for detection.
+/// Only a viewer can proceed with no detections in that case. Catalogue
+/// lookup, CLI measurement and detector callers retain strict errors.
+pub(crate) fn display_sources(
+    f: &mut Frame,
+    settings: &Settings,
+    product: Option<&str>,
+    viewer: bool,
+    notes: &mut Vec<String>,
+) -> Result<(Vec<Source>, Option<f32>), String> {
+    if let Some(why) = crate::fits::display_notice(product) {
+        if !viewer {
+            return Err(why.to_owned());
+        }
+        return Ok((vec![], None));
+    }
+    match detect_preserving(f, settings) {
+        Ok(found) => Ok((found.sources, found.padding)),
+        Err(why) if viewer && f.pixels.iter().any(|v| v.is_finite()) => {
+            notes.push(format!("Detection unavailable: {why}."));
+            Ok((vec![], None))
+        }
+        Err(why) => Err(why),
+    }
 }
 
 fn run_detector(input: &mut Frame, s: &Settings, preserve: bool) -> Result<Found, String> {

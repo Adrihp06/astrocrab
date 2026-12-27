@@ -2,7 +2,10 @@
 //! No position or mark can be selected on the temporary image.
 use super::{App, Options, STAGE, STRIP, STRIP_DIM, STRIP_TEXT, View, basename, initial_canvas, interactive};
 use crate::detect::Frame;
-use crate::view::{Built, build};
+use crate::view::{
+    Built, Stretch, build,
+    scale::{self, Stats},
+};
 use eframe::egui::{self, Color32, Pos2, Rect, Vec2};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::sync::{Arc, OnceLock};
@@ -22,21 +25,19 @@ struct Field {
 /// A bounded display sample of the already decoded image. Use the same
 /// transfer function as the full picture. Sample the centre of each cell
 /// with row 1 at the bottom, including the last, possibly shorter, cell.
-fn sample(frame: &Frame<'_>) -> Field {
+fn sample(frame: &Frame<'_>, how: Stretch, limits: Option<[f32; 2]>, contrast: f64) -> Field {
     let (width, height) = (frame.width, frame.height);
     let stride = width.max(height).div_ceil(SIDE);
     let (w, h) = (width.div_ceil(stride), height.div_ceil(stride));
-    let tone = crate::cutout::picture::tone(frame.pixels);
+    let stats = Stats::preview(frame.pixels, width, how);
+    let mapping = stats.mapping(how, limits, contrast);
     let mut colours = Vec::with_capacity(w * h);
     let centre = |start: usize, len: usize| start + stride.min(len - start) / 2;
     for j in 0..h {
         let row = height - 1 - centre(j * stride, height);
         for i in 0..w {
             let v = frame.pixels[row * width + centre(i * stride, width)];
-            colours.push(match &tone {
-                Some(t) if v.is_finite() => Color32::from_gray(t.grey(v)),
-                _ => Color32::TRANSPARENT,
-            });
+            colours.push(mapping.grey(v).map_or(Color32::TRANSPARENT, Color32::from_gray));
         }
     }
     Field { width, height, image: egui::ColorImage::new([w, h], colours) }
@@ -84,7 +85,12 @@ impl Opening {
                 };
                 let show = |frame: &Frame<'_>| {
                     if input.online || frame.pixels.len() >= PREVIEW_PIXELS {
-                        post(Update::Preview(sample(frame)));
+                        post(Update::Preview(sample(
+                            frame,
+                            input.display(),
+                            input.limits,
+                            input.contrast.unwrap_or(scale::CONTRAST),
+                        )));
                     }
                 };
                 post(Update::Ready(build(&input, verbose, false, Some(&show)).map(Box::new)));
@@ -194,7 +200,7 @@ mod tests {
     fn preview_faces_up_and_has_no_value_where_the_file_has_none() {
         let mut pixels = [0.0, 1.0, f32::NAN, 4.0, 3.0, 2.0];
         let frame = Frame { width: 3, height: 2, pixels: &mut pixels, gain: None, saturation: None };
-        let field = sample(&frame);
+        let field = sample(&frame, Stretch::Auto, None, scale::CONTRAST);
         assert_eq!(field.image.resolution(), [3, 2]);
         let colours = field.image.pixels();
         assert_eq!(colours[5], Color32::TRANSPARENT);
@@ -207,7 +213,12 @@ mod tests {
     fn preview_memory_is_bounded_even_for_odd_sizes_and_one_pixel_strips() {
         for (width, height) in [(4097, 1), (1, 4099), (1025, 1031), (239, 521)] {
             let mut pixels = vec![3.0; width * height];
-            let f = sample(&Frame { width, height, pixels: &mut pixels, gain: None, saturation: None });
+            let f = sample(
+                &Frame { width, height, pixels: &mut pixels, gain: None, saturation: None },
+                Stretch::Auto,
+                None,
+                scale::CONTRAST,
+            );
             assert_eq!((f.width, f.height), (width, height));
             assert!(f.image.resolution().iter().all(|n| (1..=SIDE).contains(n)));
             assert!(f.image.pixels().iter().all(|c| c.a() == 255));

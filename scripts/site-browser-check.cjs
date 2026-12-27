@@ -18,6 +18,7 @@ function ok(name, cond, info) { results.push({ name, pass: !!cond, info: info ==
 const PAGES = ["index.html", "manual/index.html", "manual/install.html", "manual/guide.html", "manual/desktop.html", "manual/view-example.html",
   "manual/release-notes.html", "manual/examples.html", "manual/compare.html", "manual/moving.html", "manual/doctor.html", "manual/identify.html",
   "manual/annotate.html", "manual/interchange.html", "manual/view.html", "manual/readers.html", "manual/crabfits.html", "manual/cli.html",
+  "manual/stack.html", "manual/restore.html", "manual/cli-stack.html", "manual/cli-restore.html",
   "manual/reader-latency.html", "manual/reader-methods.html", "manual/cli-identify.html",
   "manual/night.html", "manual/series.html", "manual/epochs.html", "manual/investigate.html", "manual/photometry.html", "manual/deep.html",
   "manual/science-validation.html", "manual/science-controls.html", "manual/cli-photometry.html", "manual/cli-investigate.html", "manual/cli-deep.html",

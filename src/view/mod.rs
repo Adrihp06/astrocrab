@@ -7,6 +7,10 @@ pub(crate) mod merge;
 mod native;
 mod page;
 mod png;
+mod raster;
+mod scale;
+use raster::Raster;
+use scale::{Stats, Stretch};
 
 use crate::annotate;
 use crate::detect::{self, Frame, Settings};
@@ -19,9 +23,6 @@ use std::time::Instant;
 
 /// The pixel values are kept in the page up to this many pixels; beyond it the page shows no value.
 const VALUES_UP_TO: usize = 1_000_000;
-/// The most pixels that the picture inside the page may have. A larger image is shown in blocks.
-const PICTURE_PIXELS: usize = 16_000_000;
-const PICTURE_SIDE: usize = 16_384;
 const MAX_JSON: u64 = 64 << 20;
 
 #[derive(clap::Args, Clone)]
@@ -85,18 +86,64 @@ pub struct Options {
     /// Systematic error of the image's position in the sky, in arcseconds (1 sigma): an assumption [default: 0.5]
     #[arg(long, value_name = "ARCSEC")]
     wcs_error: Option<String>,
-    /// Show the picture in blocks of this many pixels each way, to make a smaller page [default: none, or the least that keeps
-    /// the picture under 16 megapixels]. Positions are always those of the pixels of the file
+    /// Average N by N pixels for display only. By default, zoom reaches every original pixel
     #[arg(long, value_name = "N", value_parser = clap::value_parser!(u16).range(1..=64))]
     bin: Option<u16>,
+    /// Display only. Auto protects bright extended surfaces. ZScale fits the background, minmax spans all finite pixels
+    #[arg(long, value_enum, conflicts_with = "session")]
+    stretch: Option<Stretch>,
+    /// ZScale contrast from 0.01 to 10 [default: 0.25]. Larger values narrow the interval
+    #[arg(long,conflicts_with_all=["limits","session"])]
+    contrast: Option<f64>,
+    /// Display black and white levels in image units. Implies linear unless log or asinh was requested
+    #[arg(long,value_name="BLACK,WHITE",value_parser=scale::limits,allow_hyphen_values=true,conflicts_with="session")]
+    limits: Option<[f32; 2]>,
+    /// Open on a one-based FITS position, X from the left and Y from the bottom. Defaults to 1:1 here
+    #[arg(long,value_name="X,Y",value_parser=scale::pair,conflicts_with="session")]
+    center: Option<[f64; 2]>,
+    /// Initial physical screen pixels per image pixel, 0.001 to 128. Defaults to fitting the field
+    #[arg(long, conflicts_with = "session")]
+    zoom: Option<f64>,
     /// Threads for FITS reading and source measurement, including Query. By default, all available CPUs
     #[arg(long, value_parser = clap::value_parser!(u16).range(1..))]
     threads: Option<u16>,
 }
 
+impl Options {
+    fn display(&self) -> Stretch {
+        self.stretch.unwrap_or(if self.limits.is_some() {
+            Stretch::Linear
+        } else if self.contrast.is_some() {
+            Stretch::ZScale
+        } else {
+            Stretch::Auto
+        })
+    }
+
+    fn validate_display(&self) -> Result<(), String> {
+        if self.limits.is_some() && !matches!(self.display(), Stretch::Linear | Stretch::Log | Stretch::Asinh) {
+            return Err("--limits expects a linear, log or asinh stretch".into());
+        }
+        if self.contrast.is_some_and(|c| !(0.01..=10.).contains(&c) || self.display() != Stretch::ZScale) {
+            return Err("--contrast must be between 0.01 and 10 and applies only to zscale".into());
+        }
+        if self.zoom.is_some_and(|z| !(0.001..=128.).contains(&z)) {
+            return Err("--zoom must be between 0.001 and 128".into());
+        }
+        Ok(())
+    }
+}
+
 /// Marks, width, height, pixels, scale, projection, sky grid, catalogue summary, counts and the reason there is no sky.
 type Analysed =
     (Vec<Value>, usize, usize, Vec<f32>, Option<f64>, Option<String>, Option<grid::Grid>, Value, Value, Option<String>);
+
+fn detection_label(d: &Value) -> String {
+    d["detection_status"]
+        .as_str()
+        .map(str::to_owned)
+        .unwrap_or_else(|| count(d["detections"].as_u64().unwrap_or_default() as usize, "detection"))
+}
 
 fn count(n: usize, unit: &str) -> String {
     format!("{n} {unit}{}", if n == 1 { "" } else { "s" })
@@ -239,63 +286,6 @@ fn round(v: f64, d: i32) -> f64 {
     (v * k).round() / k
 }
 
-/// The picture: blocks of `bin` pixels, the stretch of `annotate`, rows from the top (FITS y = height) and columns from x = 1.
-struct Picture {
-    bin: usize,
-    width: usize,
-    height: usize,
-    /// Grey level and whether there is a value, for the window (rows from the top).
-    grey: Vec<u8>,
-    solid: Vec<bool>,
-}
-
-fn picture(pixels: &[f32], w: usize, h: usize, wanted: Option<u16>) -> Picture {
-    let mut bin = usize::from(wanted.unwrap_or(1));
-    while (w.div_ceil(bin)) * (h.div_ceil(bin)) > PICTURE_PIXELS || w.div_ceil(bin).max(h.div_ceil(bin)) > PICTURE_SIDE
-    {
-        bin += 1;
-    }
-    let (dw, dh) = (w.div_ceil(bin), h.div_ceil(bin));
-    let tone = crate::cutout::picture::tone(pixels);
-    let (mut grey, mut solid) = (vec![0u8; dw * dh], vec![false; dw * dh]);
-    if bin == 1 {
-        if let Some(t) = tone {
-            for ((g, s), v) in grey.iter_mut().zip(&mut solid).zip(pixels.chunks_exact(w).rev().flatten()) {
-                if v.is_finite() {
-                    *g = t.grey(*v);
-                    *s = true;
-                }
-            }
-        }
-        return Picture { bin, width: dw, height: dh, grey, solid };
-    }
-    for j in 0..dh {
-        // Display row j covers FITS rows (h - (j + 1) * bin, h - j * bin], that is, array rows from the bottom.
-        let top = h.saturating_sub(j * bin);
-        let bottom = h.saturating_sub((j + 1) * bin);
-        for i in 0..dw {
-            let (x0, x1) = (i * bin, ((i + 1) * bin).min(w));
-            let (mut sum, mut n) = (0.0f64, 0u32);
-            for row in bottom..top {
-                for v in &pixels[row * w + x0..row * w + x1] {
-                    if v.is_finite() {
-                        sum += f64::from(*v);
-                        n += 1;
-                    }
-                }
-            }
-            if n > 0
-                && let Some(t) = &tone
-            {
-                grey[j * dw + i] = t.grey((sum / f64::from(n)) as f32);
-                solid[j * dw + i] = true;
-            }
-        }
-    }
-    // The array is by rows from y = 1: display row 0 is the last one. `top` and `bottom` above are array rows from y = 1 too.
-    Picture { bin, width: dw, height: dh, grey, solid }
-}
-
 fn values(pixels: &[f32]) -> String {
     let mut bytes = Vec::with_capacity(pixels.len() * 4);
     for v in pixels {
@@ -368,8 +358,8 @@ pub struct Built {
     /// The native viewer reuses this for live queries and selection exports.
     pub sha256: Option<String>,
     pub pixels: Vec<f32>,
-    pub grey: Vec<u8>,
-    pub solid: Vec<bool>,
+    #[cfg(feature = "desktop")]
+    stats: Stats,
     pub threads: usize,
     pub grid: Option<grid::Grid>,
     pub part: usize,
@@ -412,6 +402,7 @@ fn build_with_spare(
     // 1. The image and what is measured and listed in it. The pixels are read once, and the detection and the pairing are
     // those of `annotate`, which is called as it is.
     let file = crabfits::open(&o.image).map_err(|e| format!("{}: {e}", o.image))?;
+    let products: Vec<_> = file.parts().iter().map(|p| p.header.text("ACPROD")).collect();
     let parts: Vec<_> = (0..file.parts().len())
         .filter_map(|i| {
             if file.parts()[i].content() != crabfits::Content::Image {
@@ -432,6 +423,11 @@ fn build_with_spare(
     match &image {
         Ok(im) => {
             part = im.part;
+            if let Some(why) = fits::display_notice(products[part].as_deref())
+                && (o.online || !o.identify.is_empty() || o.deep.is_some())
+            {
+                return Err(why.into());
+            }
             let mut args: Vec<String> = vec![o.image.clone()];
             if o.catalogue.is_none() && !o.online {
                 args.push("--offline".into());
@@ -471,6 +467,15 @@ fn build_with_spare(
             let cap = annotate::analyse_open(&options, verbose, Some(input))?;
             lap("analysis (read, detect, pair)", &mut steps);
             let doc = &cap.doc;
+            notes.extend(
+                doc["notes"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .filter(|s| s.starts_with("Detection unavailable:"))
+                    .map(str::to_owned),
+            );
             w = cap.width;
             h = cap.height;
             pixels = cap.pixels;
@@ -540,7 +545,7 @@ fn build_with_spare(
             if let Some(show) = on_pixels {
                 show(&frame);
             }
-            let found = detect::detect_preserving(
+            let (sources, _) = detect::display_sources(
                 &mut frame,
                 &Settings {
                     threshold: o.threshold.as_deref().map(annotate::sigmas).transpose()?.unwrap_or(5.0),
@@ -553,12 +558,14 @@ fn build_with_spare(
                     fwhm: None,
                     threads,
                 },
+                products[part].as_deref(),
+                true,
+                &mut notes,
             )
             .map_err(|e| format!("{}: {e}", o.image))?;
             pixels = data.pixels;
             lap("reading and detection", &mut steps);
-            marks = found
-                .sources
+            marks = sources
                 .iter()
                 .enumerate()
                 .map(|(n, s)| {
@@ -579,7 +586,7 @@ fn build_with_spare(
             counts = json!({"detections": marks.len()});
             no_sky = Some(e.clone());
             sha = if for_page && o.deep.is_none() { None } else { Some(crate::identify::sha256(&o.image)?) };
-            notes.push("This image has no usable place in the sky, so only pixels and detections are shown.".into());
+            notes.push("No supported sky coordinates. Positions are in FITS pixels.".into());
         }
     }
 
@@ -654,37 +661,61 @@ fn build_with_spare(
         lap("reports", &mut steps);
     }
 
+    // Keep product provenance visible even when the file is opened on its
+    // own, outside the process that wrote it.
+    let product = products.get(part).and_then(Option::as_deref);
+    if let Some(why) = fits::display_notice(product) {
+        notes.push(why.into());
+    }
+    match product {
+        Some("STACK") => notes.push("Stacked pixels. HDU 1 gives the input count at each position.".into()),
+        Some("SOURCE") => notes.push("Unfiltered input pixels from the restoration file.".into()),
+        _ => (),
+    }
     // 3. The picture and the page.
-    let pic = picture(&pixels, w, h, o.bin);
-    if pic.bin > 1 {
+    if let Some([x, y]) = o.center
+        && (!(1.0..=w as f64).contains(&x) || !(1.0..=h as f64).contains(&y))
+    {
+        return Err(format!("--center lies outside the {w} x {h} image"));
+    }
+    let bin = usize::from(o.bin.unwrap_or(1));
+    let stats = Stats::new(&pixels, w);
+    let mapping = stats.mapping(o.display(), o.limits, o.contrast.unwrap_or(scale::CONTRAST));
+    if bin > 1 {
         notes.push(format!(
-            "The picture is shown in blocks of {0} x {0} pixels because the image is large. Positions are still those of the \
-             pixels of the file.",
-            pic.bin
+            "Display averaged in blocks of {bin} x {bin} by --bin. Positions use the original FITS pixels."
         ));
     }
-    let keep_values = pic.bin == 1 && w * h <= VALUES_UP_TO;
+    let keep_values = bin == 1 && w * h <= VALUES_UP_TO;
     // Both viewers use this prefix, including the native selection JSON. Keep
     // an explicit network or thread limit when the command is run elsewhere.
-    let prefix = shell_word(&name).filter(|_| spp.is_some()).map(|n| {
+    let prefix = shell_word(&name).filter(|_| spp.is_some() && fits::display_notice(product).is_none()).map(|n| {
         let offline = if o.offline { " --offline" } else { "" };
         let threads = o.threads.map_or_else(String::new, |t| format!(" --threads {t}"));
         let hdu = if o.part.is_some() || part > 0 { format!(" --part {part}") } else { String::new() };
         let plane = if o.plane != 1 { format!(" --plane {}", o.plane) } else { String::new() };
         format!("astrocrab identify {n}{offline}{threads}{hdu}{plane} --pixel ")
     });
-    if spp.is_some() && prefix.is_none() {
+    if spp.is_some() && fits::display_notice(product).is_none() && prefix.is_none() {
         notes.push(
             "The file name has characters that cannot be copied safely into a command, so none is offered.".into(),
         );
     }
+    let skipped = if fits::display_notice(product).is_some() {
+        Some("Detection off")
+    } else if notes.iter().any(|note| note.starts_with("Detection unavailable:")) {
+        Some("Detection unavailable")
+    } else {
+        None
+    };
     let detections = marks.iter().filter(|m| m["measured"].is_object()).count();
     let mut data = json!({
         "version": 1, "astrocrab": env!("CARGO_PKG_VERSION"),
         "file": name, "part": part, "plane": o.plane, "width": w, "height": h, "arcsec_per_pixel": spp.map(|s| round(s, 5)), "projection": wcs,
         "no_sky": no_sky.map(|e| clean(&e.replace(&o.image, &name))),
-        "picture": {"bin": pic.bin, "width": pic.width, "height": pic.height},
-        "command": prefix, "detections": detections, "notes": notes,
+        "display":{"stretch":mapping.how,"limits":mapping.cuts,"contrast":o.contrast.unwrap_or(scale::CONTRAST),
+        "center":o.center,"zoom":o.zoom},
+        "command": prefix, "detections": detections, "detection_status":skipped, "notes": notes, "product":product,
     });
     // Move the existing rows into the document. Serialising them through json!
     // would build another complete copy of the field catalogue.
@@ -695,21 +726,19 @@ fn build_with_spare(
     data["reports"] = Value::Array(reports);
     // The window consumes the pixels and the stretch directly. Only the standalone
     // page needs their portable representations, and can let go of the originals.
-    let (pixels, grey, solid) = if for_page {
+    let pixels = if for_page {
         if let Some(layer) = &diffuse {
             data["diffuse"] = serde_json::to_value(layer).map_err(|e| e.to_string())?;
         }
         data["values"] = if keep_values { Value::String(values(&pixels)) } else { Value::Null };
+        data["picture"] = Raster { pixels: &pixels, w, h, bin, map: mapping }.page()?;
         drop(pixels);
-        let png = png::grey_alpha(pic.width, pic.height, &pic.grey, &pic.solid).map_err(|e| e.to_string())?;
-        drop((pic.grey, pic.solid));
-        data["picture"]["png"] = Value::String(annotate::draw::base64(&png));
         data["sky"] = sky_grid.as_ref().map_or(Value::Null, |g| json!({
             "nx": g.nx, "ny": g.ny, "ra0": g.ra0, "dra": g.dra, "dec": g.dec, "error_arcsec": round(g.error_arcsec, 5),
         }));
-        (vec![], vec![], vec![])
+        vec![]
     } else {
-        (pixels, pic.grey, pic.solid)
+        pixels
     };
     lap("picture and data", &mut steps);
     Ok(Built {
@@ -721,18 +750,19 @@ fn build_with_spare(
         parts,
         sha256: sha,
         pixels,
-        grey,
-        solid,
+        #[cfg(feature = "desktop")]
+        stats,
         threads,
         grid: sky_grid,
         part,
         steps,
         started,
-        bin: pic.bin,
+        bin,
     })
 }
 
 pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
+    o.validate_display()?;
     let to_html = o.html || o.output.is_some() || o.no_open;
     if o.deep.is_some() && Path::new(&o.image).is_dir() {
         return Err("select one FITS file to match the --deep report".into());
@@ -773,7 +803,7 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
     println!("{}", shown.display());
     eprintln!(
         "{} and {} in a page of {:.1} MB, {:.2} s{}",
-        count(detections, "detection"),
+        detection_label(data),
         count(data["marks"].as_array().map_or(0, Vec::len) - detections, "catalogue mark"),
         size as f64 / 1e6,
         started.elapsed().as_secs_f64(),
@@ -861,16 +891,5 @@ mod tests {
         assert_eq!(v["x"], 50.263);
         assert_eq!(v["measured"]["flux"], 0.194136);
         assert_eq!(v["measured"]["snr"], 12.1235);
-    }
-
-    #[test]
-    fn the_picture_is_in_blocks_only_when_it_has_to_be_and_rows_start_at_the_top() {
-        let (w, h) = (4usize, 3usize);
-        // Row 0 of the array is FITS y = 1, the bottom: the last row of the picture
-        let pixels: Vec<f32> = (0..w * h).map(|i| (i / w) as f32 * 100.0).collect();
-        let p = picture(&pixels, w, h, None);
-        assert_eq!((p.bin, p.width, p.height), (1, 4, 3));
-        let b = picture(&pixels, w, h, Some(2));
-        assert_eq!((b.bin, b.width, b.height), (2, 2, 2));
     }
 }

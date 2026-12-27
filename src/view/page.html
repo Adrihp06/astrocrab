@@ -23,6 +23,7 @@
 <output id="zoomtext" aria-label="Zoom level"></output>
 <button type="button" id="b-in" aria-label="Zoom in" title="Zoom in (+)">+</button>
 <button type="button" id="b-fit" title="Show the whole field (0)">Fit</button>
+<button type="button" id="b-one" title="One device pixel per FITS pixel (1)">1:1</button>
 <button type="button" id="b-inv" aria-pressed="false" title="Invert brightness (I)">Invert</button>
 <details id="layers" class="layers"><summary title="Marks drawn over the image">Marks</summary>
 <div class="menu">
@@ -34,15 +35,17 @@
 <p class="hint">Marks near the pointer always show. Circle: detection. Dashed square: catalogue only. Diamond: ambiguous.</p>
 </div></details>
 </div>
-<div id="vp" tabindex="0" role="application" aria-label="Image. Arrow keys move the pixel cursor, Enter selects it, plus and minus zoom, 0 fits, question mark lists the keys.">
+<div id="vp" tabindex="0" role="application" aria-label="Image. Arrow keys move the pixel cursor, Enter selects it, plus and minus zoom, 0 fits, 1 shows actual pixels, question mark lists the keys.">
 <canvas id="cimg" aria-hidden="true"></canvas>
 <canvas id="cov" aria-hidden="true"></canvas>
+<div id="product" hidden></div>
+<div id="tile-error" role="status" hidden></div>
 <div id="help" hidden>
 <h2>Keys</h2>
 <dl>
 <dt>Arrows</dt><dd>Move the pixel cursor (Shift: 10 pixels)</dd>
 <dt>Enter</dt><dd>Select the pixel under the cursor</dd>
-<dt>+ − 0</dt><dd>Zoom in, zoom out, fit</dd>
+<dt>+ − 0 1</dt><dd>Zoom in, zoom out, fit, actual pixels</dd>
 <dt>[ ]</dt><dd>Previous or next source</dd>
 <dt>Alt + arrows</dt><dd>Pan the image</dd>
 <dt>I D C L</dt><dd>Invert, detections, catalogue, labels</dd>

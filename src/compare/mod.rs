@@ -26,7 +26,7 @@ mod remote;
 mod report;
 mod spatial;
 mod stamps;
-mod warp;
+pub(crate) mod warp;
 
 use crate::geo::Position;
 use analysis::{Analysis, Config, Rejected, Warning};

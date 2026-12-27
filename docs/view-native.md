@@ -59,9 +59,10 @@ Not in V1: projects and frames (V2), references, difference and movement (V3).
 
 * **Open**: the image fills the stage with no marks. Detections, catalogue objects and labels are off until you turn them on
   (Marks menu, `D`, `C`, `L`). A click selects a source even if its marks are hidden; the selected one is always drawn, in orange.
-* **Look**: wheel or trackpad zoom around the pointer, drag to pan, `0` or `F` to fit, `1` for one image pixel per screen pixel,
-  `+` and `-`, Stretch (auto as `annotate`, linear, log, asinh between the 1st and 99.5th percentile) and Invert. They change only what is drawn; the
-  values, positions and measures are always those of the file. FITS pixel (1,1) is the first pixel and Y goes up, at any zoom.
+* Use the wheel or trackpad to zoom around the pointer and drag to pan. Press `0` or `F` to fit,
+  `1` for one input pixel per physical display pixel, or `+` and `-` to zoom in steps.
+  **Display** offers Auto, ZScale, min/max, linear, log, asinh and inversion. Changing the display keeps
+  the original values and positions. FITS coordinates start at (1,1) and Y goes up at any zoom.
 * **Select**: a click on a source shows its measured centre and the distance of the click to it. If several sources are within
   9 screen pixels, none is chosen for you: a list asks. A click on the background selects that exact position and says there is no
   source. Without a sky position (no usable WCS) the window still works in pixels, and the Query button says why it is off.
@@ -103,15 +104,43 @@ With `--verbose`, the terminal reports preparation of the preview texture when
 shown. The ready time includes preparation of the final texture. Neither time
 measures the moment the desktop compositor finishes drawing.
 
-The measured view keeps the original float values and the full display stretch.
-When several samples fit under a screen pixel, the window averages the stretched
-grey and opacity values in squares of 2, 4, 8 or 16 samples before sending the
-texture to the graphics driver. This reduces both texture memory and aliasing.
-An incomplete last square occupies only its true fraction of the display.
-The level follows the display scale and current zoom. At 1:1, no additional
-averaging occurs. The original `--bin` setting and automatic bin for very large
-images still apply. The sampler has no role in photometry, coordinates, picking
-a source or saving a selection.
+The detector reads the selected plane into memory once. Zooming and panning request only
+the visible 512 × 512 texture regions from those resident pixels. Overlapping margins let
+the display interpolate across boundaries. At reduced zoom, powers of two combine samples
+to fit the screen. At 1:1, one FITS pixel occupies one physical display pixel, including
+on a high-density screen. Only an explicit `--bin N` discards display detail at full zoom.
+Detection, aperture measurements and the ruler keep the original pixel grid.
+
+### Set the contrast
+
+```sh
+astrocrab view stars.fits --stretch zscale --contrast 0.25
+astrocrab view planet.fits --center 512,490 --zoom 3
+astrocrab view planet.fits --limits 100,4000
+```
+
+Use **Display** for the histogram, black and white levels, and stretch. **Auto** retains
+the field stretch on star fields and protects large bright surfaces from clipping when
+it recognizes one. **ZScale** uses a linear fit to the central trend of ranked pixel
+values. The method is inspired by [IRAF](https://iraf.readthedocs.io/en/latest/tasks/images/tv/display.html).
+The sample pattern and rejection rules can differ from DS9. A sparse bright planet
+may fall outside that fit. Use the same explicit levels and linear scale in both programs
+for a direct comparison. **Reset display** returns to Auto.
+
+### Process
+
+**Process** previews an [unsharp mask or Richardson–Lucy filter](restore.md) around the
+centre of the view. The highlighted patch changes the rendering. Cursor values and measurements
+remain those of the input. **Save full frame** creates a separate file with pre-filter values
+in HDU 1. When a folder is open the same panel can [align and stack exposures](stack.md).
+Only the selected files are included. The current frame sets the grid. A click selects
+a target for translation when **Use clicked target** is checked.
+
+**Open result** opens an offline window. The HDU selector holds the same centre,
+magnification and picked pixel when switching between a filtered image and its
+unfiltered partner, or between a stack and its exposure count. This works even
+without a sky solution. Detection and live queries are disabled on a filtered plane
+or a count map. Check HDU 0 of a stack or HDU 1 of a filter for measurements.
 
 The Linux [window checks](../scripts/reader-ab/README.md) cover early dismissal,
 the original FITS checksum, quick key combinations, cancellation, delayed replies
@@ -147,7 +176,7 @@ stay with the task and not in the repository.
 Tests of the window run without a screen (`cargo test --features desktop view`): the geometry, the origin (1,1), the sexagesimal form and
 the logo decoding. `cargo clippy --all-targets -- -D warnings` is clean without and with the feature, and the default tests pass.
 
-## Measures
+## Historical measurements before full-resolution tiling
 
 Software rendering (llvmpipe) on a server with the process on CPUs 0 to 5, three runs each, window up and drawn:
 

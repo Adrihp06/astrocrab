@@ -1,6 +1,6 @@
 //! Native controls. Every measurement uses the original, unbinned pixels.
 use super::{
-    ACCENT, App, BLUE, DETECTION, INK, ORANGE, Pos2, SOFT, Stretch, Stroke, Vec2, bold, egui, mono, num, small,
+    ACCENT, App, BLUE, DETECTION, INK, ORANGE, Pos2, SOFT, Stretch, Stroke, Vec2, bold, egui, mono, num, scale, small,
 };
 use crate::{
     aperture::{Measurement, Raster, annulus},
@@ -16,6 +16,7 @@ enum Panel {
     List,
     Measure,
     Display,
+    Process,
 }
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
@@ -55,10 +56,7 @@ impl Histogram {
         }
         values.sort_unstable_by(f32::total_cmp);
         let at = |q: f64| values[(q * (values.len() - 1) as f64).round() as usize];
-        let (mut low, mut high) = (at(0.001), at(0.999));
-        if high <= low {
-            (low, high) = (at(0.), at(1.));
-        }
+        let [low, high] = scale::extrema(pixels)?;
         if high <= low {
             return None;
         }
@@ -169,6 +167,9 @@ impl App {
         self.inspect.panel = if self.inspect.panel == Panel::List { Panel::Object } else { Panel::List }
     }
 
+    pub(super) fn processing(&self) -> bool {
+        self.inspect.panel == Panel::Process
+    }
     pub(super) fn panel_tabs(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 2.;
@@ -178,6 +179,7 @@ impl App {
                 (Panel::List, "List"),
                 (Panel::Measure, "Measure"),
                 (Panel::Display, "Display"),
+                (Panel::Process, "Process"),
             ] {
                 ui.selectable_value(&mut self.inspect.panel, p, name);
             }
@@ -191,6 +193,7 @@ impl App {
             Panel::List => self.list_panel(ui),
             Panel::Measure => self.measure_panel(ui),
             Panel::Display => self.display_panel(ui, ctx),
+            Panel::Process => self.process_panel(ui, ctx),
         }
         if let Some(msg) = &self.message {
             ui.add_space(6.);
@@ -371,6 +374,10 @@ impl App {
         }
         ui.add_space(8.);
         ui.separator();
+        if let Some(msg) = self.display_notice() {
+            ui.label(small(msg));
+            return;
+        }
         ui.label(bold("Aperture"));
         ui.label(small(format!("X {x:.3}    Y {y:.3}")));
         ui.add(egui::Slider::new(&mut self.inspect.radius, 1.0..=50.0).text("px").step_by(0.25));
@@ -446,9 +453,10 @@ impl App {
             let end = start - Vec2::new(0., rect.height() * (n as f32).ln_1p() / peak);
             p.line_segment([start, end], Stroke::new((width - 0.8).max(0.5), BLUE));
         }
-        let before = (self.stretch, self.invert, self.inspect.range);
-        let mut cuts = self.inspect.range.unwrap_or(h.levels);
-        if self.stretch != Stretch::Auto {
+        let before = (self.stretch, self.invert, self.inspect.range, self.contrast);
+        let mut cuts =
+            self.built.stats.mapping(self.stretch, self.inspect.range, self.contrast).cuts.unwrap_or(h.levels);
+        if self.stretch != Stretch::Auto || self.built.stats.mapping(self.stretch, None, self.contrast).cuts.is_some() {
             for c in cuts {
                 let x = rect.left() + rect.width() * ((c - h.low) / (h.high - h.low)).clamp(0., 1.);
                 p.line_segment([Pos2::new(x, rect.top()), Pos2::new(x, rect.bottom())], Stroke::new(1.5, ACCENT));
@@ -457,19 +465,37 @@ impl App {
         ui.label(small(format!("{:.5}   to   {:.5}", h.low, h.high)));
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().button_padding.x = 5.;
-            for (s, n) in
-                [(Stretch::Auto, "Auto"), (Stretch::Linear, "Linear"), (Stretch::Log, "Log"), (Stretch::Asinh, "Asinh")]
-            {
-                if ui.selectable_value(&mut self.stretch, s, n).clicked() && s == Stretch::Auto {
+            for (s, n) in [
+                (Stretch::Auto, "Auto"),
+                (Stretch::ZScale, "ZScale"),
+                (Stretch::MinMax, "Min / max"),
+                (Stretch::Linear, "Linear"),
+                (Stretch::Log, "Log"),
+                (Stretch::Asinh, "Asinh"),
+            ] {
+                if ui.selectable_value(&mut self.stretch, s, n).clicked()
+                    && matches!(s, Stretch::Auto | Stretch::ZScale | Stretch::MinMax)
+                {
                     self.inspect.range = None;
                 }
             }
         });
+        if self.stretch == Stretch::ZScale {
+            ui.add(egui::Slider::new(&mut self.contrast, 0.01..=10.).logarithmic(true).text("Contrast"));
+        }
         for (i, label) in ["Black", "White"].iter().enumerate() {
-            if ui.add(egui::Slider::new(&mut cuts[i], h.low..=h.high).text(*label).smart_aim(false)).changed()
+            if ui
+                .add(
+                    egui::Slider::new(&mut cuts[i], h.low..=h.high)
+                        .clamping(egui::SliderClamping::Never)
+                        .text(*label)
+                        .smart_aim(false)
+                        .max_decimals(9),
+                )
+                .changed()
                 && cuts[0] < cuts[1]
             {
-                if self.stretch == Stretch::Auto {
+                if matches!(self.stretch, Stretch::Auto | Stretch::ZScale | Stretch::MinMax) {
                     self.stretch = Stretch::Linear
                 }
                 self.inspect.range = Some(cuts);
@@ -479,11 +505,13 @@ impl App {
         if ui.button("Reset display").clicked() {
             self.inspect.range = None;
             self.stretch = Stretch::Auto;
+            self.contrast = scale::CONTRAST;
             self.invert = false;
         }
-        if before != (self.stretch, self.invert, self.inspect.range) {
+        if before != (self.stretch, self.invert, self.inspect.range, self.contrast) {
             self.stop_blink();
-            self.texture = None;
+            self.texture.clear();
+            self.process.invalidate();
             ctx.request_repaint();
         }
     }
@@ -511,12 +539,18 @@ impl App {
                 let (i, j) = (x.round() as usize - 1, y.round() as usize - 1);
                 let (x0, y0) = (i.saturating_sub(64), j.saturating_sub(64));
                 let (nx, ny) = ((i + 65).min(w) - x0, (j + 65).min(h) - y0);
-                let mut pixels = Vec::with_capacity(nx * ny);
-                for row in y0..y0 + ny {
-                    pixels.extend_from_slice(&self.built.pixels[row * w + x0..row * w + x0 + nx]);
+                let map = self.raster().map;
+                let mut grey = Vec::with_capacity(nx * ny);
+                let mut solid = Vec::with_capacity(nx * ny);
+                for row in (y0..y0 + ny).rev() {
+                    for &v in &self.built.pixels[row * w + x0..row * w + x0 + nx] {
+                        let value = map.grey(v);
+                        solid.push(value.is_some());
+                        let g = value.unwrap_or_default();
+                        grey.push(if self.invert { 255 - g } else { g });
+                    }
                 }
-                let pic = view::picture(&pixels, nx, ny, Some(1));
-                let png = view::png::grey_alpha(nx, ny, &pic.grey, &pic.solid).map_err(|e| e.to_string())?;
+                let png = view::png::grey_alpha(nx, ny, &grey, &solid).map_err(|e| e.to_string())?;
                 self.save_bytes("cutout", "png", &png)
             }
             _ => self.save_selection(),

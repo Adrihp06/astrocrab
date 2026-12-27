@@ -440,7 +440,7 @@ const pixelOf = async (page) => { const t = await text(page, "#detail"); const m
   }
 
   // ---------- 9. A big field: no node for each source, still quick.
-  for (const [f, bin] of [["big3900", 1], ["big4500", 2]]) {
+  for (const [f, bin] of [["big3900", 1], ["big4500", 1]]) {
     const file = WORK + "/pages/" + f + ".html", side = f === "big3900" ? 3900 : 4500;
     const t0 = Date.now();
     const { ctx, page } = await open(browser, file);
@@ -461,7 +461,16 @@ const pixelOf = async (page) => { const t = await text(page, "#detail"); const m
     ok(`${f}: 12 wheel steps in ${zoomMs} ms`, zoomMs < 4000, zoomMs);
     const heap = await (await ctx.newCDPSession(page)).send("Performance.getMetrics").then((m) => m.metrics.find((x) => x.name === "JSHeapUsedSize").value / 1e6).catch(() => null);
     console.log(`   ${f}: JS heap ${heap && heap.toFixed(0)} MB`);
-    // a click maps to the right pixel at fit (within the block) and exactly at zoom
+    // Loading a big field starts with its overview. At 1:1, the visible
+    // tiles must have finished decoding and each FITS sample has its own pixel.
+    await page.click("#b-one");
+    await page.waitForFunction(() => {
+      const c = document.getElementById("cimg");
+      return c.dataset.bin === "1" && c.dataset.pending === "false";
+    });
+    ok(f + ": reached the native grid", await page.isHidden("#tile-error") &&
+       data.picture.overview.bin > 1 && data.picture.levels[0].bin === 1);
+    // a click maps to the right pixel at fit and exactly at zoom
     await page.keyboard.press("0");
     const g = await geo(page, side, side, {});
     const tx = Math.round(side * 0.7), ty = Math.round(side * 0.3);

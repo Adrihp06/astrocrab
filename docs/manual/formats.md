@@ -28,6 +28,8 @@ These are single JSON documents with a string `schema` and integer `version` 1. 
 | [moving](moving.html) | `moving` | Exposure times, the `candidates` array, `sensor_defects` and `incomplete` (an array of reasons). |
 | [compare](compare.html) | `compare` | `status`, `warnings` and either `rejected` or the two residual lists and sensitivity checks. |
 | [investigate](investigate.html) | `investigate` | `frames`, `skipped`, `positions[].records`, `review`, `state` and the coverage evidence. The report retains every position when the CSV uses `--review`. |
+| [stack](stack.html) | `stack` | `inputs` retains the reference and each registration result. `full_support` counts pixels with all input samples. `finite_pixels` counts output pixels meeting `min_count`. Inspect `warnings` and `NEXP`. |
+| [restore](restore.html) | `restore` | `display_only` is true. `unfiltered_hdu` is 1. Check `method`, `fwhm_px`, `noise`, `damping`, `iterations`, `region` and `warnings`. |
 | [photometry](photometry.html) | `photometry` | Match `points[].frame` to `frames[].frame`. Read `relative_flux` within each group. Check warnings and unavailable errors. |
 | [deep](deep.html) | `deep` | `image.sha256`, part, plane, coverage, mask, `regions[].sign` and exact one-based inclusive row runs in `regions[].runs`. |
 | [Viewer selection](series.html) | `view.selection` | One click, the target pixel, sky position and any saved reports. |

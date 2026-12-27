@@ -21,7 +21,9 @@ measure a source.
 | Find a source | T opens the list. Filter, type an identifier or class, then sort by ID, signal, flux or width |
 | Measure a distance | Select the first point, press R, select the second and read Measure |
 | Measure local flux | Set the aperture radius under Measure. Inspect the annulus and warnings before saving |
-| Change the display | Use the histogram and bounds under Display. The FITS values stay the same |
+| Change the display | Use Display for the histogram, ZScale and manual limits. Press 1 to restore original sampling |
+| Align exposures | [Process → Stack](stack.md) when a folder is open |
+| Preview a filter | [Process → Detail](restore.md) on an exposure or stack |
 | Save the selection | Ctrl+E writes JSON. Save also offers a DS9 image region, a Siril CSV and a PNG up to 129 pixels across |
 | Resume | Ctrl+S writes a session. Pass its path to `--session` with the original file or folder |
 
@@ -31,7 +33,9 @@ HDU, plane, view, pixel, sky position if available, ruler, aperture and display 
 The user must supply the input file or folder. No files are opened from paths in the session. Queries and catalogue matches are
 not replayed. Give `--catalogue` again to load a local table. An unpaired detection is only relative to the loaded data.
 
-Frame changes use the sky position, never a detection ID from another image. The blink overlay projects a mesh with the WCS.
+A filtered image and its unfiltered partner share the same pixel grid. So do a stack and its count map. Switching between these paired HDUs preserves the field of view even without a WCS.
+
+Changes to other exposures use the sky position. Detection IDs stay with the image that supplied them. The blink overlay projects a mesh with the WCS.
 The inspector belongs to the active frame. This assumes accurate image headers. Check the registration with `doctor` before
 interpreting motion. Without a usable transform, inspect the pixels on each image separately. Query sends search parameters
 only on request. `--offline` disables the button and is retained on resume.

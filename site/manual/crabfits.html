@@ -9,7 +9,7 @@
 <nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
 <a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
 <a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
-<div class="layout"><aside><strong>On this page</strong><a href="#cpu-support">CPU support</a><a href="#what-it-reads">What it reads</a><a href="#is-it-right">Is it right?</a><a href="#reading-speed">Reading speed</a><a href="#credits">Credits</a></aside><main id="content"><p class="edition">Astrocrab 0.7.0</p><h1>FITS reader</h1>
+<div class="layout"><aside><strong>On this page</strong><a href="#cpu-support">CPU support</a><a href="#what-it-reads">What it reads</a><a href="#is-it-right">Is it right?</a><a href="#reading-speed">Reading speed</a><a href="#credits">Credits</a></aside><main id="content"><p class="edition">Astrocrab 0.7.1-dev</p><h1>FITS reader</h1>
 <p class="notice">See the <a href="readers.html">published comparison</a> and the <a href="reader-latency.html">one-thread study of FITS reading</a>. The 8192 × 8192 table below is historical.</p><p>A fast reader of <a href="https://fits.gsfc.nasa.gov/">FITS</a>, the file format of astronomy, in safe Rust. It only reads.</p>
 <pre><code class="language-rust"># fn main() -&gt; crabfits::Result&lt;()&gt; {
 let fits = crabfits::open("image.fits.fz")?;            // .fits, .fits.fz, .fits.gz

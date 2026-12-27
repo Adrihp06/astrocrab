@@ -1,3 +1,14 @@
+## 0.7.1-dev · Local build
+
+Build the working tree with `cargo build --release --locked --features desktop`. Use `target/release/astrocrab`
+for these examples. Without `desktop`, both processing commands and the offline browser export are available.
+
+* [View](desktop.html) keeps original pixels when you zoom, offers ZScale and manual limits, and adapts Auto to a bright disk.
+* [Stack](stack.html) aligns a sequence, combines exposures and writes the number of contributing samples at every position.
+* [Restore](restore.html) previews an unsharp mask or damped Richardson–Lucy and keeps unfiltered samples in a second HDU.
+
+## 0.7.0 · Published version
+
 Astrocrab 0.7.0 adds three local commands for working with an observing run. Start with the [five-frame exercise](night.html). It takes a star from a missing catalogue entry to a measured change in brightness.
 
 ## From an image to a series

@@ -11,7 +11,7 @@ static downloads and CGI disabled. Preserve the font licences and credit.
 
 ## Offline verification
 
-Build the 0.7.0 release candidate (or extract a published release) and check its SHA256SUMS. Run
+For a public deployment, build the release being published and verify its archives against SHA256SUMS. Run
 `ASTROCRAB=/absolute/path/to/astrocrab sh scripts/check-site.sh`
 with Python 3. The reference CSV comes from a Linux x86_64 build. The offline checks validate the structure of the download links.
 Before deploying, confirm the seven archives and `SHA256SUMS` with `gh release view v0.7.0`, request the URLs listed by
@@ -61,12 +61,14 @@ Review links when moving headings. The checker crawls local files and
 fragments, and --urls lists external resources for separate HTTP verification.
 Remove obsolete HTML when retiring pages. Do not edit generated HTML by hand.
 
-The manual describes Astrocrab 0.7.0. `--release PUBLIC_BINARY`
+The manual follows the version in Cargo.toml. While the version has a development suffix, the linked archives
+and repository examples use the last published tag. The new commands require the local build.
+`--release PUBLIC_BINARY`
 prints the commands that are new and the ones whose help changed since that public build. The short description of local omits the
 transit-specific TOI copy. Region advertises two unusable kinds through its shared enum. The reference calls these out explicitly.
 The structural schema lives in site/manual/records.schema.json and is maintained directly. With jsonschema 4.26.0, run
 `python3 scripts/check-records.py "$ASTROCRAB_DEV"` and repeat with the server build. The check extracts the
-five-frame exercise, validates successful and rejected analyses, runs the diffuse example and confirms unchanged inputs.
+five-frame exercise, validates successful and rejected analyses, runs the diffuse example, checks the clipped stack and two detail filters, and confirms unchanged inputs.
 You can also pass paths to saved viewer sessions and selections. See [field test reproduction](../scripts/science/README.md)
 and [deployment checks](deploy.md).
 
@@ -102,7 +104,7 @@ axe-core build and a Chromium that you point it at.
 
 ## Synchronise with a new CLI build
 
-1. Build the binary. `astrocrab --version` must print 0.7.0 and `astrocrab view --help` the options of that build. Keep a verified copy of the binary for the whole run.
+1. Build the binary. `astrocrab --version` must match Cargo.toml and `astrocrab view --help` the options of that build. Keep a verified copy of the binary for the whole run.
 2. `python scripts/manual.py --capture "$ASTROCRAB_DEV" --capture-server "$ASTROCRAB"`, review `git diff docs/manual/help*.json`, regenerate and look at `git diff --stat site/manual`.
 3. Pages that carry options or keys by hand: `docs/view.md`, `docs/manual/desktop.md`, the `view` entry of `docs/manual/commands.json`, `docs/manual/release-notes.md`.
 4. The saved example `site/examples/view/sky.html` is made from a page that this binary writes for `site/sky.fits` with a saved field catalogue and a saved identify report (their dates stay as they were);

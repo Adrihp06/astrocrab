@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Align and stack exposures — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><aside><strong>On this page</strong><a href="#try-five-exposures">Try five exposures</a><a href="#choose-a-registration-method">Choose a registration method</a><a href="#combine-and-inspect">Combine and inspect</a><a href="#limits">Limits</a></aside><main id="content"><p class="edition">Astrocrab 0.7.1-dev</p><p class="notice">Development manual for 0.7.1-dev. The public downloads are for 0.7.0. <a href="release-notes.html">Check which features need a local build</a>.</p><h1>Align and stack exposures</h1>
+<p>Use <code>astrocrab stack</code> to combine repeated exposures of the same field. The first file sets the pixel grid. The output contains the combined image and an exposure count for each pixel. Processing stays on this computer.</p>
+<h2 id="try-five-exposures">Try five exposures</h2>
+<p>Extract the ZIP from the <a href="night.html">five-frame lesson</a> and open a terminal in its <code>practice</code> directory. Write the result outside the directory of input images.</p>
+<pre><code class="language-sh">astrocrab stack night/ <span class="flag">--combine</span> clipped <span class="flag">-o</span> field.fits <span class="flag">--json</span>
+astrocrab view field.fits <span class="flag">--offline</span>
+astrocrab view field.fits <span class="flag">--part</span> 1 <span class="flag">--offline</span>
+</code></pre>
+<p>The exercise produces a 208 × 208 image. All 43,264 pixels have a finite result. At 28,988 positions all five samples contribute. A lower count can mean a shift at the edge, a missing value or a rejected sample. A transient can be rejected too. Check the original frames separately when looking for change.</p>
+<p>On the desktop, run <code>astrocrab view night/ --offline</code>. Choose the reference exposure, open <strong>Process → Stack</strong> and check the files to include. Pick the registration and combination rules. <strong>Stack exposures</strong> creates a new file in the current directory. Use <strong>Open result</strong> and the HDU menu to inspect the image and the exposure count at the same location.</p>
+<h2 id="choose-a-registration-method">Choose a registration method</h2>
+<div aria-label="Align and stack exposures table 1" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Input</th>
+<th>Option</th>
+<th>What to check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Similar images with trustworthy sky coordinates</td>
+<td><code>--align wcs</code></td>
+<td>Check the stars first with <a href="doctor.html">doctor</a>. A small interpolation error only checks the coordinate calculation.</td>
+</tr>
+<tr>
+<td>Several common stars and only a translation</td>
+<td><code>--align stars</code></td>
+<td>Inspect the number of matches and the residuals. Rotation, scale changes and optical distortion require a different solution.</td>
+</tr>
+<tr>
+<td>A moving or very bright isolated object</td>
+<td><code>--target X,Y</code></td>
+<td>Click its centre in the first frame. The background may trail. A single target cannot verify rotation.</td>
+</tr>
+<tr>
+<td>Already registered arrays</td>
+<td><code>--align none</code></td>
+<td>Every array index must refer to the same location. No alignment is checked.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Without an override, <strong>Auto</strong> uses the first image's supported celestial WCS when available. It then requires a suitable WCS on each other frame, with a centre scale ratio between 0.99 and 1.01. Otherwise it looks for a dominant extended source or a group of common stars. A failed fit stops the stack. Choose a method explicitly when the headers are unreliable. The WCS method maps coordinates with bilinear interpolation and requires a sampled interpolation error below 0.02 pixel. It makes no correction for pixel area or the instrumental point spread function.</p>
+<p>The translation search measures centres above the local frame's estimated sky and keeps up to 128 bright, compact or round components away from the border. The star fit requires at least three one-to-one pairs, at least a quarter of the smaller list and a residual RMS of at most 0.6 pixel. A competing translation with similar support causes a refusal. On the example above, <code>--align stars</code> independently puts frame 02 on frame 01 with 15 pairs, a shift close to (−7, +4) pixels and an RMS of 0.017 pixel.</p>
+<p>For a planet, use the centre in the first image. FITS pixel (1,1) is at the lower left. Keep <code>--target</code> separate from <code>--align</code>.</p>
+<pre><code class="language-sh">astrocrab stack first.fits second.fits third.fits <span class="flag">--target</span> 512,490 <span class="flag">--max-shift</span> 24 <span class="flag">--integer</span> <span class="flag">-o</span> planet.fits
+astrocrab view planet.fits <span class="flag">--center</span> 512,490 <span class="flag">--zoom</span> 3 <span class="flag">--offline</span>
+</code></pre>
+<p>Translations default to bilinear resampling. <strong>Whole-pixel translations</strong> or <code>--integer</code> rounds the measured shifts and avoids that smoothing. It forces the translation path in Auto and cannot be combined with WCS or None. Positive shifts move the input towards increasing FITS X and Y. The search radius defaults to 128 pixels. Reduce it to exclude a similar neighbour. There is no wrap at the borders. Record <code>shift_px</code> and <code>applied_px</code> separately if you need to quantify rounding.</p>
+<h2 id="combine-and-inspect">Combine and inspect</h2>
+<ul>
+<li><strong>Mean</strong> averages finite values in float64 with equal weights. It processes one input at a time and is the usual choice for a few clean exposures.</li>
+<li><strong>Median</strong> takes the middle of the finite samples. For an even count it averages the middle two. This avoids giving a single extreme value much influence.</li>
+<li><strong>Clipped mean</strong> needs at least three input frames. It discards samples beyond <code>--sigma</code> times 1.4826 times the median absolute deviation from the median, then averages the survivors. The default is 3.5. If the deviation is zero only samples at the median survive. Where fewer than three samples are available, all finite values are used. With small stacks, inspect rejections individually.</li>
+</ul>
+<p>The last two methods hold the registered frames in memory. Their sample array is limited to 512 MiB, in addition to the current input and working storage. Increase <code>--min-count</code> to require more support. Positions below it become NaN while the count remains available. The default is one.</p>
+<p>HDU 0 (<code>STACK</code>) holds the float32 result. HDU 1 (<code>NEXP</code>) holds counts after rejection. Provenance includes the input file hashes, HDUs, planes and registration history. The stack has no single observation date. <code>--json</code> writes an <code>astrocrab.stack</code> summary with file paths, shifts or WCS checks, coverage and warnings. Review the paths before sharing it.</p>
+<h2 id="limits">Limits</h2>
+<p>Use calibrated, equally exposed frames of the same size, band, units and scale. Known conflicting filters, units or positive exposure times are refused. Missing values produce a warning. A header can be wrong. Check pixel scale yourself for a translation. The command performs no bias subtraction, flat fielding, background matching, weighting or flux calibration. Duplicate paths and aliases are refused. Keep only independent exposures in the input folder.</p>
+<p>Directories are read in filename order without recursion. <code>--part</code> selects a zero-based HDU. <code>--plane</code> selects a one-based plane consistently across inputs. Use new uncompressed <code>.fits</code>, <code>.fit</code> or <code>.fts</code> output names. Stacking improves the signal relative to random noise. Interpolation also correlates the noise. Neither result establishes higher angular resolution. For a separate, labelled visual enhancement, use <a href="restore.html">restore</a>.</p>
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

@@ -17,6 +17,10 @@ Inspect a FITS image, check sources against public catalogues and follow changes
 
 [Manual](https://astrocrab.adrihp.dev/manual/) · [Downloads](https://astrocrab.adrihp.dev/) · [Five-frame exercise](https://astrocrab.adrihp.dev/manual/night) · [Build the manual](docs/site.md)
 
+The development build adds [full-resolution viewing](docs/view-native.md), [image stacking](docs/stack.md)
+and [noise-controlled detail filters](docs/restore.md). Build this checkout with `cargo build --release --locked --features desktop`.
+The published downloads still contain 0.7.0.
+
 In 0.7.0 you can [blink a series](docs/series.md), [check a candidate](docs/investigate.md),
 [measure changes in brightness](docs/photometry.md) and [look for faint diffuse light](docs/deep.md).
 See [field tests and limits](docs/science-validation.md) and [one-thread FITS measurements](docs/reader-latency.md).
@@ -123,7 +127,24 @@ Use [cutout](docs/cutout.md) to compare a detection with the same place in a pub
 
 Use [identify](docs/identify.md) to go from a pixel of an image to a measured source and what the catalogues say about it, with a report in HTML, Markdown or JSON. `look --report` writes the same kind of report from a position.
 
-To look at an image and choose a source without installing anything, `astrocrab view photo.fits` writes one local HTML page and opens it in your browser: zoom, pan, click a pixel, find a source by name, see the saved catalogues around it and copy the exact `identify` command. It works offline and never makes a request from the page. See [view](docs/view.md).
+Open an image with `astrocrab view photo.fits`. A desktop build opens a [native window](docs/view-native.md).
+To share a field without installing a viewer, write a self-contained [browser page](docs/view.md).
+The page supports zoom, pan, source selection and inspection of saved catalogue entries offline.
+
+### Inspect a bright object or a faint field
+
+```sh
+astrocrab view photo.fits --stretch zscale --offline
+astrocrab view photo.fits --limits 100,4000 --center 512,490 --zoom 3 --offline
+astrocrab view photo.fits --offline --no-open -o field.html
+astrocrab stack first.fits second.fits third.fits --align stars -o field.fits
+astrocrab restore field.fits --method unsharp --fwhm 3 -o detail.fits
+```
+
+Press `1` for one image pixel per physical display pixel. Choose **Display** to change the brightness range and **Process**
+to preview a filter or combine exposures in a folder. The filtered FITS has two images. HDU 0 is for display.
+HDU 1 contains unfiltered float32 values. Keep the original exposures for measurements.
+See the [pixel checks, processing controls and timing method](docs/imaging-checks.md).
 
 To take marks and tables to other programs (Siril, PixInsight, DS9, TOPCAT, Aladin, Gnuastro, Astropy, N.I.N.A.) or to click in DS9 and get a report, see [interchange](docs/interchange.md), which also says what was tested in the application and what only as a format.
 

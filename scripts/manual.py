@@ -20,7 +20,10 @@ snapshot = src / "help.json"
 server_snapshot = src / "help-server.json"
 repo = "https://github.com/Adrihp06/astrocrab"
 VERSION = tomllib.loads((root / "Cargo.toml").read_text())["package"]["version"]
-TAG = "v" + VERSION
+# Existing download and repository links must resolve on a public tag.
+DEVELOPMENT = "-" in VERSION
+PUBLISHED = "0.7.0" if DEVELOPMENT else VERSION
+TAG = "v" + PUBLISHED
 
 
 def capture(binary, release=False):
@@ -89,6 +92,8 @@ groups = {
     },
     "Observing runs": {
         "series": "Blink, measure and save",
+        "stack": "Align and stack exposures",
+        "restore": "Inspect fine detail",
         "investigate": "Check a candidate",
         "epochs": "Positions at image time",
         "photometry": "Differential photometry",
@@ -292,6 +297,7 @@ def render(key, title, help_data):
             a["href"] = {
                 "../crabfits": "crabfits.html",
                 "view-native.md": "desktop.html",
+                "manual/night.md": "night.html",
                 "../scripts/science/": f"{repo}/tree/{TAG}/scripts/science",
                 "science-data/": f"{repo}/tree/{TAG}/docs/science-data",
                 "series-data/": f"{repo}/tree/{TAG}/docs/series-data",
@@ -351,6 +357,11 @@ def render(key, title, help_data):
         )
     brand = f"Astrocrab {VERSION}"
     extra = "" if key == "index" else f'<p class="edition">{brand}</p>'
+    if DEVELOPMENT and key in {"index", "install", "desktop", "stack", "restore", "view", "series",
+                               "cli", "cli-stack", "cli-restore", "cli-view", "release-notes"}:
+        extra += (f'<p class="notice">Development manual for {VERSION}. '
+                  f'The public downloads are for {PUBLISHED}. '
+                  '<a href="release-notes.html">Check which features need a local build</a>.</p>')
     title = escape(title)
     output = f"""<!doctype html>
 <html lang="en"><head>

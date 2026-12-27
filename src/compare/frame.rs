@@ -95,6 +95,7 @@ pub fn from_file(
     before: Option<&dyn Fn(&mut [f32], usize, usize)>,
 ) -> Result<Frame, String> {
     let (input, image) = fits::open_at(path, o.part, o.plane)?;
+    fits::require_science(&image.header, path)?;
     let h = image.header.clone();
     let ctype = h.text("CTYPE1").unwrap_or_default();
     if !ctype.trim().to_uppercase().starts_with("RA--") {

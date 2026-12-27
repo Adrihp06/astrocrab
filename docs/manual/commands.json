@@ -49,7 +49,15 @@
   ],
   "view": [
     "astrocrab view sky.fits --no-open -o sky.view.html",
-    "With the `desktop` feature, `view sky.fits` opens a [native viewer](desktop.html) and `view night --offline` opens a [folder](series.html). Use `--window` to require the window. `--html`, `-o` or `--no-open` create an [interactive page](view.html) for one image. `--offline` prevents queries. `--deep` overlays saved diffuse regions."
+    "With the `desktop` feature, `view sky.fits` opens a [native viewer](desktop.html) and `view night --offline` opens a [folder](series.html). Use `--window` to require the window. `--html`, `-o` or `--no-open` create an [interactive page](view.html) for one image. `--offline` prevents queries. `--deep` overlays saved diffuse regions. `--stretch zscale` fits a brightness interval. `--limits BLACK,WHITE` sets one directly. Use `--center X,Y --zoom 1` for the original pixel grid."
+  ],
+  "stack": [
+    "astrocrab stack night/ --combine clipped -o field.fits --json",
+    "Register exposures on the first frame and combine them. The second HDU records support after rejection. Use the [five-frame stack](stack.html) to check alignment and counts."
+  ],
+  "restore": [
+    "astrocrab restore field.fits --method unsharp --fwhm 3 --amount 0.6 -o visible.fits",
+    "The [detail guide](restore.html) covers unsharp masking, damped Richardson–Lucy, noise estimates and assumptions. Use HDU 1 for the unfiltered input."
   ],
   "doctor": [
     "astrocrab doctor sky.fits",

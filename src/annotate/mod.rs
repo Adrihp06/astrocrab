@@ -295,6 +295,7 @@ fn run_with(
         Some(v) => (v.file, v.image, v.spare, Some(v.on_object)),
         None => {
             let (file, image) = fits::open_at(&o.image, o.part, o.plane)?;
+            fits::require_science(&image.header, &o.image)?;
             (file, image, Vec::new(), None)
         }
     };
@@ -389,9 +390,12 @@ fn run_with(
         if let Some(show) = on_pixels {
             show(&frame);
         }
-        let found = detect::detect_preserving(
+        let (sources, padding) = detect::display_sources(
             &mut frame,
             &Settings { threshold: o.threshold, pixels: o.min_size as usize, fwhm: None, threads },
+            data.header.text("ACPROD").as_deref(),
+            on_object.is_some(),
+            &mut notes,
         )
         .map_err(place)?;
         let zero = data.units.zero;
@@ -400,7 +404,7 @@ fn run_with(
         }
         let mut dets: Vec<Det> = vec![];
         let mut unplaced = 0;
-        for (n, s) in found.sources.iter().enumerate() {
+        for (n, s) in sources.iter().enumerate() {
             let (ra, dec) = sky.to_sky(s.x, s.y);
             let Ok(pos) = Position::new(ra, dec) else {
                 unplaced += 1;
@@ -428,7 +432,7 @@ fn run_with(
             notes.push(format!("{unplaced} detections have no position in the sky and are left out"));
         }
         let text = zero.map(|(_, f)| format!("zero point from the image header ({f})"));
-        (dets, found.sources.len(), found.padding, data.pixels, text)
+        (dets, sources.len(), padding, data.pixels, text)
     };
 
     lap("reading and detection", &mut steps);

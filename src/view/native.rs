@@ -4,9 +4,11 @@
 mod blink;
 mod inspect;
 mod opening;
+mod process;
 mod series;
 mod texture;
-use texture::Level;
+use super::{Raster, Stretch, scale};
+use texture::{Field, Tiles};
 
 use super::merge;
 use super::{Built, Options, basename};
@@ -105,36 +107,6 @@ fn sexagesimal(ra: f64, dec: f64) -> String {
         dm as u32,
         ds
     )
-}
-
-// ---- The stretch: only what is on the screen.
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
-enum Stretch {
-    Auto,
-    Linear,
-    Log,
-    Asinh,
-}
-
-fn percentiles(pixels: &[f32], lo: f64, hi: f64) -> Option<(f32, f32)> {
-    let step = (pixels.len() / 200_000).max(1);
-    let mut s: Vec<f32> = pixels.iter().step_by(step).copied().filter(|v| v.is_finite()).collect();
-    if s.len() < 2 {
-        return None;
-    }
-    s.sort_by(|a, b| a.total_cmp(b));
-    let at = |p: f64| s[((s.len() - 1) as f64 * p).round() as usize];
-    Some((at(lo), at(hi)))
-}
-
-fn stretch_grey(t: f64, how: Stretch) -> f64 {
-    let t = t.clamp(0.0, 1.0);
-    match how {
-        Stretch::Auto | Stretch::Linear => t,
-        Stretch::Log => (1.0 + 1000.0 * t).ln() / 1001f64.ln(),
-        Stretch::Asinh => (10.0 * t).asinh() / 10f64.asinh(),
-    }
 }
 
 // ---- The query: the CLI itself, as a child process of this program, so the result is the one of `astrocrab identify`.
@@ -291,8 +263,9 @@ pub struct App {
     offline: bool,
     view: View,
     fitted: bool,
-    texture: Option<egui::TextureHandle>,
-    texture_level: Level,
+    texture: Tiles,
+    process: process::Process,
+    contrast: f64,
     stretch: Stretch,
     invert: bool,
     show_diffuse: bool,
@@ -436,16 +409,19 @@ fn initial_canvas(mut area: Rect) -> Rect {
     area
 }
 
-fn interactive(o: &Options, mut built: Built, verbose: bool, ctx: &egui::Context, window: Rect) -> App {
+fn interactive(o: &Options, built: Built, verbose: bool, ctx: &egui::Context, window: Rect) -> App {
     let name = basename(&o.image);
     let (w, h) = (built.data["width"].as_f64().unwrap_or(1.0), built.data["height"].as_f64().unwrap_or(1.0));
     let (tx, rx) = channel();
     let area = initial_canvas(window);
-    let view = View::fit(w, h, (f64::from(area.width()), f64::from(area.height())));
-    let texture_level = Level::at(view.zoom, built.bin, ctx.pixels_per_point());
-    // An empty mask in the renderer means every displayed sample has data.
-    if built.solid.iter().all(|s| *s) {
-        built.solid = Vec::new();
+    let mut view = View::fit(w, h, (f64::from(area.width()), f64::from(area.height())));
+    let fixed = o.zoom.is_some() || o.center.is_some();
+    if let Some([x, y]) = o.center {
+        view.cx = x;
+        view.cy = y;
+    }
+    if fixed {
+        view.zoom = o.zoom.unwrap_or(1.) / f64::from(ctx.pixels_per_point());
     }
     let mut app = App {
         series: series::Series::new(o, verbose),
@@ -455,10 +431,11 @@ fn interactive(o: &Options, mut built: Built, verbose: bool, ctx: &egui::Context
         image_path: o.image.clone(),
         offline: o.offline,
         view,
-        fitted: false,
-        texture: None,
-        texture_level,
-        stretch: Stretch::Auto,
+        fitted: fixed,
+        texture: Tiles::default(),
+        process: process::Process::default(),
+        contrast: o.contrast.unwrap_or(scale::CONTRAST),
+        stretch: o.display(),
         invert: false,
         show_diffuse: true,
         show_det: false,
@@ -476,13 +453,13 @@ fn interactive(o: &Options, mut built: Built, verbose: bool, ctx: &egui::Context
         hover: None,
         opened_in: Duration::ZERO,
         keys_open: false,
-        touched: false,
+        touched: fixed,
         canvas_centre: (0.0, 0.0),
         canvas_size: (0.0, 0.0),
         tab: Tab::Catalogues,
         focus_find: false,
     };
-    app.build_texture(ctx);
+    app.inspect.range = o.limits;
     app.opened_in = app.built.started.elapsed();
     if verbose {
         for (n, t) in &app.built.steps {
@@ -498,7 +475,7 @@ fn interactive(o: &Options, mut built: Built, verbose: bool, ctx: &egui::Context
     };
     eprintln!(
         "{}; the window is ready {:.2} s after the start. {policy}",
-        super::count(app.built.data["detections"].as_u64().unwrap_or(0) as usize, "detection"),
+        super::detection_label(&app.built.data),
         app.opened_in.as_secs_f64()
     );
     app
@@ -623,52 +600,14 @@ impl App {
         }
     }
 
-    fn build_texture(&mut self, ctx: &egui::Context) {
+    fn raster(&self) -> Raster<'_> {
         let (w, h) = self.size();
-        let bin = self.built.bin;
-        let (dw, dh) = (w.div_ceil(bin), h.div_ceil(bin));
-        let how = self.stretch;
-        let range = (how != Stretch::Auto)
-            .then(|| self.inspect.range.map(|[a, b]| (a, b)).or_else(|| percentiles(&self.built.pixels, 0.01, 0.995)))
-            .flatten();
-        let mut img = self.texture_level.image(dw, dh, |k| {
-            if !self.built.solid.is_empty() && !self.built.solid[k] {
-                return None;
-            }
-            let mut g = self.built.grey[k];
-            if let Some((lo, hi)) = range {
-                let v = if bin == 1 {
-                    self.built.pixels[(h - 1 - k / w) * w + k % w]
-                } else {
-                    let top = h.saturating_sub((k / dw) * bin);
-                    let x0 = (k % dw) * bin;
-                    let (mut sum, mut n) = (0.0, 0usize);
-                    for row in top.saturating_sub(bin)..top {
-                        for &v in &self.built.pixels[row * w + x0..row * w + (x0 + bin).min(w)] {
-                            if v.is_finite() {
-                                sum += f64::from(v);
-                                n += 1;
-                            }
-                        }
-                    }
-                    if n == 0 {
-                        return None;
-                    }
-                    (sum / n as f64) as f32
-                };
-                g = (stretch_grey(f64::from(v - lo) / f64::from((hi - lo).max(f32::MIN_POSITIVE)), how) * 255.0) as u8;
-            }
-            Some(if self.invert { 255 - g } else { g })
-        });
-        if self.show_diffuse
-            && let Some(layer) = self.built.diffuse.as_ref()
-        {
-            self.texture_level.tint(&mut img, layer, bin, h);
-        }
-        let opts = self.texture_level.options();
-        match &mut self.texture {
-            Some(t) => t.set(img, opts),
-            None => self.texture = Some(ctx.load_texture("image", img, opts)),
+        Raster {
+            pixels: &self.built.pixels,
+            w,
+            h,
+            bin: self.built.bin,
+            map: self.built.stats.mapping(self.stretch, self.inspect.range, self.contrast),
         }
     }
 
@@ -730,7 +669,13 @@ impl App {
         }
     }
 
+    fn display_notice(&self) -> Option<&'static str> {
+        crate::fits::display_notice(self.built.data["product"].as_str())
+    }
     fn query_blocker(&self) -> Option<String> {
+        if let Some(why) = self.display_notice() {
+            return Some(why.into());
+        }
         if self.offline {
             return Some("Catalogue queries are disabled by --offline.".into());
         }
@@ -1035,6 +980,7 @@ impl eframe::App for App {
         let ctx = ui.ctx().clone();
         self.poll();
         self.poll_frame(&ctx);
+        self.process.poll(&ctx);
         if self.logo.is_none() {
             self.logo = decode_logo().map(|i| ctx.load_texture("logo", i, egui::TextureOptions::LINEAR));
         }
@@ -1172,7 +1118,7 @@ impl App {
             self.fitted = false;
         }
         if one {
-            self.view.zoom = 1.0;
+            self.view.zoom = 1.0 / f64::from(ctx.pixels_per_point());
             self.touched = true;
         }
         if d {
@@ -1186,7 +1132,8 @@ impl App {
         }
         if inv {
             self.invert = !self.invert;
-            self.texture = None;
+            self.texture.clear();
+            self.process.invalidate();
         }
         if q {
             self.ask(ctx);
@@ -1221,19 +1168,20 @@ impl App {
 
     fn tools(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let centre = self.canvas_centre;
-        let limits = (0.02, 256.0);
+        let limits = (0.001 / f64::from(ctx.pixels_per_point()), 256.0);
         if ui.button("−").clicked() {
             self.view.zoom_at(centre, centre, 0.8, limits);
             self.touched = true;
         }
-        let digits = if self.view.zoom < 0.1 {
+        let physical = self.view.zoom * f64::from(ctx.pixels_per_point());
+        let digits = if physical < 0.1 {
             3
-        } else if self.view.zoom < 1.0 {
+        } else if physical < 1.0 {
             2
         } else {
             1
         };
-        ui.label(mono(format!("{:.*}×", digits, self.view.zoom)).color(STRIP_DIM));
+        ui.label(mono(format!("{:.*}×", digits, physical)).color(STRIP_DIM));
         if ui.button("+").clicked() {
             self.view.zoom_at(centre, centre, 1.25, limits);
             self.touched = true;
@@ -1242,13 +1190,15 @@ impl App {
             self.fitted = false;
         }
         if ui.button("1:1").clicked() {
-            self.view.zoom = 1.0;
+            self.view.zoom = 1.0 / f64::from(ctx.pixels_per_point());
             self.touched = true;
         }
         let before = (self.stretch, self.invert);
         ui.scope(|ui| {
             ui.menu_button("Stretch", |ui| {
                 ui.selectable_value(&mut self.stretch, Stretch::Auto, "Auto");
+                ui.selectable_value(&mut self.stretch, Stretch::ZScale, "ZScale");
+                ui.selectable_value(&mut self.stretch, Stretch::MinMax, "Min / max");
                 ui.selectable_value(&mut self.stretch, Stretch::Linear, "Linear");
                 ui.selectable_value(&mut self.stretch, Stretch::Log, "Log");
                 ui.selectable_value(&mut self.stretch, Stretch::Asinh, "Asinh");
@@ -1257,10 +1207,11 @@ impl App {
         ui.toggle_value(&mut self.invert, "Invert");
         if before != (self.stretch, self.invert) {
             self.stop_blink();
-            if self.stretch == Stretch::Auto {
+            if matches!(self.stretch, Stretch::Auto | Stretch::ZScale | Stretch::MinMax) {
                 self.inspect.range = None;
             }
-            self.texture = None;
+            self.texture.clear();
+            self.process.invalidate();
             ctx.request_repaint();
         }
         ui.menu_button("Marks", |ui| {
@@ -1270,7 +1221,8 @@ impl App {
             if let Some(layer) = &self.built.diffuse {
                 ui.separator();
                 if ui.checkbox(&mut self.show_diffuse, format!("Diffuse light ({})", layer.regions.len())).changed() {
-                    self.texture = None;
+                    self.texture.clear();
+                    self.process.invalidate();
                 }
                 ui.label(small("Orange +   Cyan −"));
             }
@@ -1300,8 +1252,7 @@ impl App {
         };
         ui.label(mono(text).color(STRIP_TEXT));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let n = self.built.data["detections"].as_u64().unwrap_or(0);
-            ui.label(mono(super::count(n as usize, "detection")).color(STRIP_TEXT));
+            ui.label(mono(super::detection_label(&self.built.data)).color(STRIP_TEXT));
         });
     }
 
@@ -1332,7 +1283,7 @@ impl App {
             self.touched = false;
         }
         self.canvas_size = size;
-        let limits = (0.02, 256.0);
+        let limits = (0.001 / f64::from(ctx.pixels_per_point()), 256.0);
         if resp.hovered() {
             let (scroll, pinch, ptr) = ctx.input(|i| (i.smooth_scroll_delta.y, i.zoom_delta(), i.pointer.hover_pos()));
             let factor = f64::from(pinch) * (f64::from(scroll) * 0.0025).exp();
@@ -1378,22 +1329,33 @@ impl App {
                 self.step(if r { 1 } else { -1 });
             }
         }
-        // Rebuild on a change of level, after handling the current input and
-        // before painting. Dropping a texture and waiting a frame loses the
-        // image for a fast wheel event, inversion or change of stretch.
-        let bin = self.built.bin;
-        let level = Level::at(self.view.zoom, bin, ctx.pixels_per_point());
-        if self.texture_level != level || self.texture.is_none() {
-            self.texture_level = level;
-            self.build_texture(ctx);
-        }
         let painter = ui.painter_at(rect);
         let alternate = self.blink_frame(&painter, ctx, centre);
-        if !alternate && let Some(t) = &self.texture {
-            let tl = self.view.to_screen(centre, (0.5, h as f64 + 0.5));
-            let br = self.view.to_screen(centre, (w as f64 + 0.5, 0.5));
-            let img = Rect::from_min_max(Pos2::new(tl.0 as f32, tl.1 as f32), Pos2::new(br.0 as f32, br.1 as f32));
-            painter.image(t.id(), img, level.uv(w.div_ceil(bin), h.div_ceil(bin)), Color32::WHITE);
+        if !alternate {
+            let wf = w as f64 + 0.5;
+            let hf = h as f64 + 0.5;
+            let corners = [
+                ((0.5, hf), Pos2::ZERO),
+                ((wf, hf), Pos2::new(1., 0.)),
+                ((wf, 0.5), Pos2::new(1., 1.)),
+                ((0.5, 0.5), Pos2::new(0., 1.)),
+            ];
+            let raster = Raster {
+                pixels: &self.built.pixels,
+                w,
+                h,
+                bin: self.built.bin,
+                map: self.built.stats.mapping(self.stretch, self.inspect.range, self.contrast),
+            };
+            let field = Field {
+                raster,
+                invert: self.invert,
+                diffuse: self.built.diffuse.as_ref().filter(|_| self.show_diffuse),
+            };
+            self.texture.paint(&painter, field, self.view, centre, &corners, &[0, 1, 2, 0, 2, 3]);
+            if self.processing() {
+                self.process.paint(&painter, self.view, centre, raster.map, self.invert);
+            }
         }
         let to_pos = |x: f64, y: f64| {
             let s = self.view.to_screen(centre, (x, y));
@@ -1540,6 +1502,16 @@ impl App {
 
     fn side(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         ui.add_space(4.0);
+        let product = match self.built.data["product"].as_str() {
+            Some("DISPLAY") => Some("Filtered pixels · use HDU 1 for measurements"),
+            Some("COVERAGE") => Some("Coverage · number of exposures"),
+            Some("SOURCE") => Some("Unfiltered input"),
+            Some("STACK") => Some("Stack · HDU 1 shows coverage"),
+            _ => None,
+        };
+        if let Some(label) = product {
+            ui.label(small(label).color(ACCENT));
+        }
         self.panel_tabs(ui);
         if self.panel_contents(ui, ctx) {
             return;
@@ -1566,25 +1538,31 @@ impl App {
 
     fn field_summary(&mut self, ui: &mut egui::Ui) {
         let d = &self.built.data;
+        if let Some(reason) = self.display_notice() {
+            ui.label(bold("Inspect a pixel").size(20.0));
+            ui.label(small(reason));
+            ui.label(small("Click a pixel to read its position and value. Select the other HDU to return to the measurement plane."));
+            return;
+        }
         ui.label(bold("Field").size(20.0));
         ui.add_space(2.0);
         let n = d["detections"].as_u64().unwrap_or(0);
         let cat = self.marks().len() as u64 - n;
         ui.label(format!(
             "{}{}",
-            super::count(n as usize, "detection"),
+            super::detection_label(d),
             if cat > 0 { format!(" · {}", super::count(cat as usize, "catalogue object")) } else { String::new() }
         ));
         if let Some(e) = d["no_sky"].as_str() {
             ui.add_space(4.0);
             ui.colored_label(ACCENT, "No sky position");
-            ui.label(small(format!("{e}. Pixels and detections work; catalogues cannot be asked.")));
+            ui.label(small(format!("{e}. Only pixel coordinates are available.")));
         }
         ui.add_space(6.0);
         ui.label(small(
             "Click a source or pixel to inspect it. Use Marks to show detections (D) or catalogue entries (C).",
         ));
-        if !self.offline && self.has_sky() {
+        if !self.offline && self.has_sky() && self.display_notice().is_none() {
             ui.label(small("Press Q to query catalogues for the selection."));
         }
         if self.show_diffuse
@@ -1900,12 +1878,14 @@ impl App {
             if let Some(p) = d["projection"].as_str() {
                 ui.label(small(format!("Projection {p}; FITS origin 1,1, Y up")));
             }
-            ui.label(small(format!(
-                "{} measured in the whole image",
-                d["counts"]["detections_measured_in_the_whole_image"]
-                    .as_u64()
-                    .unwrap_or(d["detections"].as_u64().unwrap_or(0))
-            )));
+            if d["detection_status"].is_null() {
+                ui.label(small(format!(
+                    "{} measured in the whole image",
+                    d["counts"]["detections_measured_in_the_whole_image"]
+                        .as_u64()
+                        .unwrap_or(d["detections"].as_u64().unwrap_or(0))
+                )));
+            }
             if let Some(sha) = self.built.sha256.as_deref() {
                 ui.label(small(format!("SHA-256 {}… (the file is only read)", &sha[..16])));
             }

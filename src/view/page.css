@@ -29,7 +29,7 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.58fr) min
 .layers summary{list-style:none;cursor:pointer;color:#e6eaf4;font-weight:400}
 .layers summary::-webkit-details-marker{display:none}
 .layers[open] summary{background:#ffffff22}
-.menu{position:absolute;left:0;top:calc(100% + 4px);z-index:6;background:#090f21f5;border-radius:6px;padding:6px;display:flex;flex-direction:column;gap:2px;width:210px}
+.menu{position:absolute;right:0;top:calc(100% + 4px);z-index:6;background:#090f21f5;border-radius:6px;padding:6px;display:flex;flex-direction:column;gap:2px;width:210px}
 .menu button[aria-pressed="true"]{background:#ffffff26;border-color:#ffffff40;color:#fff}
 .menu button[aria-pressed="false"]::before{content:"○ "}
 .menu button[aria-pressed="true"]::before{content:"● "}
@@ -39,6 +39,8 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.58fr) min
 #vp canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #cimg{image-rendering:pixelated}
 #cimg.inv{filter:invert(1)}
+#product{position:absolute;bottom:5px;left:6px;max-width:95%;padding:5px;background:#131936ec;color:#ffdebe;font:12px var(--mono);pointer-events:none}
+#tile-error{position:absolute;left:8px;top:8px;background:#131936;color:#fff;padding:6px;max-width:90%}
 #help{position:absolute;right:10px;bottom:10px;background:#090f21ee;color:#fff;border-radius:6px;padding:10px 14px;font-size:12px;max-width:min(92%,360px)}
 #help h2{margin:0 0 6px;font-size:13px}
 #help dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:3px 12px}
@@ -121,7 +123,7 @@ aside{display:block;border-left:0;border-top:1px solid var(--rule);overflow:visi
 .logo{font-size:15px}.logo img{width:25px;height:23px}
 header{padding:6px 10px;gap:8px}
 .file{padding-left:9px;font-size:12px}
-.tools button,.tools summary{min-height:36px;min-width:34px;padding:3px 7px}
+.tools button,.tools summary{min-height:36px;min-width:31px;padding:3px 5px}
 button{font-size:12px}
 .find button,.actions button{min-height:38px}
 .stats{font-size:11px;padding:7px 10px}

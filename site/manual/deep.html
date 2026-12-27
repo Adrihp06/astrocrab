@@ -9,7 +9,7 @@
 <nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
 <a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
 <a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
-<div class="layout"><aside><strong>On this page</strong><a href="#try-the-example">Try the example</a><a href="#recheck-the-background">Recheck the background</a><a href="#how-a-region-is-made">How a region is made</a><a href="#outputs-and-limits">Outputs and limits</a></aside><main id="content"><p class="edition">Astrocrab 0.7.0</p><h1>Low surface brightness</h1>
+<div class="layout"><aside><strong>On this page</strong><a href="#try-the-example">Try the example</a><a href="#recheck-the-background">Recheck the background</a><a href="#how-a-region-is-made">How a region is made</a><a href="#outputs-and-limits">Outputs and limits</a></aside><main id="content"><p class="edition">Astrocrab 0.7.1-dev</p><h1>Low surface brightness</h1>
 <p>Use <code>deep</code> on a calibrated, linear image. It looks for connected patches of light or deficits at several widths. The first question is whether a feature survives a change of background scale. A second exposure can then show whether it follows the sky.</p>
 <pre><code class="language-sh">astrocrab deep field.fits <span class="flag">--report</span> light.json <span class="flag">--map</span> mask.fits <span class="flag">--csv</span> light.csv <span class="flag">--ds9</span> bounds.reg
 astrocrab view field.fits <span class="flag">--deep</span> light.json <span class="flag">--offline</span>

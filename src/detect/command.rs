@@ -51,6 +51,7 @@ pub(crate) struct Units {
 }
 
 pub(crate) struct Image {
+    pub(crate) header: Header,
     pub(crate) part: usize,
     pub(crate) width: usize,
     pub(crate) height: usize,
@@ -174,7 +175,7 @@ pub(crate) fn read_plane(
         );
     }
     let sky = crabfits::Sky::new(&header).map_err(text);
-    Ok(Image { part, width, height, pixels, units, sky, notes })
+    Ok(Image { header, part, width, height, pixels, units, sky, notes })
 }
 
 pub fn run(o: &Options, verbose: bool) -> Result<(), String> {
@@ -182,6 +183,7 @@ pub fn run(o: &Options, verbose: bool) -> Result<(), String> {
     let threads = o.threads.map_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()), usize::from);
     let place = |e: String| format!("{}: {e}", o.file);
     let mut image = read(o, threads).map_err(place)?;
+    crate::fits::require_science(&image.header, &o.file)?;
     let reading = start.elapsed();
     let mut frame = Frame {
         width: image.width,

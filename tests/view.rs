@@ -545,7 +545,65 @@ fn an_image_with_no_place_in_the_sky_is_shown_in_pixels_and_claims_nothing_about
 }
 
 #[test]
-fn a_large_image_is_shown_in_blocks_and_keeps_the_positions_of_its_pixels() {
+fn the_display_never_changes_the_measurements_or_physical_values() {
+    let dir = scratch("stretch");
+    let out = dir.join("stretch.html");
+    let generate = |flags: &[&str]| {
+        ok(&[&[SKY, "-o", out.to_str().unwrap(), "--offline", "--threads", "1"][..], flags].concat());
+        page(&out).1
+    };
+    let default = generate(&[]);
+    let background = generate(&["--contrast", "0.5"]);
+    assert_eq!(background["display"]["stretch"], "ZScale");
+    assert_eq!(background["display"]["contrast"], 0.5);
+    let z = &background["display"]["limits"];
+    assert!(z[0].as_f64().unwrap() < z[1].as_f64().unwrap());
+    assert_eq!(default["picture"]["bin"], 1);
+    let levels = generate(&["--limits", "-1,1", "--center", "50.263,34.660", "--zoom", "3.65"]);
+    assert_eq!(levels["display"]["stretch"], "Linear");
+    assert_eq!(levels["display"]["limits"], serde_json::json!([-1.0, 1.0]));
+    assert_eq!(levels["display"]["center"], serde_json::json!([50.263, 34.66]));
+    assert_eq!(levels["display"]["zoom"], 3.65);
+    assert_ne!(levels["picture"]["png"], background["picture"]["png"]);
+    let full = generate(&["--stretch", "minmax"]);
+    let span = full["display"]["limits"].as_array().unwrap();
+    assert!(span[0].as_f64().unwrap() <= z[0].as_f64().unwrap());
+    assert!(span[1].as_f64().unwrap() >= z[1].as_f64().unwrap());
+    for d in [background, levels, full, generate(&["--stretch", "log"]), generate(&["--stretch", "asinh"])] {
+        for key in ["marks", "values", "command", "detections", "counts", "grid"] {
+            assert_eq!(d[key], default[key], "{key}");
+        }
+    }
+}
+
+#[test]
+fn invalid_stretches_and_positions_are_refused_before_writing() {
+    let file = scratch("bad-scale").join("no.html");
+    for flags in [
+        vec!["--contrast", "0"],
+        vec!["--contrast", "11"],
+        vec!["--zoom", "NaN"],
+        vec!["--zoom", "0"],
+        vec!["--zoom", "129"],
+        vec!["--limits", "10,10"],
+        vec!["--limits", "5,4"],
+        vec!["--limits", "-inf,5"],
+        vec!["--limits", "1,5", "--stretch", "zscale"],
+        vec!["--contrast", "1", "--stretch", "linear"],
+        vec!["--center", "0,1"],
+        vec!["--center", "3,257"],
+        vec!["--center", "NaN,5"],
+    ] {
+        let r = view(&[&[SKY, "-o", file.to_str().unwrap()][..], flags.as_slice()].concat());
+        assert!(
+            !r.status.success() && !file.exists() && !String::from_utf8_lossy(&r.stderr).contains("panicked"),
+            "{flags:?}"
+        );
+    }
+}
+
+#[test]
+fn explicit_binning_changes_the_picture_only() {
     let dir = scratch("blocks");
     let out = dir.join("p.html");
     ok(&[SKY, "--bin", "2", "-o", out.to_str().unwrap()]);

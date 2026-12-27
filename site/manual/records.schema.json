@@ -21,6 +21,8 @@
     {"$ref":"#/$defs/view_session"},
     {"$ref":"#/$defs/investigate"},
     {"$ref":"#/$defs/photometry"},
+    {"$ref":"#/$defs/stack"},
+    {"$ref":"#/$defs/restore"},
     {"$ref":"#/$defs/deep"}
   ],
   "$defs": {
@@ -171,6 +173,64 @@
         "points": {"type":"array","items":{"type":"object","required":["frame","target","relative_flux","relative_flux_error","warnings"],"properties":{"frame":{"type":"integer","minimum":1},"target":{"type":"object"},"relative_flux":{"type":["number","null"]},"relative_flux_error":{"type":["number","null"]},"warnings":{"$ref":"#/$defs/strings"}}}},
         "skipped": {"type":"array","items":{"type":"object"}},
         "comparison_stars": {"type":"array","items":{"type":"object"}}
+      }
+    },
+    "shiftPair": {"type":"array","minItems":2,"maxItems":2,"items":{"type":"number"}},
+    "stack": {
+      "type": "object",
+      "required": ["schema","version","width","height","output","combine","min_count","inputs","finite_pixels","full_support","overlap","warnings"],
+      "properties": {
+        "schema": {"const":"astrocrab.stack"},
+        "version": {"const":1},
+        "width": {"type":"integer","minimum":1},
+        "height": {"type":"integer","minimum":1},
+        "output": {"type":"string"},
+        "combine": {"enum":["mean","median","clipped"]},
+        "min_count": {"type":"integer","minimum":1},
+        "finite_pixels": {"type":"integer","minimum":0},
+        "full_support": {"type":"integer","minimum":0},
+        "overlap": {"type":"integer","minimum":0},
+        "warnings": {"type":"array","items":{"type":"string"}},
+        "inputs": {
+          "type":"array","minItems":2,
+          "items": {
+            "type":"object","required":["file","part","plane","method"],
+            "properties": {
+              "file":{"type":"string"},
+              "part":{"type":"integer","minimum":0},
+              "plane":{"type":"integer","minimum":1},
+              "method":{"enum":["reference","target","wcs","none","stars"]},
+              "shift_px":{"$ref":"#/$defs/shiftPair"},
+              "applied_px":{"$ref":"#/$defs/shiftPair"},
+              "rms_px":{"type":["number","null"],"minimum":0},
+              "matches":{"type":"integer","minimum":1},
+              "grid_error_px":{"type":"number","minimum":0},
+              "checked":{"type":"integer","minimum":1}
+            }
+          }
+        }
+      }
+    },
+    "restore": {
+      "type":"object",
+      "required":["schema","version","output","display_only","unfiltered_hdu","input_part","input_plane","region","method","fwhm_px","amount","iterations","noise","damping","background","warnings"],
+      "properties":{
+        "schema":{"const":"astrocrab.restore"},
+        "version":{"const":1},
+        "output":{"type":"string"},
+        "display_only":{"const":true},
+        "unfiltered_hdu":{"const":1},
+        "input_part":{"type":"integer","minimum":0},
+        "input_plane":{"type":"integer","minimum":1},
+        "region":{"type":"array","minItems":4,"maxItems":4,"items":{"type":"integer","minimum":1}},
+        "method":{"enum":["Unsharp mask","Richardson-Lucy"]},
+        "fwhm_px":{"type":"number","minimum":0.5,"maximum":64},
+        "amount":{"type":"number","minimum":0,"maximum":3},
+        "iterations":{"type":"integer","minimum":0,"maximum":50},
+        "noise":{"type":"number","minimum":0},
+        "damping":{"type":"number","minimum":0,"maximum":10},
+        "background":{"type":["number","null"]},
+        "warnings":{"type":"array","items":{"type":"string"}}
       }
     },
     "deep": {

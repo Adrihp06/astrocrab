@@ -9,7 +9,7 @@
 <nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
 <a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
 <a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
-<div class="layout"><aside><strong>On this page</strong><a href="#choose-a-reader">Choose a reader</a><a href="#image-and-observing-records">Image and observing records</a><a href="#lookup-schema-v4">Lookup schema v4</a><a href="#region-schema-v4">Region schema v4</a><a href="#health-reports">Health reports</a><a href="#automate-a-batch">Automate a batch</a></aside><main id="content"><p class="edition">Astrocrab 0.7.0</p><h1>JSON &amp; automation</h1>
+<div class="layout"><aside><strong>On this page</strong><a href="#choose-a-reader">Choose a reader</a><a href="#image-and-observing-records">Image and observing records</a><a href="#lookup-schema-v4">Lookup schema v4</a><a href="#region-schema-v4">Region schema v4</a><a href="#health-reports">Health reports</a><a href="#automate-a-batch">Automate a batch</a></aside><main id="content"><p class="edition">Astrocrab 0.7.1-dev</p><h1>JSON &amp; automation</h1>
 <h2 id="choose-a-reader">Choose a reader</h2>
 <p><a href="records.schema.json">Download the structural JSON Schema</a> (draft 2020-12). Validate one document or one JSONL line at a time. It checks record shape and selected types, permits additional keys and leaves stream order, nested scientific details and units to your reader.</p>
 <p>Treat stdout as data and capture stderr separately. JSONL means one JSON object per line. A pretty-printed JSON document can span many lines. Extra keys may appear. Reject unsupported schema versions and retain the original record when parsing fails.</p>
@@ -99,6 +99,16 @@
 <td><a href="investigate.html">investigate</a></td>
 <td><code>investigate</code></td>
 <td><code>frames</code>, <code>skipped</code>, <code>positions[].records</code>, <code>review</code>, <code>state</code> and the coverage evidence. The report retains every position when the CSV uses <code>--review</code>.</td>
+</tr>
+<tr>
+<td><a href="stack.html">stack</a></td>
+<td><code>stack</code></td>
+<td><code>inputs</code> retains the reference and each registration result. <code>full_support</code> counts pixels with all input samples. <code>finite_pixels</code> counts output pixels meeting <code>min_count</code>. Inspect <code>warnings</code> and <code>NEXP</code>.</td>
+</tr>
+<tr>
+<td><a href="restore.html">restore</a></td>
+<td><code>restore</code></td>
+<td><code>display_only</code> is true. <code>unfiltered_hdu</code> is 1. Check <code>method</code>, <code>fwhm_px</code>, <code>noise</code>, <code>damping</code>, <code>iterations</code>, <code>region</code> and <code>warnings</code>.</td>
 </tr>
 <tr>
 <td><a href="photometry.html">photometry</a></td>

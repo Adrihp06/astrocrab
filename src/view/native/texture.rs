@@ -1,6 +1,8 @@
 //! Only the native display changes resolution. Pixel inspection, detection
 //! and sky coordinates always use the original frame and the FITS transform.
-use eframe::egui::{Color32, ColorImage, Pos2, Rect, TextureOptions};
+use super::super::{Raster, footprints::Layer};
+use eframe::egui::{self, Color32, ColorImage, Pos2, Rect, TextureOptions, epaint::Vertex};
+use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) struct Level {
@@ -14,22 +16,32 @@ impl Level {
     pub(super) fn at(zoom: f64, bin: usize, pixels_per_point: f32) -> Self {
         let pitch = zoom * bin as f64 * f64::from(pixels_per_point);
         let mut step = 1;
-        while step < 16 && pitch * (2 * step) as f64 <= 1.0 {
+        while step < 1024 && pitch * (2 * step) as f64 <= 1.0 {
             step *= 2;
         }
-        Self { step, nearest: zoom >= 2.0 }
+        Self { step, nearest: pitch >= 1.0 }
     }
 
-    /// Colour the existing greyscale texture, keeping its bin edges. A block
-    /// that contains both signs is purple. Clicks still use exact FITS runs.
-    pub(super) fn tint(self, img: &mut ColorImage, layer: &super::super::footprints::Layer, bin: usize, h: usize) {
+    /// Intersect the sparse FITS spans with this tile, including the apron
+    /// used by bilinear minification. Never allocate a full-field mask.
+    fn tint(self, img: &mut ColorImage, layer: &Layer, r: Raster<'_>, left: usize, top: usize) {
         let w = img.width();
-        let stride = self.step * bin;
+        let stride = self.step * r.bin;
         let mut mask = vec![0u8; img.pixels().len()];
-        for &[y, x, x2, i] in &layer.spans {
-            let at = ((h - y) / stride) * w;
+        let bottom = r.h.saturating_sub((top + img.height()) * stride);
+        let start = layer.spans.partition_point(|s| s[0] <= bottom);
+        for &[y, x, x2, i] in &layer.spans[start..] {
+            if y > r.h - top * stride {
+                break;
+            }
+            let col = ((x - 1) / stride).max(left);
+            let end = ((x2 - 1) / stride + 1).min(left + w);
+            if col >= end {
+                continue;
+            }
+            let at = ((r.h - y) / stride - top) * w;
             let sign = if layer.regions[i].score > 0. { 1 } else { 2 };
-            for cell in &mut mask[at + (x - 1) / stride..=at + (x2 - 1) / stride] {
+            for cell in &mut mask[at + col - left..at + end - left] {
                 *cell |= sign;
             }
         }
@@ -52,6 +64,7 @@ impl Level {
 
     /// Clip the last, partial cells rather than stretching them across the
     /// field. A detector coordinate stays in the same position at every level.
+    #[cfg(test)]
     pub(super) fn uv(self, width: usize, height: usize) -> Rect {
         let end = |n: usize| n as f32 / (n.div_ceil(self.step) * self.step) as f32;
         Rect::from_min_max(Pos2::ZERO, Pos2::new(end(width), end(height)))
@@ -72,23 +85,208 @@ impl Level {
             let bottom = (y + step).min(height);
             for x in (0..width).step_by(step) {
                 let right = (x + step).min(width);
-                let mut sum = 0u32;
+                let mut sum = 0u64;
                 let mut count = 0u32;
                 for row in y..bottom {
                     for i in row * width + x..row * width + right {
                         if let Some(value) = grey(i) {
-                            sum += u32::from(value);
+                            sum += u64::from(value);
                             count += 1;
                         }
                     }
                 }
                 let n = ((right - x) * (bottom - y)) as u32;
-                let g = ((sum + n / 2) / n) as u8;
+                let g = ((sum + u64::from(n / 2)) / u64::from(n)) as u8;
                 let a = ((255 * count + n / 2) / n) as u8;
                 colours.push(Color32::from_rgba_premultiplied(g, g, g, a));
             }
         }
         ColorImage::new([w, h], colours)
+    }
+}
+
+// A tile holds at most 512² output cells plus a one-cell apron. Its key is
+// the upper left cell on the dyadic grid, not a viewport-dependent offset.
+const SIDE: usize = 512;
+type Key = (usize, usize);
+
+#[derive(Default)]
+pub(super) struct Tiles {
+    level: Option<Level>,
+    textures: BTreeMap<Key, egui::TextureHandle>,
+}
+
+pub(super) struct Field<'a> {
+    pub raster: Raster<'a>,
+    pub invert: bool,
+    pub diffuse: Option<&'a Layer>,
+}
+
+impl Field<'_> {
+    fn tile(&self, level: Level, x: usize, y: usize) -> ColorImage {
+        let r = self.raster;
+        let (w, h) = r.size();
+        let left = x.saturating_sub(1);
+        let top = y.saturating_sub(1);
+        let width = ((x + SIDE + 1) * level.step).min(w) - left * level.step;
+        let height = ((y + SIDE + 1) * level.step).min(h) - top * level.step;
+        let mut image = level.image(width, height, |k| {
+            let v = r.sample(left * level.step + k % width, top * level.step + k / width)?;
+            Some(if self.invert { 255 - v } else { v })
+        });
+        if let Some(layer) = self.diffuse {
+            level.tint(&mut image, layer, r, left, top);
+        }
+        image
+    }
+}
+
+// Clip both an unwarped field and the WCS blink triangles. Interpolating
+// both coordinates at a cut retains the verified piecewise linear mapping.
+fn clip(mut polygon: Vec<Vertex>, bounds: Rect, screen: bool) -> Vec<Vertex> {
+    for axis in 0..2 {
+        let coord = |p: Vertex| if screen { p.pos[axis] } else { p.uv[axis] };
+        for (edge, lower) in [(bounds.min[axis], true), (bounds.max[axis], false)] {
+            let Some(mut a) = polygon.last().copied() else { return polygon };
+            let inside = |v: Vertex| if lower { coord(v) >= edge } else { coord(v) <= edge };
+            if polygon.iter().copied().all(inside) {
+                continue;
+            }
+            let mut output = Vec::with_capacity(polygon.len() + 1);
+            for b in polygon {
+                if inside(a) != inside(b) {
+                    let t = (edge - coord(a)) / (coord(b) - coord(a));
+                    output.push(Vertex { pos: a.pos.lerp(b.pos, t), uv: a.uv.lerp(b.uv, t), color: Color32::WHITE });
+                }
+                if inside(b) {
+                    output.push(b);
+                }
+                a = b;
+            }
+            polygon = output;
+        }
+    }
+    polygon
+}
+
+fn split(triangle: Vec<Vertex>, clip_rect: Rect, pieces: &mut BTreeMap<Key, egui::Mesh>) {
+    let polygon = clip(triangle, clip_rect, true);
+    if polygon.len() < 3 {
+        return;
+    }
+    let mut bounds = Rect::NOTHING;
+    for v in &polygon {
+        bounds.extend_with(v.uv);
+    }
+    let start = |p: f32| p.floor() as usize / SIDE * SIDE;
+    for y in (start(bounds.min.y)..bounds.max.y.ceil() as usize).step_by(SIDE) {
+        for x in (start(bounds.min.x)..bounds.max.x.ceil() as usize).step_by(SIDE) {
+            let r = Rect::from_min_size(Pos2::new(x as f32, y as f32), egui::Vec2::splat(SIDE as f32));
+            let part = clip(polygon.clone(), r, false);
+            if part.len() < 3 {
+                continue;
+            }
+            let mesh = pieces.entry((x, y)).or_default();
+            let start = mesh.vertices.len() as u32;
+            for k in 2..part.len() as u32 {
+                mesh.indices.extend([start, start + k - 1, start + k]);
+            }
+            mesh.vertices.extend(part);
+        }
+    }
+}
+
+impl Tiles {
+    pub(super) fn clear(&mut self) {
+        self.textures.clear();
+    }
+
+    /// Geometry is in FITS pixel coordinates, UVs cover the *exact* extent
+    /// of the input including the shorter bottom and right cells.
+    pub(super) fn paint(
+        &mut self,
+        painter: &egui::Painter,
+        field: Field<'_>,
+        view: super::View,
+        centre: (f64, f64),
+        vertices: &[((f64, f64), Pos2)],
+        indices: &[u32],
+    ) {
+        let r = field.raster;
+        let level = Level::at(view.zoom, r.bin, painter.ctx().pixels_per_point());
+        if self.level != Some(level) {
+            self.clear();
+            self.level = Some(level);
+        }
+        let mut pieces = BTreeMap::new();
+        let scale = egui::vec2(r.w as f32, r.h as f32) / ((r.bin * level.step) as f32);
+        let vertex = |i: u32| {
+            let (xy, uv) = vertices[i as usize];
+            let (x, y) = view.to_screen(centre, xy);
+            Vertex { pos: Pos2::new(x as f32, y as f32), uv: (uv.to_vec2() * scale).to_pos2(), color: Color32::WHITE }
+        };
+        let rect = painter.clip_rect();
+        for tri in indices.as_chunks::<3>().0 {
+            let a = vertex(tri[0]);
+            let b = vertex(tri[1]);
+            let c = vertex(tri[2]);
+            let mut bounds = Rect::from_two_pos(a.pos, b.pos);
+            bounds.extend_with(c.pos);
+            if bounds.intersects(rect) {
+                split(vec![a, b, c], rect, &mut pieces);
+            }
+        }
+        self.textures.retain(|key, _| pieces.contains_key(key));
+        for ((x, y), mut mesh) in pieces {
+            let tile = self.textures.entry((x, y)).or_insert_with(|| {
+                painter.ctx().load_texture(format!("frame-{x}-{y}"), field.tile(level, x, y), level.options())
+            });
+            let start = Pos2::new(x.saturating_sub(1) as f32, y.saturating_sub(1) as f32);
+            for v in &mut mesh.vertices {
+                v.uv = ((v.uv - start) / tile.resolution_vec2()).to_pos2();
+            }
+            mesh.texture_id = tile.id();
+            painter.add(egui::Shape::mesh(mesh));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tile_tests {
+    use super::*;
+    use crate::view::scale::{CONTRAST, Stats, Stretch};
+
+    #[test]
+    fn neighbouring_tiles_share_a_border_and_the_final_sample_is_not_padded() {
+        let p: Vec<_> = (0..2051 * 3).map(|i| (i % 251) as f32).collect();
+        let stats = Stats::new(&p, 2051);
+        let map = stats.mapping(Stretch::Linear, Some([0., 255.]), CONTRAST);
+        let f = Field { raster: Raster { pixels: &p, w: 2051, h: 3, bin: 1, map }, invert: false, diffuse: None };
+        let native = Level::at(0.5, 1, 2.);
+        let first = f.tile(native, 0, 0);
+        let second = f.tile(native, 512, 0);
+        assert!(native.nearest);
+        assert_eq!(first.pixels()[512], second.pixels()[1]);
+        assert_eq!(first.pixels()[511], second.pixels()[0]);
+        assert_ne!(second.pixels()[0], second.pixels()[1]);
+        let last = f.tile(native, 2048, 0);
+        assert_eq!(last.resolution(), [4, 3]);
+        assert_eq!(last.pixels().last().unwrap().r(), p[2050] as u8);
+        let half = f.tile(Level::at(0.5, 1, 1.), 1024, 0);
+        assert_eq!(half.resolution(), [3, 2]);
+        assert_eq!(half.pixels().last().unwrap().r(), p[2050] as u8);
+    }
+
+    #[test]
+    fn only_a_visible_region_of_a_large_field_is_uploaded() {
+        let v = |x, y| Vertex { pos: Pos2::new(x, y), uv: Pos2::new(x, y), color: Color32::WHITE };
+        let screen = Rect::from_min_max(Pos2::new(2047., 903.), Pos2::new(2069., 926.));
+        let mut meshes = BTreeMap::new();
+        split(vec![v(0., 0.), v(4096., 0.), v(4096., 4112.)], screen, &mut meshes);
+        assert_eq!(meshes.keys().copied().collect::<Vec<_>>(), [(1536, 512), (2048, 512)]);
+        for mesh in meshes.values() {
+            assert!(mesh.vertices.iter().all(|v| v.uv == v.pos && screen.expand(0.001).contains(v.pos)));
+        }
     }
 }
 
@@ -104,13 +302,13 @@ mod tests {
             (0.17, 2, 2.0, 1),
             (0.51, 1, 1.0, 1),
             (0.5, 1, 1.0, 2),
-            (0.001, 1, 1.0, 16),
+            (0.001, 1, 1.0, 512),
             (1.0, 1, 1.0, 1),
             (45.0, 1, 1.0, 1),
         ] {
             let level = Level::at(zoom, bin, dpi);
             assert_eq!(level.step, step);
-            assert_eq!(level.nearest, zoom >= 2.0);
+            assert_eq!(level.nearest, zoom * bin as f64 * f64::from(dpi) >= 1.0);
         }
     }
 

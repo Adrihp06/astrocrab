@@ -16,6 +16,7 @@ pub mod fits;
 pub mod geo;
 pub mod host;
 pub mod identify;
+pub mod imaging;
 pub mod investigate;
 pub mod local;
 pub mod model;

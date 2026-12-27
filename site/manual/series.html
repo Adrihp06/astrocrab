@@ -9,7 +9,7 @@
 <nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
 <a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
 <a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
-<div class="layout"><aside><strong>On this page</strong><a href="#checks-and-timings">Checks and timings</a><a href="#diffuse-light-on-one-frame">Diffuse light on one frame</a></aside><main id="content"><p class="edition">Astrocrab 0.7.0</p><h1>Blink, measure and save</h1>
+<div class="layout"><aside><strong>On this page</strong><a href="#checks-and-timings">Checks and timings</a><a href="#diffuse-light-on-one-frame">Diffuse light on one frame</a></aside><main id="content"><p class="edition">Astrocrab 0.7.1-dev</p><p class="notice">Development manual for 0.7.1-dev. The public downloads are for 0.7.0. <a href="release-notes.html">Check which features need a local build</a>.</p><h1>Blink, measure and save</h1>
 <p>Use a desktop build. Start with a directory of calibrated images with celestial WCS.</p>
 <pre><code class="language-sh">astrocrab view night/ <span class="flag">--window</span> <span class="flag">--offline</span>
 astrocrab view cube.fits <span class="flag">--part</span> 1 <span class="flag">--plane</span> 2 <span class="flag">--window</span>
@@ -53,7 +53,15 @@ measure a source.</p>
 </tr>
 <tr>
 <td>Change the display</td>
-<td>Use the histogram and bounds under Display. The FITS values stay the same</td>
+<td>Use Display for the histogram, ZScale and manual limits. Press 1 to restore original sampling</td>
+</tr>
+<tr>
+<td>Align exposures</td>
+<td><a href="stack.html">Process → Stack</a> when a folder is open</td>
+</tr>
+<tr>
+<td>Preview a filter</td>
+<td><a href="restore.html">Process → Detail</a> on an exposure or stack</td>
 </tr>
 <tr>
 <td>Save the selection</td>
@@ -70,7 +78,8 @@ Saved files go to the current directory and get a suffix if the name exists. A s
 HDU, plane, view, pixel, sky position if available, ruler, aperture and display settings. Reopening checks the image and WCS.
 The user must supply the input file or folder. No files are opened from paths in the session. Queries and catalogue matches are
 not replayed. Give <code>--catalogue</code> again to load a local table. An unpaired detection is only relative to the loaded data.</p>
-<p>Frame changes use the sky position, never a detection ID from another image. The blink overlay projects a mesh with the WCS.
+<p>A filtered image and its unfiltered partner share the same pixel grid. So do a stack and its count map. Switching between these paired HDUs preserves the field of view even without a WCS.</p>
+<p>Changes to other exposures use the sky position. Detection IDs stay with the image that supplied them. The blink overlay projects a mesh with the WCS.
 The inspector belongs to the active frame. This assumes accurate image headers. Check the registration with <code>doctor</code> before
 interpreting motion. Without a usable transform, inspect the pixels on each image separately. Query sends search parameters
 only on request. <code>--offline</code> disables the button and is retained on resume.</p>

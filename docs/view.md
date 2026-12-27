@@ -1,6 +1,6 @@
 # view: open an image in your browser and pick a source
 
-`astrocrab view photo.fits` writes one local HTML page and opens it in your default browser. The page shows the image, the sources
+`astrocrab view photo.fits --html` writes one local HTML page and opens it in your default browser. The page shows the image, the sources
 that `detect` measures in it and, if you give it a saved catalogue, the objects that the catalogue lists there. You can zoom to a
 point, pan, invert the brightness, hide the detections or the catalogue objects, choose a source by name or by click, and copy the
 `astrocrab identify` command that asks the services about the exact point. It is the light, portable way to look at a field: no
@@ -8,13 +8,35 @@ server, no installation, no graphics library in the binary, and it works over a 
 The native window of the desktop builds is the [desktop viewer](desktop.html) of the manual.
 
 ```sh
-astrocrab view photo.fits                       # offline: detections only; opens the page
-astrocrab view photo.fits --catalogue field.json
-astrocrab view photo.fits --identify d6.json    # join a saved point report to the source it was made for
+astrocrab view photo.fits --html --offline
+astrocrab view photo.fits --html --catalogue field.json
+astrocrab view photo.fits --html --identify d6.json
 astrocrab view photo.fits --online --no-open -o review.html   # ask the field once, keep the page, open nothing
 ```
 
 The path of the page is always printed on the standard output, and nothing else is. A short summary goes to the standard error.
+
+## Focus and brightness
+
+```sh
+astrocrab view field.fits --stretch zscale --no-open -o field.html
+astrocrab view planet.fits --limits 100,4000 --center 512,490 --zoom 3 --no-open -o planet.html
+```
+
+Press `1` or **1:1** to see a single detector pixel on each physical screen pixel.
+`0` fits the whole image. The centre is in one-based FITS coordinates with Y upwards.
+`--center X,Y` starts at 1:1 unless you supply a zoom factor.
+A high-density screen shows more of the field at the same physical magnification.
+
+The page keeps the stretch used at generation. Use `--stretch zscale` for a star
+field. Its default contrast is 0.25. Larger values narrow the interval.
+The algorithm samples up to 1,000 values across the plane, sorts finite samples
+and fits a line to the ranks with iterative rejection. A degenerate fit falls back
+to the finite range. Different programs can select different limits.
+For bright objects try Auto first. For repeatable comparisons use `--limits BLACK,WHITE`
+in image units. A fixed interval defaults to linear and also works with `--stretch log`
+or `--stretch asinh`. `--stretch minmax` uses the full finite range. Open the
+[desktop viewer](view-native.md) to change levels interactively.
 
 ## What it does and does not do
 
@@ -72,7 +94,7 @@ A source can also be chosen by name (type in the search; arrows and Enter choose
 |---|---|
 | Arrows, Shift | Move the pixel cursor (10 pixels with Shift); Alt pans |
 | Enter | Select the pixel under the cursor |
-| `+` `-` `0` | Zoom in, zoom out, fit |
+| `+` `-` `0` `1` | Zoom in, zoom out, fit, actual pixels |
 | `[` `]` | Previous or next source |
 | `I` `D` `C` `L` | Invert, detections, catalogue, labels |
 | `/` | Find a source by name |
@@ -127,7 +149,7 @@ the same service stay two rows (NED lists COSMOS 1622959 and COSMOS 1622958 near
 
 ## What the file keeps from your machine
 
-The page contains the image as a PNG (grey levels, the stretch of `annotate`), the values of the pixels for images up to 1 megapixel,
+The page contains an overview and, for larger fields, embedded PNG tiles. It includes float32 pixel values for unbinned images up to one million pixels,
 the marks, the notes and the saved reports it joined. It does not contain the folders of any file (names only), the header of the
 FITS file, observers, dates other than those of the saved answers, or anything about the session. Every name and text from a
 catalogue or a report is put into the page as text, never as markup or code: there is one `<script>` that is this program's, and
@@ -139,19 +161,18 @@ a page of this command. It is written beside its destination and renamed, so a f
 
 ## Size, speed and limits
 
-| Case | Page | Time to write it (release) |
-|---|---|---|
-| `site/sky.fits` (256 x 256), saved catalogue and report | 0.67 MB | 0.02 s |
-| 3900 x 3900, 8700 sources, noise | 20.8 MB | 1.1 s |
-| 4500 x 4500, 8800 sources, noise (shown in 2 x 2 blocks) | 8.6 MB | 0.6 s |
+A field over four million display pixels or wider or taller than 4096 pixels
+gets a small overview and multiple zoom levels. All levels are embedded in
+the page. The browser decodes the visible 512 × 512 regions as needed. At full
+zoom each input sample has a separate eight-bit display value. FITS colours,
+the precision of the original floating-point array and the raw file are not
+recoverable from the display. Use the original FITS for measurements.
 
-The picture is kept at the resolution of the file up to 16 megapixels. A larger image is shown in blocks of 2 x 2 pixels or more
-(`--bin N` chooses one for a smaller page); positions are still those of the pixels of the file. A noisy image does not compress,
-so the page is about 1.4 bytes for each pixel in the picture. The values of the pixels are kept only up to 1 megapixel. The binary
-grows by 0.24 MB (1.3%), with no new dependency.
-
-The page does not make a node for each source. Marks are drawn on a canvas, only those in view, found through a grid; the list of
-names is windowed (about 40 rows exist at a time). The 8700-source field opens in 0.9 s in Chromium with 79 DOM nodes and 12 wheel steps take 0.7 s.
+The export limit is 256 million display samples before building the overview.
+Noisy images can produce large HTML files. Use `--bin 2` for an intentionally
+smaller page, or open the native window to avoid embedding all regions.
+Binning changes only the rendered picture. Selected positions stay in the
+original grid. The browser creates list rows as they come into view.
 
 Limits that matter. The detection is that of `detect`: stars and small galaxies, not faint extended light. A catalogue-only mark is a
 position that a catalogue lists where nothing was detected at the threshold; it says nothing about what is there. The images of the

@@ -168,6 +168,7 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
     }
     let place = |e: String| format!("{}: {e}", o.image);
     let (file, image) = fits::open_at(&o.image, o.part, o.plane)?;
+    fits::require_science(&image.header, &o.image)?;
     if o.ds9.is_some() && file.image(image.part).is_ok_and(|im| im.shape().iter().skip(2).any(|n| *n > 1)) {
         return Err("DS9 cannot verify which cube plane was clicked. Use --plane and --pixel".into());
     }

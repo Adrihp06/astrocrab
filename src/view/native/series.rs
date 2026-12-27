@@ -30,6 +30,8 @@ struct Session {
     ruler: Option<[f64; 2]>,
     aperture_px: f64,
     stretch: Stretch,
+    #[serde(default)]
+    contrast: Option<f64>,
     range: Option<[f32; 2]>,
     invert: bool,
     marks: [bool; 3],
@@ -86,8 +88,8 @@ struct Pending {
 pub(super) struct Series {
     options: Options,
     pub verbose: bool,
-    files: Vec<String>,
-    current: usize,
+    pub(super) files: Vec<String>,
+    pub(super) current: usize,
     layer_slice: Option<(usize, usize)>,
     pending: Option<Pending>,
     pub previous: Option<(String, Box<Built>)>,
@@ -126,6 +128,24 @@ fn transfer(a: &Built, b: &Built, pos: (f64, f64)) -> Option<(f64, f64)> {
     (p.separation(&q) < 0.01).then_some(xy)
 }
 
+/// A stack and its count map, or a detail view and its source pixels,
+/// share an exact pixel grid even when the input had no sky coordinates.
+fn twins(a: &Built, b: &Built) -> bool {
+    a.sha256.is_some()
+        && a.sha256 == b.sha256
+        && a.plane == b.plane
+        && a.part != b.part
+        && a.data["width"] == b.data["width"]
+        && a.data["height"] == b.data["height"]
+        && matches!(
+            (a.data["product"].as_str(), b.data["product"].as_str()),
+            (Some("SOURCE"), Some("DISPLAY"))
+                | (Some("DISPLAY"), Some("SOURCE"))
+                | (Some("STACK"), Some("COVERAGE"))
+                | (Some("COVERAGE"), Some("STACK"))
+        )
+}
+
 impl Session {
     fn verify(&self, b: &Built) -> Result<(), String> {
         if b.sha256.as_ref() != Some(&self.sha256) || self.plane != b.plane || self.part != b.part {
@@ -136,6 +156,7 @@ impl Session {
         if !(0.00001..=256.).contains(&v.zoom)
             || v.cx.abs() > 1e10
             || v.cy.abs() > 1e10
+            || self.contrast.is_some_and(|c| !(0.01..=10.).contains(&c))
             || self.range.is_some_and(|[lo, hi]| !lo.is_finite() || !hi.is_finite() || lo >= hi)
             || !(1.0..=50.).contains(&self.aperture_px)
             || [self.target, self.ruler].into_iter().flatten().any(|[x, y]| pixel_of(x, y, w, h).is_none())
@@ -163,11 +184,13 @@ impl App {
             self.touched = true;
             self.invert = s.invert;
             self.stretch = s.stretch;
+            self.contrast = s.contrast.unwrap_or(view::scale::CONTRAST);
             self.inspect.range = s.range;
             self.inspect.anchor = s.ruler;
             self.inspect.radius = s.aperture_px;
             [self.show_det, self.show_cat, self.show_labels] = s.marks;
-            self.texture = None;
+            self.texture.clear();
+            self.process.invalidate();
             if let Some([x, y]) = s.target {
                 self.lock_pixel(x, y)
             }
@@ -218,6 +241,7 @@ impl App {
             ruler: self.inspect.anchor,
             aperture_px: self.inspect.radius,
             stretch: self.stretch,
+            contrast: Some(self.contrast),
             range: self.inspect.range,
             invert: self.invert,
             marks: [self.show_det, self.show_cat, self.show_labels],
@@ -256,6 +280,8 @@ impl App {
         self.stop_blink();
         let mut input = self.series.options.clone();
         input.image = self.series.files[slice.index].clone();
+        input.center = None;
+        input.zoom = None;
         input.part = slice.part;
         input.plane = slice.plane;
         if slice.part.map(|p| (p, slice.plane)) != self.series.layer_slice {
@@ -300,15 +326,20 @@ impl App {
         }
     }
 
-    fn show_frame(&mut self, ctx: &egui::Context, slice: Slice, mut b: Built) {
+    fn show_frame(&mut self, ctx: &egui::Context, slice: Slice, b: Built) {
         let previous = &self.built;
-        let centre = transfer(previous, &b, (self.view.cx, self.view.cy));
-        let target = self.target().and_then(|(x, y, _)| transfer(previous, &b, (x, y)));
-        let origin = self.inspect.anchor.and_then(|[x, y]| transfer(previous, &b, (x, y))).map(|(x, y)| [x, y]);
-        let zoom = num_scale(&b).zip(num_scale(previous)).map(|(a, c)| (self.view.zoom * a / c).clamp(0.001, 256.));
-        if b.solid.iter().all(|v| *v) {
-            b.solid = Vec::new()
-        }
+        let paired = twins(previous, &b);
+        let same_units = paired && matches!(b.data["product"].as_str(), Some("SOURCE" | "DISPLAY"));
+        let range = self.inspect.range;
+        let follow = |xy| if paired { Some(xy) } else { transfer(previous, &b, xy) };
+        let centre = follow((self.view.cx, self.view.cy));
+        let target = self.target().and_then(|(x, y, _)| follow((x, y)));
+        let origin = self.inspect.anchor.and_then(|[x, y]| follow((x, y))).map(|(x, y)| [x, y]);
+        let zoom = if paired {
+            Some(self.view.zoom)
+        } else {
+            num_scale(&b).zip(num_scale(previous)).map(|(a, c)| (self.view.zoom * a / c).clamp(0.001, 256.))
+        };
         let old = std::mem::replace(&mut self.built, b);
         self.series.previous = Some((self.name.clone(), Box::new(old)));
         self.series.current = slice.index;
@@ -321,8 +352,18 @@ impl App {
         self.hover = None;
         self.sel = None;
         self.inspect.new_frame(origin);
-        self.texture = None;
-        self.stretch = Stretch::Auto;
+        self.process.reset();
+        self.texture.clear();
+        self.process.invalidate();
+        if same_units {
+            self.inspect.range = range;
+        } else if self.built.data["product"] == "COVERAGE" {
+            self.stretch = super::Stretch::MinMax;
+        } else {
+            self.stretch = self.series.options.display();
+            self.inspect.range = self.series.options.limits;
+            self.contrast = self.series.options.contrast.unwrap_or(view::scale::CONTRAST);
+        }
         if let (Some((x, y)), Some(z)) = (centre, zoom) {
             self.view = View { cx: x, cy: y, zoom: z };
             self.touched = true;
@@ -334,7 +375,9 @@ impl App {
             self.lock_pixel(x, y)
         }
         self.message = Some(
-            if target.is_some() {
+            if paired {
+                "Same pixel grid. No catalogue association transferred."
+            } else if target.is_some() {
                 "Selection follows the sky. No catalogue association transferred."
             } else if centre.is_some() {
                 "Centre follows the WCS."
@@ -437,8 +480,18 @@ impl App {
                 if self.built.parts.len() > 1 {
                     ui.separator();
                     for &(p, w, h, planes) in &self.built.parts {
+                        let description = match (self.built.data["product"].as_str(), p) {
+                            (Some("DISPLAY" | "SOURCE"), 0) => " · Filtered",
+                            (Some("DISPLAY" | "SOURCE"), 1) => " · Unfiltered",
+                            (Some("STACK" | "COVERAGE"), 0) => " · Stack",
+                            (Some("STACK" | "COVERAGE"), 1) => " · Exposure count",
+                            _ => "",
+                        };
                         if ui
-                            .selectable_label(p == self.built.part, format!("HDU {p}   {w} × {h} × {planes}"))
+                            .selectable_label(
+                                p == self.built.part,
+                                format!("HDU {p}{description}   {w} × {h} × {planes}"),
+                            )
                             .clicked()
                         {
                             next = Some(Slice { part: Some(p), plane: 1, ..current });
@@ -519,6 +572,7 @@ mod tests {
             ruler: None,
             aperture_px: 5.,
             stretch: Stretch::Asinh,
+            contrast: None,
             range: None,
             invert: true,
             marks: [false; 3],

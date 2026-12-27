@@ -9,7 +9,7 @@
 <nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
 <a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
 <a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
-<div class="layout"><aside><strong>On this page</strong><a href="#reading-the-result">Reading the result</a><a href="#picking-an-ensemble">Picking an ensemble</a><a href="#apertures-and-errors">Apertures and errors</a></aside><main id="content"><p class="edition">Astrocrab 0.7.0</p><h1>Differential photometry</h1>
+<div class="layout"><aside><strong>On this page</strong><a href="#reading-the-result">Reading the result</a><a href="#picking-an-ensemble">Picking an ensemble</a><a href="#apertures-and-errors">Apertures and errors</a></aside><main id="content"><p class="edition">Astrocrab 0.7.1-dev</p><h1>Differential photometry</h1>
 <p>Start with individual calibrated images of the same field. Check the WCS, sky, saturation, filter and times with <a href="doctor.html">doctor</a>. Choose isolated stars in the same part of the detector as the target and inspect every aperture at the worst seeing. Work on one passband at a time.</p>
 <pre><code class="language-sh">astrocrab photometry night/ <span class="flag">--sky</span> 150.10569809 2.19317052 <span class="flag">--radius</span> 4 <span class="flag">--csv</span> curve.csv <span class="flag">--report</span> measurements.json
 astrocrab photometry night/ <span class="flag">--selection</span> star.selection.json <span class="flag">--references</span> stars.csv <span class="flag">--json</span>

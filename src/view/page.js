@@ -77,26 +77,28 @@
   // ---- The view: screen = (x - 0.5) * k + ox, (H + 0.5 - y) * k + oy, in CSS pixels. FITS y grows upwards, the screen downwards.
   // The layers start off: the field is the photometry. What is under the pointer, the keyboard cursor, a tap or the selection shows on demand.
   const S = { k: 1, ox: 0, oy: 0, inv: false, det: false, cat: false, lab: false, sel: -1, pix: null, cands: [], tab: "cat", kc: null, hover: null, ptr: null, help: false };
-  // Paint spans on the exact pixel grid used by the picture. The
-  // measurement for a click always comes from the original FITS row.
-  let diffuse;
+  // Paint only visible footprint spans. A full-size overlay canvas can
+  // exceed the device texture limit even when only a tiny field is visible.
   S.deep = !!D.diffuse;
   if (D.diffuse) {
     $("b-deep").hidden = false;
     $("deep-key").hidden = false;
-    diffuse = document.createElement("canvas");
-    diffuse.width = D.picture.width; diffuse.height = D.picture.height;
-    const mask = new Uint8Array(diffuse.width * diffuse.height);
-    for (const [y, x, last, i] of D.diffuse.spans) {
-      const row = Math.floor((H - y) / BIN) * diffuse.width;
-      const sign = D.diffuse.regions[i].score > 0 ? 1 : 2;
-      for (let c = Math.floor((x - 1) / BIN); c <= Math.floor((last - 1) / BIN); c++) mask[row+c] |= sign;
+  }
+  function drawSpans() {
+    const rows = D.diffuse.spans;
+    const minY = Math.max(1, Math.floor(toImg(0, vh)[1]));
+    const maxY = Math.min(H, Math.ceil(toImg(0, 0)[1]));
+    let lo = 0, hi = rows.length;
+    while (lo < hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (rows[mid][0] < minY) lo = mid + 1; else hi = mid;
     }
-    const dc = diffuse.getContext("2d");
-    const layer = dc.createImageData(diffuse.width, diffuse.height);
-    const colors = [null, [252,136,56,113], [24,204,242,113], [198,113,237,113]];
-    for (let i=0; i<mask.length; i++) if (mask[i]) layer.data.set(colors[mask[i]], i*4);
-    dc.putImageData(layer, 0, 0);
+    for (let j = lo; j < rows.length; j++) {
+      const [y, x, last, i] = rows[j];
+      if (y > maxY) break;
+      go.fillStyle = D.diffuse.regions[i].score > 0 ? "rgba(252,136,56,.44)" : "rgba(24,204,242,.44)";
+      go.fillRect(S.ox + (x-1)*S.k, S.oy + (H-y)*S.k, (last-x+1)*S.k, S.k);
+    }
   }
   function diffuseAt(p) {
     if (!S.deep || !p) return null;
@@ -116,19 +118,35 @@
   const picture = new Image();
   let loaded = false;
   picture.onload = () => { loaded = true; schedule(); };
+  picture.onerror = () => {
+    cimg.dataset.pending = "false";
+    $("tile-error").hidden = false;
+    $("tile-error").textContent = "Could not decode the overview. Regenerate this page from the FITS image.";
+  };
   picture.src = "data:image/png;base64," + D.picture.png;
   const toImg = (sx, sy) => [(sx - S.ox) / S.k + 0.5, H + 0.5 - (sy - S.oy) / S.k];
   const toScr = (x, y) => [(x - 0.5) * S.k + S.ox, (H + 0.5 - y) * S.k + S.oy];
-  const clampK = (k) => Math.min(128, Math.max(kFit * 0.5, k));
+  const clampK = (k) => Math.min(128, Math.max(Math.min(kFit * 0.5, 0.001 / dpr), k));
   function resize() {
     const r = vp.getBoundingClientRect();
+    const oldDpr = dpr, fitted = S.k === kFit;
     dpr = window.devicePixelRatio || 1;
     const nw = Math.max(1, Math.round(r.width)), nh = Math.max(1, Math.round(r.height));
     const first = vw === 0;
+    if (!first) { S.ox += (nw - vw) / 2; S.oy += (nh - vh) / 2; }
+    lastField = null;
     vw = nw; vh = nh;
     for (const c of [cimg, cov]) { c.width = Math.round(nw * dpr); c.height = Math.round(nh * dpr); }
     kFit = Math.min(vw / W, vh / H);
-    if (first) fit(); else schedule();
+    if (!first && oldDpr !== dpr) {
+      if (fitted) fit();
+      else centreOn(...toImg(vw/2, vh/2), S.k * oldDpr / dpr);
+    }
+    if (first) {
+      fit();
+      const p = D.display.center;
+      if (p || D.display.zoom) centreOn(...(p || [(W + 1)/2, (H + 1)/2]), (D.display.zoom || 1) / dpr);
+    } else schedule();
   }
   function fit() { S.k = kFit; S.ox = (vw - W * S.k) / 2; S.oy = (vh - H * S.k) / 2; schedule(); }
   function zoomAt(f, sx, sy) {
@@ -137,6 +155,10 @@
   }
   function centreOn(x, y, k) {
     S.k = clampK(k || S.k); S.ox = vw / 2 - (x - 0.5) * S.k; S.oy = vh / 2 - (H + 0.5 - y) * S.k; schedule();
+  }
+  function oneToOne() {
+    const [x,y] = toImg(vw/2, vh/2);
+    centreOn(x, y, 1 / dpr);
   }
   function schedule() { if (!pending) { pending = true; requestAnimationFrame(draw); } }
   // A layer decides what is drawn all the time; pins (saved reports) are few and always drawn, quietly.
@@ -161,27 +183,121 @@
     return reach;
   }
 
+  // Tiles are embedded PNGs. Only keep decoded images for the current
+  // viewport. Until they are ready, show the complete lower-resolution
+  // field, never an old tile from somewhere else or incidental blank data.
+  let decoded = new Map(), lastField = null;
+  const samples = new WeakMap();
+  // At or above 1:1, sample pixel centres by the very same inverse used for
+  // a click. Drawing each scaled image separately can move an interior pixel
+  // and leave a translucent seam between adjacent regions in WebKit.
+  function nearest(images, bin) {
+    const w = cimg.width, h = cimg.height, step = S.k * dpr;
+    const dest = gi.createImageData(w,h), out = new Uint32Array(dest.data.buffer);
+    const cols = new Int32Array(w), rows = new Int32Array(h);
+    for (let x=0; x<w; x++) {
+      const px = Math.floor((x+0.5 - S.ox*dpr) / step);
+      cols[x] = px < 0 || px >= W ? -1 : Math.floor(px/bin);
+    }
+    for (let y=0; y<h; y++) {
+      const py = H - Math.floor(H + 1 - (y+0.5 - S.oy*dpr) / step);
+      rows[y] = py < 0 || py >= H ? -1 : Math.floor(py/bin);
+    }
+    for (const [img, left, top] of images) {
+      const width = img.naturalWidth, height = img.naturalHeight;
+      let pixels = samples.get(img);
+      if (!pixels) {
+        const c = document.createElement("canvas");
+        c.width = width; c.height = height;
+        const g = c.getContext("2d", {willReadFrequently:true});
+        g.drawImage(img,0,0);
+        pixels = new Uint32Array(g.getImageData(0,0,width,height).data.buffer);
+        samples.set(img,pixels);
+        c.width = c.height = 0;
+      }
+      let a = Math.max(0, Math.floor(S.ox*dpr + left*bin*step) - 1);
+      let b = Math.min(w, Math.ceil(S.ox*dpr + (left+width)*bin*step) + 1);
+      while (a<b && cols[a]<left) a++;
+      while (b>a && (cols[b-1]<0 || cols[b-1]>=left+width)) b--;
+      if (a>=b) continue;
+      for (let y=0; y<h; y++) {
+        const row = rows[y]-top;
+        if (row<0 || row>=height) continue;
+        const k = row*width-left, destRow = y*w;
+        for (let x=a; x<b; x++) out[destRow+x] = pixels[k+cols[x]];
+      }
+    }
+    gi.putImageData(dest,0,0);
+  }
+  function drawField() {
+    let level = D.picture.overview;
+    for (const candidate of D.picture.levels) {
+      if (S.k * dpr * candidate.bin > 0.5) { level = candidate; break; }
+    }
+    const next = new Map(), draw = [];
+    let failed = false;
+    if (level.cells) {
+      const side = D.picture.tile, stride = side * S.k * level.bin;
+      const nx = Math.ceil(level.width / side), ny = Math.ceil(level.height / side);
+      const right = Math.min(nx, Math.ceil((vw - S.ox) / stride));
+      const bottom = Math.min(ny, Math.ceil((vh - S.oy) / stride));
+      for (let y = Math.max(0, Math.floor(-S.oy/stride)); y < bottom; y++) {
+        for (let x = Math.max(0, Math.floor(-S.ox/stride)); x < right; x++) {
+          const index = y*nx+x, key = level.bin + "/" + index;
+          let img = decoded.get(key);
+          if (!img) {
+            img = new Image();
+            img.onload = img.onerror = schedule;
+            img.src = "data:image/png;base64," + level.cells[index];
+          }
+          next.set(key,img);
+          if (img.complete && img.naturalWidth) draw.push([img,x*side,y*side]);
+          else if (img.complete) failed = true;
+        }
+      }
+    }
+    decoded = next;
+    $("tile-error").hidden = !failed;
+    if (failed) $("tile-error").textContent = "Could not decode a region. Showing the overview.";
+    const ready = level.cells && draw.length === next.size;
+    const bin = ready ? level.bin : D.picture.overview.bin;
+    const step = S.k * bin;
+    cimg.dataset.bin = bin;
+    cimg.dataset.pending = level.cells && !failed && !ready ? "true" : "false";
+    const key = [S.ox,S.oy,S.k,dpr,bin].join("/");
+    if (key === lastField) return;
+    const images = ready ? draw : [[picture,0,0]];
+    if (step*dpr >= 1) {
+      nearest(images,bin);
+      lastField = key;
+      return;
+    }
+    gi.clearRect(0,0,cimg.width/dpr,cimg.height/dpr);
+    gi.save();
+    gi.beginPath(); gi.rect(S.ox, S.oy, W*S.k, H*S.k); gi.clip();
+    gi.imageSmoothingEnabled = step * dpr < 1;
+    gi.imageSmoothingQuality = "high";
+    // Adjacent tiles share rounded device-space edges at fractional zoom.
+    // Never draw an averaged preview beneath a transparent FITS sample.
+    for (const [img,x,y] of images) {
+      const snap = (v) => Math.round(v*dpr)/dpr;
+      const x0 = snap(S.ox+x*step), y0 = snap(S.oy+y*step);
+      const x1 = snap(S.ox+(x+img.naturalWidth)*step), y1 = snap(S.oy+(y+img.naturalHeight)*step);
+      gi.drawImage(img,x0,y0,x1-x0,y1-y0);
+    }
+    gi.restore();
+    lastField = key;
+  }
+
   function draw() {
     pending = false;
     if (!vw) return;
-    gi.setTransform(1, 0, 0, 1, 0, 0); gi.clearRect(0, 0, cimg.width, cimg.height);
     if (loaded) {
-      // Only the part of the picture that is on the screen is drawn, from the blocks of the picture.
-      const ks = S.k * BIN, u0 = Math.max(0, (0 - S.ox) / ks), v0 = Math.max(0, (0 - S.oy) / ks);
-      const u1 = Math.min(D.picture.width, (vw - S.ox) / ks), v1 = Math.min(D.picture.height, (vh - S.oy) / ks);
-      if (u1 > u0 && v1 > v0) {
-        const su0 = Math.floor(u0), sv0 = Math.floor(v0), su1 = Math.ceil(u1), sv1 = Math.ceil(v1);
-        gi.setTransform(dpr, 0, 0, dpr, 0, 0);
-        gi.imageSmoothingEnabled = ks < 1;
-        gi.imageSmoothingQuality = "high";
-        gi.drawImage(picture, su0, sv0, su1 - su0, sv1 - sv0, S.ox + su0 * ks, S.oy + sv0 * ks, (su1 - su0) * ks, (sv1 - sv0) * ks);
-      }
+      gi.setTransform(dpr, 0, 0, dpr, 0, 0);
+      drawField();
     }
     go.setTransform(dpr, 0, 0, dpr, 0, 0); go.clearRect(0, 0, vw, vh);
-    if (loaded && S.deep) {
-      go.imageSmoothingEnabled = S.k * BIN < 1;
-      go.drawImage(diffuse, S.ox, S.oy, diffuse.width * BIN * S.k, diffuse.height * BIN * S.k);
-    }
+    if (loaded && S.deep) drawSpans();
     const [xa, ya] = toImg(-20, vh + 20), [xb, yb] = toImg(vw + 20, -20);
     const inBox = (m) => m.x >= xa && m.x <= xb && m.y >= ya && m.y <= yb;
     // On demand: the selection, the candidates of a tap, and everything within a few pixels of the pointer or the keyboard cursor, whatever the layers.
@@ -236,7 +352,8 @@
       }
     }
     cimg.classList.toggle("inv", S.inv);
-    $("zoomtext").textContent = (S.k >= 10 ? S.k.toFixed(0) : S.k >= 1 ? S.k.toFixed(1) : S.k.toFixed(2)) + "×";
+    const physical = S.k * dpr;
+    $("zoomtext").textContent = physical.toFixed(physical >= 10 ? 0 : physical >= 1 ? 1 : 2) + "×";
   }
 
   // ---- Choosing: a click, the keyboard cursor, a name. A click gives a pixel and the sources near it; it never picks one for you
@@ -327,7 +444,7 @@
     const v = valueAt(ix, iy);
     $("st-left").textContent = "X " + ix + "  Y " + iy + (v == null ? "" : "  value " + (isFinite(v) ? v.toPrecision(4) : "no data"));
   }
-  const leftText = () => { $("st-left").textContent = W + " × " + H + " px"; };
+  const leftText = () => { $("st-left").textContent = W + " × " + H + " px · " + D.display.stretch + (BIN > 1 ? " · bin " + BIN : ""); };
 
   // ---- Keyboard.
   vp.addEventListener("focus", () => { if (!S.kc) S.kc = { x: Math.round(W / 2), y: Math.round(H / 2) }; schedule(); });
@@ -355,6 +472,7 @@
     if (k === "+" || k === "=") return on(() => zoomAt(1.5, vw / 2, vh / 2));
     if (k === "-" || k === "_") return on(() => zoomAt(1 / 1.5, vw / 2, vh / 2));
     if (k === "0") return on(fit);
+    if (k === "1") return on(oneToOne);
     if (k === "]") return on(() => step(1));
     if (k === "[") return on(() => step(-1));
     if (k === "i" || k === "I") return on(() => toggle("inv"));
@@ -375,6 +493,7 @@
   $("b-in").onclick = () => zoomAt(1.5, vw / 2, vh / 2);
   $("b-out").onclick = () => zoomAt(1 / 1.5, vw / 2, vh / 2);
   $("b-fit").onclick = fit;
+  $("b-one").onclick = oneToOne;
   $("b-inv").onclick = () => toggle("inv");
   $("b-deep").onclick = () => { toggle("deep"); detail(); };
   $("b-det").onclick = () => toggle("det");
@@ -413,7 +532,7 @@
   function count(n, unit, plural = unit + "s") { return n + " " + (n === 1 ? unit : plural); }
   function list() {
     const nd = L.filter((m) => m.det).length;
-    $("count").textContent = found.length === L.length ? count(L.length, "mark") + " · " + count(nd,"detection") + " · " + count(L.length - nd,"catalogue or report entry","catalogue or report entries") : found.length + " of " + L.length + (found.length ? "" : " · no mark has this name");
+    $("count").textContent = D.detection_status && !L.length ? D.detection_status : found.length === L.length ? count(L.length, "mark") + " · " + count(nd,"detection") + " · " + count(L.length - nd,"catalogue or report entry","catalogue or report entries") : found.length + " of " + L.length + (found.length ? "" : " · no mark has this name");
     results.style.height = found.length * ROW + "px";
     const h = box.clientHeight || 300, a = Math.max(0, Math.floor(box.scrollTop / ROW) - 3), b = Math.min(found.length, Math.ceil((box.scrollTop + h) / ROW) + 3);
     const rows = [];
@@ -426,7 +545,7 @@
     }
     results.replaceChildren(...rows);
     if (active >= 0) { q.setAttribute("aria-activedescendant", "opt" + active); box.setAttribute("aria-activedescendant", "opt" + active); } else { q.removeAttribute("aria-activedescendant"); box.removeAttribute("aria-activedescendant"); }
-    $("listnote").textContent = found === L && L.length ? "Click a row or the image. S/N: signal to noise of the detection. Nearby entry: the catalogue entry it is matched to." : "";
+    $("listnote").textContent = D.detection_status && !L.length ? (D.notes.find(n => n.startsWith("Detection unavailable:")) || "Click a pixel to inspect the displayed plane. Use the science HDU for measurements.") : found === L && L.length ? "Click a row or the image. S/N: signal to noise of the detection. Nearby entry: the catalogue entry it is matched to." : "";
   }
   function listKey(e) {
     const last = found.length - 1;
@@ -607,7 +726,7 @@
         r.magnitude && r.magnitude.value != null ? ["Instrumental mag", Number(r.magnitude.value).toFixed(2) + " ± " + fx(r.magnitude.error, 2)] : null]));
       box.append(el("p", { class: "note", text: r.magnitude && r.magnitude.value != null ? "Flux is in image units. The magnitude uses the zero point of the header; it is not a catalogue magnitude." : "Flux is in image units. The header has no zero point, so there is no magnitude." }));
       if (r.flags && r.flags.length) box.append(el("p", { class: "note warn", text: "Flags: " + r.flags.join(", ") + "." }));
-    } else if (m.cls !== "p") {
+    } else if (m.cls !== "p" && !D.detection_status) {
       box.append(el("p", { class: "note", text: "No point detection of " + (D.catalogue.threshold_sigma || 5) + " σ or more at this position." }));
     }
     if (m.cls === "c" || (m.cls === "a" && !m.det)) {
@@ -672,7 +791,7 @@
       }
       box.append(tabs, el("div", { id: "tabpanel", role: "tabpanel", "aria-labelledby": "tab-" + S.tab }, S.tab === "cat" ? catalogueTab(m) : measureTab(m)));
       const edge = edgeNote(m.x, m.y); if (edge) notes.push(edge);
-      if (m.cls === "c") notes.push("Nothing was detected here at " + (D.catalogue.threshold_sigma || 5) + " σ. That does not mean nothing is there.");
+      if (m.cls === "c" && !D.detection_status) notes.push("Nothing was detected here at " + (D.catalogue.threshold_sigma || 5) + " σ. That does not mean nothing is there.");
     } else {
       box.append(measureTab({ r: {}, cls: "x", det: false, x: 0, y: 0, reports: [] }));
       const edge = edgeNote(S.pix.x, S.pix.y); if (edge) notes.push(edge);
@@ -709,11 +828,17 @@
   }
 
   // ---- Start.
+  const label = { DISPLAY: "Filtered · use HDU 1 for measurements", COVERAGE: "Exposure count", SOURCE: "Unfiltered input", STACK: "Stack · HDU 1 shows coverage" }[D.product];
+  if (typeof label === "string") {
+    $("product").textContent = label;
+    $("product").hidden = false;
+  }
   leftText();
   $("st-mid").textContent = SPP ? SPP + "″/px" : "scale unknown";
-  $("st-right").textContent = count(D.detections || 0, "detection");
+  $("st-right").textContent = D.detection_status || count(D.detections || 0, "detection");
   syncButtons();
   new ResizeObserver(resize).observe(vp);
+  window.addEventListener("resize", resize);
   new ResizeObserver(() => list()).observe(box);
   resize();
   // A single saved answer is the reason to open the viewer: show it at once.

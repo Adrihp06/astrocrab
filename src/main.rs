@@ -9,8 +9,8 @@ use astrocrab::table::{self, Given, List};
 use astrocrab::trace::{self, Attempt, Failure};
 use astrocrab::unknown::{self, Writer};
 use astrocrab::{
-    annotate, archive, bulk, check, compare, cutout, detect, doctor, identify, local, moving, past, registry, report,
-    samp, store, transits, view,
+    annotate, archive, bulk, check, compare, cutout, detect, doctor, identify, imaging, local, moving, past, registry,
+    report, samp, store, transits, view,
 };
 use chrono::{DateTime, Utc};
 use clap::{Args, Parser, Subcommand};
@@ -169,6 +169,10 @@ enum Command {
     )]
     #[command(allow_negative_numbers = true)]
     View(view::Options),
+    /// Align FITS exposures on the first frame and combine them. The second HDU records support per pixel
+    Stack(imaging::stack::Options),
+    /// Make a separate display FITS with noise-limited sharpening or Richardson-Lucy deconvolution
+    Restore(imaging::restore::Options),
     /// Check an image before trusting it: the FITS file, date, scale, WCS, stars, saturation and empty zones, and whether the
     /// WCS puts the stars where a reference catalogue does. Nothing is written and, without --online, nothing is asked.
     /// Exits with 0 if every check is ok, 2 for warnings, 3 if nothing is wrong but a check could not be evaluated, 4 for
@@ -340,6 +344,8 @@ fn main() -> ExitCode {
         Command::Identify(options) => identify::run(&options, cli.verbose),
         Command::Annotate(options) => annotate::run(&options, cli.verbose),
         Command::View(options) => view::run(&options, cli.verbose),
+        Command::Stack(options) => imaging::stack::run(&options, cli.verbose),
+        Command::Restore(options) => imaging::restore::run(&options, cli.verbose),
         Command::Doctor(options) => doctor::run(&options, cli.verbose),
         Command::Deep(options) => astrocrab::deep::run(&options, cli.verbose),
         Command::Photometry(options) => astrocrab::photometry::run(&options, cli.verbose),
@@ -814,6 +820,8 @@ async fn run(command: Command, verbose: bool) -> Result<ExitCode, String> {
         | Command::Cutout(_)
         | Command::Identify(_)
         | Command::Annotate(_)
+        | Command::Stack(_)
+        | Command::Restore(_)
         | Command::View(_)
         | Command::Doctor(_)
         | Command::Deep(_)

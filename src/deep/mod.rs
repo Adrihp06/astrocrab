@@ -187,6 +187,7 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
     let file = crabfits::open(&o.image).map_err(|e| format!("{}: {e}", o.image))?;
     let headers: Vec<_> = file.parts().iter().map(|p| p.header.clone()).collect();
     let mut img = detect::read_plane(file, o.part, o.plane, threads, Vec::new())?;
+    crate::fits::require_science(&img.header, &o.image)?;
     let (w, h) = (img.width, img.height);
     let sizes = o.widths(w.min(h))?;
     let largest = *sizes.last().ok_or("no usable width")?;

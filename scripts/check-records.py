@@ -119,6 +119,23 @@ def exercise(binary, base):
             for row, expected in zip(rows, [1.015, 1.0, 1.007, 0.752, 0.754], strict=True):
                 assert math.isclose(float(row["relative_flux"]), expected, abs_tol=0.00051)
             reject(d, ("points", 0, "relative_flux"), "unmeasured")
+    stack = report("stack", "night", "--combine", "clipped", "-o", "field.fits")
+    assert (stack["finite_pixels"], stack["full_support"]) == (43264, 28988)
+    assert [r["method"] for r in stack["inputs"]] == ["reference"] + ["wcs"] * 4
+    reject(stack, ("inputs", 1, "grid_error_px"), -1)
+    fit = report("stack", "night", "--align", "stars", "--combine", "clipped", "-o", "stars.fits")
+    second = fit["inputs"][1]
+    assert second["matches"] == 15 and second["rms_px"] < 0.02
+    assert all(abs(dx - expected) < 0.01 for dx, expected in zip(second["shift_px"], [-7, 4]))
+    reject(fit, ("inputs", 1, "applied_px"), [0])
+    for method, flags in [("unsharp", ["--amount", "0.6"]), ("rl", ["--iterations", "4"])]:
+        path = method + ".fits"
+        detail = report("restore", "field.fits", "--method", method, "--fwhm", "3", *flags, "-o", path)
+        assert detail["display_only"] and detail["unfiltered_hdu"] == 1
+        reject(detail, ("display_only",), False)
+        reject(detail, ("region",), [1, 1, 0, 0])
+        run("detect", path, "--part", "1")
+        run("view", path, "--part", "1", "--offline", "--no-open", "-o", method + ".html")
     report("moving", *files, accept=(0, 2))
     report("compare", files[0], files[1], accept=(0, 2, 4))
     report("compare", sky, sky, accept=(2, 4))

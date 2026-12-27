@@ -1,6 +1,6 @@
 //! Blink is display-only. Project the reference through both WCS solutions.
 //! The displayed mesh is checked against independent midpoint projections.
-use super::{App, Built, Color32, Level, Pos2, Shape, egui};
+use super::{App, Field, Pos2, Raster, Tiles, egui};
 use crabfits::Sky;
 use std::time::{Duration, Instant};
 
@@ -82,24 +82,10 @@ fn warp(from: &Sky, to: &Sky, size: (usize, usize), target: (usize, usize)) -> R
 
 pub(super) struct Blink {
     map: Warp,
-    texture: egui::TextureHandle,
+    tiles: Tiles,
     start: Instant,
     name: String,
     inverted: bool,
-    level: Level,
-    uv: Pos2,
-}
-
-fn dimensions(b: &Built) -> (usize, usize) {
-    let d = &b.data["picture"];
-    (d["width"].as_u64().unwrap() as usize, d["height"].as_u64().unwrap() as usize)
-}
-
-fn texture(b: &Built, level: Level, invert: bool) -> egui::ColorImage {
-    let (w, h) = dimensions(b);
-    level.image(w, h, |k| {
-        if !b.solid.is_empty() && !b.solid[k] { None } else { Some(if invert { 255 - b.grey[k] } else { b.grey[k] }) }
-    })
 }
 
 impl App {
@@ -118,18 +104,12 @@ impl App {
             let (name, b) = self.series.previous.as_ref().ok_or("Open a second frame first (Page Down or ]).")?;
             let a = b.image.as_ref().zip(self.built.image.as_ref()).ok_or("Both frames need a usable WCS.")?;
             let map = warp(a.0.sky(), a.1.sky(), (a.0.width as usize, a.0.height as usize), self.size())?;
-            let level = Level::at(self.view.zoom, b.bin, ctx.pixels_per_point());
-            let image = texture(b, level, self.invert);
-            let tex = ctx.load_texture("blink", image, level.options());
-            let (w, h) = dimensions(b);
             Ok(Blink {
                 map,
-                texture: tex,
+                tiles: Tiles::default(),
                 start: Instant::now(),
                 name: format!("{name} · HDU {} · Plane {}", b.part, b.plane),
                 inverted: self.invert,
-                level,
-                uv: level.uv(w, h).max,
             })
         })();
         match result {
@@ -158,25 +138,22 @@ impl App {
         if (elapsed / period) % 2 == 1 {
             return false;
         }
-        let level = Level::at(self.view.zoom, b.bin, ctx.pixels_per_point());
-        if blink.level != level || blink.inverted != self.invert {
-            blink.texture.set(texture(b, level, self.invert), level.options());
-            let (w, h) = dimensions(b);
-            blink.uv = level.uv(w, h).max;
+        if blink.inverted != self.invert {
+            blink.tiles.clear();
             blink.inverted = self.invert;
-            blink.level = level;
         }
-        let mut mesh = egui::Mesh::with_texture(blink.texture.id());
-        mesh.vertices.extend(blink.map.vertices.iter().map(|(xy, uv)| {
-            let (a, b) = self.view.to_screen(centre, *xy);
-            egui::epaint::Vertex {
-                pos: Pos2::new(a as f32, b as f32),
-                uv: Pos2::new(uv.x * blink.uv.x, uv.y * blink.uv.y),
-                color: Color32::WHITE,
-            }
-        }));
-        mesh.indices.clone_from(&blink.map.indices);
-        painter.add(Shape::mesh(mesh));
+        let Some(image) = &b.image else {
+            return false;
+        };
+        let raster = Raster {
+            pixels: &b.pixels,
+            w: image.width as usize,
+            h: image.height as usize,
+            bin: b.bin,
+            map: b.stats.mapping(self.stretch, self.inspect.range, self.contrast),
+        };
+        let field = Field { raster, invert: self.invert, diffuse: None };
+        blink.tiles.paint(painter, field, self.view, centre, &blink.map.vertices, &blink.map.indices);
         let p = painter.clip_rect().left_top() + egui::vec2(12., 10.);
         let galley = painter.layout_no_wrap(
             format!("Reference   {}", blink.name),
@@ -184,7 +161,7 @@ impl App {
             super::STRIP_TEXT,
         );
         painter.rect_filled(egui::Rect::from_min_size(p, galley.size()).expand(5.), 2., super::STRIP);
-        painter.galley(p, galley, Color32::WHITE);
+        painter.galley(p, galley, egui::Color32::WHITE);
         true
     }
 }

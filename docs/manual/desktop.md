@@ -38,6 +38,17 @@ A fresh query may give different results. To reopen your own catalogue answers, 
 [Legacy Surveys / D. Lang (Perimeter Institute)](https://www.legacysurvey.org/acknowledgment/) provided the image under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 `sky.fits` is a 256 × 256 pixel cutout from DR10 in the r band. Astrocrab adds the grey stretch, orange ring and label.
 
+## Recover visible detail
+
+1. Press **1** to see the original pixel grid. The initial preview is temporary. The full view loads visible regions as you zoom.
+2. Open **Display**. Try **Auto** for a planet or **ZScale** for a star field. A manual black or white limit gives a fixed scale. To repeat a DS9 view, use its linear cuts in the same units.
+3. For several comparable exposures, open the folder and use [Process → Stack](stack.html). Check the counts in HDU 1.
+4. For one image or a stack, use [Process → Detail](restore.html). Toggle the preview and inspect empty sky too. The filtered output carries its unfiltered samples in HDU 1.
+
+```sh
+astrocrab view sky.fits --center 50.263,34.660 --zoom 5 --stretch zscale --offline
+```
+
 ## Which download has the window
 
 | Download | Window |
@@ -142,7 +153,7 @@ distance of 1.4 arcseconds are two rows, not a join. See [identify](identify.htm
 | No window on a server or in CI | There is no display. Use `--no-open -o page.html` and open the file elsewhere. |
 | The file is refused | The FITS file cannot be read or has no image. Run `astrocrab doctor FILE` and `astrocrab image FILE`. |
 | The sky position is "not computed" | The WCS cannot be interpolated well enough or is missing. The viewer still shows pixels and detections. |
-| The window is slow with a very large image | The picture is shown in blocks above 16 megapixels. Use `--bin N` for a smaller page. |
+| The window is slow with a very large image | The plane is read into memory. Zoom uses visible tiles. Use `--bin N` only if you accept lower display resolution. |
 | Linux: the binary does not start | The gnu build needs glibc 2.35 or newer (Ubuntu 22.04 or later). On older systems use the musl download for the HTML page. |
 | Linux: "cannot open a window" | The window loads libX11, xkbcommon and OpenGL (or EGL) when it runs. Install them, or without a GPU use Mesa's software renderer. The static musl build cannot show windows. |
 
