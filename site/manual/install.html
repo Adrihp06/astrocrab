@@ -9,9 +9,9 @@
 <nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
 <a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
 <a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
-<div class="layout"><aside><strong>On this page</strong><a href="#choose-a-build">Choose a build</a><a href="#linux-and-macos">Linux and macOS</a><a href="#windows-x86_64">Windows x86_64</a><a href="#install-with-cargo">Install with Cargo</a><a href="#update-or-remove">Update or remove</a><a href="#build-a-checkout">Build a checkout</a></aside><main id="content"><p class="edition">Astrocrab 0.7.1-dev</p><p class="notice">Development manual for 0.7.1-dev. The public downloads are for 0.7.0. <a href="release-notes.html">Check which features need a local build</a>.</p><h1>Install &amp; update</h1>
+<div class="layout"><aside><strong>On this page</strong><a href="#choose-a-build">Choose a build</a><a href="#linux-and-macos">Linux and macOS</a><a href="#windows-x86_64">Windows x86_64</a><a href="#install-with-cargo">Install with Cargo</a><a href="#update-or-remove">Update or remove</a><a href="#build-a-checkout">Build a checkout</a></aside><main id="content"><p class="edition">Astrocrab 0.7.1</p><h1>Install &amp; update</h1>
 <h2 id="choose-a-build">Choose a build</h2>
-<p>The fastest route is a <a href="../index.html#start">prebuilt archive</a>. No compiler or Python is needed. There are seven archives for tag <code>v0.7.0</code>.
+<p>The fastest route is a <a href="../index.html#start">prebuilt archive</a>. No compiler or Python is needed. There are seven archives for tag <code>v0.7.1</code>.
 They hold the executable, README and licence in a named directory.</p>
 <div aria-label="Install &amp; update table 1" class="scroll" role="region" tabindex="0"><table>
 <thead>
@@ -61,7 +61,7 @@ build without a window. Review any existing executable at the destination before
     Darwin-arm64-*) target=aarch64-apple-darwin ;;
     *) echo "No archive for this platform" &gt;&amp;2; exit 1 ;;
   esac
-  base=https://github.com/Adrihp06/astrocrab/releases/download/v0.7.0
+  base=https://github.com/Adrihp06/astrocrab/releases/download/v0.7.1
   file=astrocrab-$target.tar.gz
   curl -fLO "$base/$file"
   curl -fLO "$base/SHA256SUMS"
@@ -83,7 +83,7 @@ astrocrab <span class="flag">--version</span>
 <h2 id="windows-x86_64">Windows x86_64</h2>
 <p>Use PowerShell in a new directory. This keeps the program in the extracted folder. Add that folder to your user Path in Environment Variables for future terminals.</p>
 <pre><code class="language-powershell">$ErrorActionPreference = 'Stop'
-$base = 'https://github.com/Adrihp06/astrocrab/releases/download/v0.7.0'
+$base = 'https://github.com/Adrihp06/astrocrab/releases/download/v0.7.1'
 $folder = 'astrocrab-x86_64-pc-windows-msvc'
 $file = "$folder.zip"
 Invoke-WebRequest "$base/$file" <span class="flag">-OutFile</span> $file
@@ -97,10 +97,10 @@ astrocrab <span class="flag">--version</span>
 </code></pre>
 <h2 id="install-with-cargo">Install with Cargo</h2>
 <p>With current stable Rust and Cargo, Git, a C/C++ toolchain and a working linker, run the pinned command below. Use build-essential on Debian, Xcode Command Line Tools on macOS or MSVC Build Tools and Windows SDK on Windows. Some native dependency builds may need CMake. SQLite is bundled. The first compilation downloads dependencies and takes longer than extracting an archive.</p>
-<pre><code class="language-sh">cargo install <span class="flag">--git</span> https://github.com/Adrihp06/astrocrab <span class="flag">--tag</span> v0.7.0 <span class="flag">--locked</span> <span class="flag">--features</span> desktop astrocrab
+<pre><code class="language-sh">cargo install <span class="flag">--git</span> https://github.com/Adrihp06/astrocrab <span class="flag">--tag</span> v0.7.1 <span class="flag">--locked</span> <span class="flag">--features</span> desktop astrocrab
 </code></pre>
 <p>That builds the desktop version, with the window of <code>astrocrab view</code>. On Debian and Ubuntu it needs <code>pkg-config</code>, <code>libxkbcommon-dev</code>, <code>libwayland-dev</code>, <code>libx11-dev</code>, <code>libxcursor-dev</code>, <code>libxi-dev</code>, <code>libxrandr-dev</code>, <code>libgl1-mesa-dev</code> and <code>libegl1-mesa-dev</code>. For terminals and servers, leave the feature out. Do not mix the two commands.</p>
-<pre><code class="language-sh">cargo install <span class="flag">--git</span> https://github.com/Adrihp06/astrocrab <span class="flag">--tag</span> v0.7.0 <span class="flag">--locked</span> astrocrab
+<pre><code class="language-sh">cargo install <span class="flag">--git</span> https://github.com/Adrihp06/astrocrab <span class="flag">--tag</span> v0.7.1 <span class="flag">--locked</span> astrocrab
 </code></pre>
 <p>Cargo normally puts the binary in <code>~/.cargo/bin</code>. No package named astrocrab was available from the crates.io sparse index, npm or PyPI in the 25 December 2026 check. Use the linked repository and verify the tag.</p>
 <h2 id="update-or-remove">Update or remove</h2>

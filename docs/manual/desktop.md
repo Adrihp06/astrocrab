@@ -58,7 +58,7 @@ astrocrab view sky.fits --center 50.263,34.660 --zoom 5 --stretch zscale --offli
 | Windows x86_64 | yes |
 | Linux x86_64 and ARM64, `unknown-linux-musl` | no: command line and HTML page only |
 
-`cargo install --git https://github.com/Adrihp06/astrocrab --tag v0.7.0 --locked --features desktop astrocrab` builds the desktop
+`cargo install --git https://github.com/Adrihp06/astrocrab --tag v0.7.1 --locked --features desktop astrocrab` builds the desktop
 version. The same command without `--features desktop` builds the version for servers. See [Install & update](install.html).
 Check what you have with `astrocrab view --help`.
 
@@ -161,4 +161,4 @@ Alternatives: the [browser page](view.html), [annotate](annotate.html) for a PNG
 
 ## Command help
 
-See the [view help](cli-view.html) captured from Astrocrab 0.7.0.
+See the [view help](cli-view.html) captured from Astrocrab 0.7.1.

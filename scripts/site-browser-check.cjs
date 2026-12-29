@@ -15,14 +15,8 @@ const SITE = path.resolve(__dirname, "../site");
 fs.mkdirSync(WORK, { recursive: true }); if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 const results = [];
 function ok(name, cond, info) { results.push({ name, pass: !!cond, info: info === undefined ? "" : String(info) }); console.log((cond ? "PASS " : "FAIL ") + name + (info ? " - " + info : "")); }
-const PAGES = ["index.html", "manual/index.html", "manual/install.html", "manual/guide.html", "manual/desktop.html", "manual/view-example.html",
-  "manual/release-notes.html", "manual/examples.html", "manual/compare.html", "manual/moving.html", "manual/doctor.html", "manual/identify.html",
-  "manual/annotate.html", "manual/interchange.html", "manual/view.html", "manual/readers.html", "manual/crabfits.html", "manual/cli.html",
-  "manual/stack.html", "manual/restore.html", "manual/cli-stack.html", "manual/cli-restore.html",
-  "manual/reader-latency.html", "manual/reader-methods.html", "manual/cli-identify.html",
-  "manual/night.html", "manual/series.html", "manual/epochs.html", "manual/investigate.html", "manual/photometry.html", "manual/deep.html",
-  "manual/science-validation.html", "manual/science-controls.html", "manual/cli-photometry.html", "manual/cli-investigate.html", "manual/cli-deep.html",
-  "manual/cli-view.html", "manual/cli-samp-table.html", "manual/workflow.html"];
+const PAGES = ["index.html", ...fs.readdirSync(path.join(SITE, "manual"))
+  .filter(name => name.endsWith(".html")).sort().map(name => "manual/" + name)];
 const WIDTHS = [360, 768, 1280];
 (async () => {
   const py = spawn("python3", ["-u", "-m", "http.server", "0", "--bind", "127.0.0.1", "--directory", SITE], { stdio: ["ignore", "pipe", "pipe"] });
@@ -60,7 +54,7 @@ const WIDTHS = [360, 768, 1280];
     const btn = page.locator("#first button", { hasText: "Copy" });
     if (await btn.count()) { await btn.first().click(); ok("copy button copies the view command", (await page.evaluate(() => navigator.clipboard.readText())).trim() === "astrocrab view sky.fits"); } else ok("copy button present", false);
     for (const href of ["manual/guide.html", "manual/desktop.html", "manual/release-notes.html"]) ok("home links " + href, (await page.locator(`a[href="${href}"]`).count()) > 0);
-    ok("seven download links", (await page.locator('#start a[href*="/releases/download/v0.7.0/astrocrab-"]').count()) === 7);
+    ok("seven download links", (await page.locator('#start a[href*="/releases/download/v0.7.1/astrocrab-"]').count()) === 7);
     ok("cargo desktop and server commands", /--features desktop astrocrab/.test(await page.locator("#start").innerText()) && (await page.locator("#start pre code").allInnerTexts()).some((t) => t.includes("--locked astrocrab") && !t.includes("desktop")));
     await page.goto(base + "manual/view-example.html");
     await page.click("text=Open the offline view of sky.fits");

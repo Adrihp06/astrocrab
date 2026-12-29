@@ -9,7 +9,7 @@
 <nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
 <a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
 <a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
-<div class="layout"><aside><strong>On this page</strong><a href="#checks-and-timings">Checks and timings</a><a href="#diffuse-light-on-one-frame">Diffuse light on one frame</a></aside><main id="content"><p class="edition">Astrocrab 0.7.1-dev</p><p class="notice">Development manual for 0.7.1-dev. The public downloads are for 0.7.0. <a href="release-notes.html">Check which features need a local build</a>.</p><h1>Blink, measure and save</h1>
+<div class="layout"><aside><strong>On this page</strong><a href="#checks-and-timings">Checks and timings</a><a href="#diffuse-light-on-one-frame">Diffuse light on one frame</a></aside><main id="content"><p class="edition">Astrocrab 0.7.1</p><h1>Blink, measure and save</h1>
 <p>Use a desktop build. Start with a directory of calibrated images with celestial WCS.</p>
 <pre><code class="language-sh">astrocrab view night/ <span class="flag">--window</span> <span class="flag">--offline</span>
 astrocrab view cube.fits <span class="flag">--part</span> 1 <span class="flag">--plane</span> 2 <span class="flag">--window</span>
@@ -169,7 +169,7 @@ outside the steady-state figure. No change to a fresh read is inferred. Page all
 </tr>
 </tbody>
 </table></div>
-<p>See <a href="https://github.com/Adrihp06/astrocrab/tree/v0.7.0/docs/series-data">measurements</a> and <a href="reader-latency.html">reader controls</a>. The scripts in <code>scripts/reader-ab/</code> give the
+<p>See <a href="https://github.com/Adrihp06/astrocrab/tree/v0.7.1/docs/series-data">measurements</a> and <a href="reader-latency.html">reader controls</a>. The scripts in <code>scripts/reader-ab/</code> give the
 required arguments at the top. Run <code>session.py</code>, <code>window.py</code>, <code>pointer.py</code> and <code>paint.py</code> in a fresh virtual X display without a
 window manager. <code>pair.py</code> takes the release build of the reader-ab harness. No timing is a test assertion. These measurements
 do not establish GPU performance or desktop behaviour on other operating systems.</p>

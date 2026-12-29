@@ -14,7 +14,7 @@ static downloads and CGI disabled. Preserve the font licences and credit.
 For a public deployment, build the release being published and verify its archives against SHA256SUMS. Run
 `ASTROCRAB=/absolute/path/to/astrocrab sh scripts/check-site.sh`
 with Python 3. The reference CSV comes from a Linux x86_64 build. The offline checks validate the structure of the download links.
-Before deploying, confirm the seven archives and `SHA256SUMS` with `gh release view v0.7.0`, request the URLs listed by
+Before deploying, confirm the seven archives and `SHA256SUMS` with `gh release view v0.7.1`, request the URLs listed by
 `scripts/check-manual.py --urls` and verify the downloads against the published sums.
 Batch uses a header-only input in this test to avoid catalogue traffic.
 For independent checks from site/, use TOPCAT's bundled STILTS and Astropy
@@ -97,7 +97,7 @@ home tutorial and docs/manual/workflow.md together. Results can change.
 
 ## Browser checks
 
-`scripts/site-browser-check.cjs` serves `site/` on 127.0.0.1 and drives Chromium at 360, 768 and 1280 pixels over 24 pages. It checks
+`scripts/site-browser-check.cjs` serves `site/` on 127.0.0.1 and drives Chromium at 360, 768 and 1280 pixels on the home page and every manual page. It checks
 accessibility with axe (WCAG 2 A and AA and best practice), upright text, horizontal overflow, console errors, requests outside the local
 server, the copy button, the seven download links, the offline example and its policy. See its header for the variables. It needs Playwright core, an
 axe-core build and a Chromium that you point it at.

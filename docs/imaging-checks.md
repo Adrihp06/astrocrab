@@ -1,6 +1,6 @@
 # Image display and processing checks
 
-Use a development build for these checks. All image processing runs locally. The examples below use the repository root as the working directory. Pick a new scratch directory on a volume with enough space.
+Use a local build from this checkout for these checks. All image processing runs locally. The examples below use the repository root as the working directory. Pick a new scratch directory on a volume with enough space.
 
 ```sh
 cargo build --release --locked --features desktop

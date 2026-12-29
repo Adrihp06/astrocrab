@@ -58,6 +58,7 @@ pub(super) struct Opening {
     preview: Option<(egui::TextureHandle, usize, usize)>,
     app: Option<App>,
     plan: Option<super::series::Plan>,
+    check_frame: bool,
 }
 
 impl Opening {
@@ -96,7 +97,19 @@ impl Opening {
                 post(Update::Ready(build(&input, verbose, false, Some(&show)).map(Box::new)));
             })
             .map_err(|e| format!("could not start reading {}: {e}", o.image))?;
-        Ok(Self { options: o.clone(), verbose, start, updates, context, error, preview: None, app: None, plan: None })
+        let check_frame = o.offline && o.window && std::env::var("ASTROCRAB_CHECK_FRAMEBUFFER").as_deref() == Ok("1");
+        Ok(Self {
+            options: o.clone(),
+            verbose,
+            start,
+            updates,
+            context,
+            error,
+            preview: None,
+            app: None,
+            plan: None,
+            check_frame,
+        })
     }
 
     pub(super) fn attach(&self, ctx: &egui::Context) {
@@ -180,6 +193,32 @@ impl eframe::App for Opening {
         }
         if let Some(app) = &mut self.app {
             app.ui(ui, frame);
+            if std::mem::take(&mut self.check_frame) {
+                // Release check for hosts without X11. Only inspect the
+                // application's own framebuffer, never the desktop or a file.
+                let error = self.error.clone();
+                let window = ctx.clone();
+                ctx.request_screenshot(move |image| {
+                    let [w, h] = image.resolution();
+                    let mut greys = [false; 256];
+                    for y in h / 4..h * 3 / 4 {
+                        for x in w / 5..w / 2 {
+                            let p = image[(x, y)];
+                            if p.r() == p.g() && p.g() == p.b() {
+                                greys[usize::from(p.r())] = true;
+                            }
+                        }
+                    }
+                    let count = greys.into_iter().filter(|v| *v).count();
+                    if w < 500 || h < 300 || count < 48 {
+                        let _ = error.set(format!("incomplete image on {w} x {h} framebuffer ({count} levels)"));
+                    } else {
+                        eprintln!("Verified native frame {w} x {h}, {count} grey levels");
+                    }
+                    window.send_viewport_cmd(egui::ViewportCommand::Close);
+                    window.request_repaint();
+                });
+            }
         } else if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         } else {

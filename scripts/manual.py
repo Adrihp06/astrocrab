@@ -22,7 +22,7 @@ repo = "https://github.com/Adrihp06/astrocrab"
 VERSION = tomllib.loads((root / "Cargo.toml").read_text())["package"]["version"]
 # Existing download and repository links must resolve on a public tag.
 DEVELOPMENT = "-" in VERSION
-PUBLISHED = "0.7.0" if DEVELOPMENT else VERSION
+PUBLISHED = "0.7.1" if DEVELOPMENT else VERSION
 TAG = "v" + PUBLISHED
 
 

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Release notes 0.7.1-dev — Astrocrab manual</title>
+<title>Release notes 0.7.1 — Astrocrab manual</title>
 <link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
 <script defer src="../app.js"></script></head>
 <body class="manual" id="top">
@@ -9,19 +9,18 @@
 <nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
 <a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
 <a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
-<div class="layout"><aside><strong>On this page</strong><a href="#071-dev-local-build">0.7.1-dev · Local build</a><a href="#070-published-version">0.7.0 · Published version</a><a href="#from-an-image-to-a-series">From an image to a series</a><a href="#position-and-image-quality">Position and image quality</a><a href="#what-to-check-before-reporting-a-candidate">What to check before reporting a candidate</a><a href="#integrations-and-requirements">Integrations and requirements</a><a href="#updating-from-063">Updating from 0.6.3</a></aside><main id="content"><p class="edition">Astrocrab 0.7.1-dev</p><p class="notice">Development manual for 0.7.1-dev. The public downloads are for 0.7.0. <a href="release-notes.html">Check which features need a local build</a>.</p><h1>Release notes 0.7.1-dev</h1>
-<h2 id="071-dev-local-build">0.7.1-dev · Local build</h2>
-<p>Build the working tree with <code>cargo build --release --locked --features desktop</code>. Use <code>target/release/astrocrab</code>
-for these examples. Without <code>desktop</code>, both processing commands and the offline browser export are available.</p>
+<div class="layout"><aside><strong>On this page</strong><a href="#071-image-detail-and-stacking">0.7.1 · Image detail and stacking</a><a href="#070-observing-runs">0.7.0 · Observing runs</a><a href="#from-an-image-to-a-series">From an image to a series</a><a href="#position-and-image-quality">Position and image quality</a><a href="#what-to-check-before-reporting-a-candidate">What to check before reporting a candidate</a><a href="#integrations-and-requirements">Integrations and requirements</a><a href="#updating-from-063">Updating from 0.6.3</a></aside><main id="content"><p class="edition">Astrocrab 0.7.1</p><h1>Release notes 0.7.1</h1>
+<h2 id="071-image-detail-and-stacking">0.7.1 · Image detail and stacking</h2>
+<p>Use the <a href="install.html">desktop build</a> for the window. Both builds support stacking, restoration and offline HTML export.</p>
 <ul>
 <li><a href="desktop.html">View</a> keeps original pixels when you zoom, offers ZScale and manual limits, and adapts Auto to a bright disk.</li>
 <li><a href="stack.html">Stack</a> aligns a sequence, combines exposures and writes the number of contributing samples at every position.</li>
 <li><a href="restore.html">Restore</a> previews an unsharp mask or damped Richardson–Lucy and keeps unfiltered samples in a second HDU.</li>
 </ul>
-<h2 id="070-published-version">0.7.0 · Published version</h2>
+<h2 id="070-observing-runs">0.7.0 · Observing runs</h2>
 <p>Astrocrab 0.7.0 adds three local commands for working with an observing run. Start with the <a href="night.html">five-frame exercise</a>. It takes a star from a missing catalogue entry to a measured change in brightness.</p>
 <h2 id="from-an-image-to-a-series">From an image to a series</h2>
-<div aria-label="Release notes 0.7.1-dev table 1" class="scroll" role="region" tabindex="0"><table>
+<div aria-label="Release notes 0.7.1 table 1" class="scroll" role="region" tabindex="0"><table>
 <thead>
 <tr>
 <th>Question</th>

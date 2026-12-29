@@ -17,9 +17,8 @@ Inspect a FITS image, check sources against public catalogues and follow changes
 
 [Manual](https://astrocrab.adrihp.dev/manual/) · [Downloads](https://astrocrab.adrihp.dev/) · [Five-frame exercise](https://astrocrab.adrihp.dev/manual/night) · [Build the manual](docs/site.md)
 
-The development build adds [full-resolution viewing](docs/view-native.md), [image stacking](docs/stack.md)
+Version 0.7.1 adds [full-resolution viewing](docs/view-native.md), [image stacking](docs/stack.md)
 and [noise-controlled detail filters](docs/restore.md). Build this checkout with `cargo build --release --locked --features desktop`.
-The published downloads still contain 0.7.0.
 
 In 0.7.0 you can [blink a series](docs/series.md), [check a candidate](docs/investigate.md),
 [measure changes in brightness](docs/photometry.md) and [look for faint diffuse light](docs/deep.md).
