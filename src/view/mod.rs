@@ -928,7 +928,9 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
     }
     #[cfg(feature = "desktop")]
     if !to_html {
-        match native::unavailable(desktop) {
+        // Requiring a window does not grant permission to open one in CI.
+        // Only the explicit --window switch opts into that behaviour.
+        match native::unavailable(o.window) {
             None => return native::open(o, verbose),
             Some(why) if desktop => return Err(format!("--window: no window, because {why}")),
             Some(why) => eprintln!("No window, because {why}. Writing the HTML page instead."),

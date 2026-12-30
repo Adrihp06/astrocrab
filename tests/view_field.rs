@@ -171,7 +171,10 @@ fn a_group_of_catalogues_must_never_be_reduced_to_its_first_input() {
     assert!(!dir.0.join("short.html").exists());
     let r = dir.call(&["view", "image.fits", "--catalogue", "test.csv", "--catalogue", "other.csv"]);
     assert!(!r.status.success());
-    assert!(String::from_utf8_lossy(&r.stderr).contains("--window"));
+    let reason = String::from_utf8_lossy(&r.stderr);
+    assert!(reason.contains("--window"), "{reason}");
+    #[cfg(feature = "desktop")]
+    assert!(reason.contains("this is CI"), "{reason}");
 }
 
 #[test]

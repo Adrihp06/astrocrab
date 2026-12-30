@@ -88,7 +88,8 @@ fn catalogues_can_contribute_to_one_position_without_agreeing_on_a_redshift() {
 fn documented_local_review_exposes_the_same_next_step_in_text_and_json() {
     let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("host-example");
     std::fs::create_dir_all(&dir).unwrap();
-    let mut examples = include_str!("../docs/host.md").split("```json\n").skip(1);
+    let document = include_str!("../docs/host.md").replace("\r\n", "\n");
+    let mut examples = document.split("```json\n").skip(1);
     for file in ["answer.json", "limits.json"] {
         let (body, _) = examples.next().unwrap().split_once("```").unwrap();
         std::fs::write(dir.join(file), body).unwrap();
