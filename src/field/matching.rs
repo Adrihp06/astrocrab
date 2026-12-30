@@ -137,7 +137,7 @@ pub(super) fn associate(
             d.matches.push(Association {
                 record_id: record.id,
                 offset_arcsec: offset,
-                sigma: (error > 0. && d.extrapolated != Some(true)).then(|| offset / error),
+                sigma: if error > 0. && d.extrapolated != Some(true) { Some(offset / error) } else { None },
                 nearest: false,
                 mutual: false,
                 shared: false,

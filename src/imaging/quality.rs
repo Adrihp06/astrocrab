@@ -174,5 +174,5 @@ pub(super) fn edge_score(p: &[f32], w: usize, level: (f64, f64)) -> Option<f64> 
             *previous = level;
         }
     }
-    (signal > 0. && grad > 0. && count >= 16).then(|| grad / signal)
+    if signal > 0. && grad > 0. && count >= 16 { Some(grad / signal) } else { None }
 }
