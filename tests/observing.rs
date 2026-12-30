@@ -640,3 +640,297 @@ fn a_non_degree_sky_axis_is_never_used_for_positions() {
     assert!(v.to_string().contains("CUNIT1"));
     assert!(crabfits::open(dir.join("mask.fits")).unwrap().sky(0).is_err());
 }
+
+fn raster(dir: &Path, file: &str, part: usize) -> Vec<f32> {
+    let f = crabfits::open(dir.join(file)).unwrap();
+    f.image(part).unwrap().region(&[0..SIZE, 0..SIZE]).unwrap()
+}
+
+#[test]
+fn joint_search_matches_the_saved_stack_only_and_counts_independent_coverage() {
+    let dir = temp("joint");
+    sequence(&dir, 4, |_, f| {
+        f.extra.push("FILTER  = 'r'".into());
+        f.extra.push("MAGZERO = 25.".into());
+        f.add(14., 21., 0.92, 8.);
+        f.add(-20., -22., -0.8, 9.);
+    });
+    let old = std::fs::read(dir.join("e0.fits")).unwrap();
+    std::fs::copy(dir.join("e0.fits"), dir.join("e4.fits")).unwrap();
+    let v = run(
+        &dir,
+        "deep",
+        &[
+            ".",
+            "--coadd",
+            "combined.fits",
+            "--report",
+            "deep.json",
+            "--depth-map",
+            "depth.fits",
+            "--aperture-px",
+            "6",
+            "--sky-map",
+            "sky.fits",
+            "--mesh-size",
+            "42",
+            "--multiscale-sky",
+        ],
+        0,
+    );
+    assert_eq!(v["image"]["file"], "combined.fits");
+    assert_eq!(v["image"]["sha256"].as_str().unwrap().len(), 64);
+    assert_eq!(v["joint"]["used"], 4);
+    assert_eq!(v["joint"]["groups"], json!([2, 2]));
+    assert_eq!(v["joint"]["frames"][4]["counts_for_repetition"], false);
+    assert_eq!(v["sky_scales"]["grids"].as_array().unwrap().len(), 3);
+    assert!(v["depth"]["sky_boxes"].as_u64().unwrap() > 500);
+    let at = raster(&dir, "combined.fits", 1);
+    assert_eq!(at[90 * SIZE + 90], 4.);
+    assert_eq!(at[90 * SIZE], 3.);
+    let diff = &v["regions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["sign"] == "positive" && (number(&r["x"]) - 110.).hypot(number(&r["y"]) - 117.) < 7.)
+        .expect("repeat source");
+    assert!(
+        v["joint"]["regions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["region_id"] == diff["id"] && r["same_sign"] == true && r["split_test"] == "detected_in_both")
+    );
+    assert_eq!(old, std::fs::read(dir.join("e0.fits")).unwrap());
+    assert!(
+        cli(&dir, "view", &["combined.fits", "--no-open", "--deep", "deep.json", "-o", "joint.html"]).status.success()
+    );
+    let page = std::fs::read_to_string(dir.join("joint.html")).unwrap();
+    assert!(page.contains("\"split\":\"Peak seen in both groups\""));
+    assert!(!page.contains("e0.fits"));
+    assert!(!cli(&dir, "view", &["e0.fits", "--no-open", "--deep", "deep.json", "-o", "wrong.html"]).status.success());
+    let unsaved = run(&dir, "deep", &["e1.fits", "--add", "e2.fits", "--report", "noimage.json"], 0);
+    assert!(unsaved["image"]["sha256"].is_null());
+    failed(
+        &dir,
+        "view",
+        &["e1.fits", "--deep", "noimage.json", "--no-open", "-o", "wrong-unsaved.html"],
+        "in-memory coadd",
+    );
+    for name in ["depth.fits", "sky.fits"] {
+        failed(&dir, "deep", &[name], "Diagnostic map");
+    }
+}
+
+#[test]
+fn deep_rejects_repeated_exposures_and_inconsistent_metadata() {
+    let dir = temp("joint-errors");
+    sequence(&dir, 4, |k, f| {
+        f.extra.push(format!("FILTER  = '{}'", if k == 3 { "g" } else { "r" }));
+        if k == 1 {
+            f.epoch = None;
+        }
+        if k == 2 {
+            f.extra.push("MAGZERO = 24.".into());
+        }
+    });
+    failed(&dir, "deep", &["e0.fits", "--add", "e0.fits"], "same_file");
+    failed(&dir, "deep", &["e0.fits", "--add", "e1.fits"], "unknown_time");
+    failed(&dir, "deep", &["e0.fits", "--add", "e2.fits"], "zero points");
+    failed(&dir, "deep", &["e0.fits", "--add", "e3.fits"], "different filter");
+    failed(&dir, "deep", &["e0.fits", "--depth-map", "d.fits"], "zero point");
+    failed(&dir, "deep", &["e2.fits", "--depth-map", "d.fits", "--aperture-px", "64"], "24 complete");
+    failed(&dir, "deep", &["e0.fits", "--map", "d.fits", "--sky-map", "./d.fits"], "separate names");
+    failed(&dir, "deep", &["e0.fits", "--stream-map", "d.fits", "--streams", "--stream-width", "4"], "odd");
+    failed(&dir, "deep", &["e0.fits", "--coadd", "d.fits"], "folder");
+    assert!(!dir.join("d.fits").exists());
+}
+
+#[test]
+fn signed_ridges_are_localised_on_both_axes_and_in_the_diagonal() {
+    for (label, a, b) in [("horizontal", 1., 0.), ("vertical", 0., 1.), ("diagonal", 1., 1.), ("steep", -0.5, 1.)] {
+        let dir = temp(label);
+        let mut f = Frame::new(0, 0.);
+        for (i, p) in f.pixels.iter_mut().enumerate() {
+            let (x, y) = ((i % SIZE + 1) as f64 - 96., (i / SIZE + 1) as f64 - 96.);
+            let (s, t) = (x * a + y * b, y * a - x * b);
+            if s.abs() < 40. && (t.abs() - 30.).abs() <= 2.5 {
+                *p += 1.8 * t.signum() as f32;
+            }
+        }
+        f.write(&dir.join("image.fits"));
+        let v = run(&dir, "deep", &["image.fits", "--streams", "--stream-map", "ridge.fits", "--sky-level", "200"], 0);
+        let map = raster(&dir, "ridge.fits", 0);
+        let rows = v["streams"]["segments"].as_array().unwrap();
+        assert_eq!(v["streams"]["filters"].as_array().unwrap().len(), 16);
+        for sign in [1., -1.] {
+            let hit = rows
+                .iter()
+                .find(|r| {
+                    let x = number(&r["x"]) - 96.;
+                    let y = number(&r["y"]) - 96.;
+                    let theta = number(&r["angle_ccw_from_x_deg"]).to_radians();
+                    (a * theta.sin() - b * theta.cos()).abs() < 0.2
+                        && (y * a - x * b - sign * 30.).abs() <= 4.
+                        && sign * number(&r["score"]) > 5.
+                })
+                .unwrap_or_else(|| panic!("{label} {rows:?}"));
+            let at = (number(&hit["y"]) as usize - 1) * SIZE + number(&hit["x"]) as usize - 1;
+            assert_eq!(map[at], number(&hit["score"]) as f32);
+        }
+    }
+}
+
+#[test]
+fn halo_fits_remove_the_measured_wings_and_leave_masked_cores_unsupported() {
+    let dir = temp("halos");
+    let mut f = Frame::new(0, 0.);
+    f.add(0., 0., 60., 10.);
+    f.write(&dir.join("h.fits"));
+    let original = raster(&dir, "h.fits", 0);
+    std::fs::write(dir.join("stars.csv"), "x,y,core,radius\n96,96,6,40\n").unwrap();
+    let v = run(
+        &dir,
+        "deep",
+        &["h.fits", "--halo-stars", "stars.csv", "--halo-model", "hmodel.fits", "--map", "class.fits"],
+        0,
+    );
+    let halo = raster(&dir, "hmodel.fits", 0);
+    let centre = 95 * SIZE + 95;
+    assert_eq!(v["halos"]["incomplete_profiles"], 0);
+    assert!(halo[centre].is_nan());
+    assert_eq!(raster(&dir, "class.fits", 0)[centre], 255.);
+    assert!(halo[centre + 15] > 15.);
+    assert_eq!(halo[centre + 41], 0.);
+    assert_eq!(original, raster(&dir, "h.fits", 0));
+    std::fs::write(dir.join("stars.csv"), "x,y,core,radius\nNaN,2,6,40\n").unwrap();
+    failed(&dir, "deep", &["h.fits", "--halo-stars", "stars.csv"], "centres inside");
+}
+
+#[test]
+fn injection_controls_are_separate_reproducible_and_bound_to_the_actual_count() {
+    let dir = temp("recover");
+    Frame::new(1, 0.).write(&dir.join("f.fits"));
+    let before = run(&dir, "deep", &["f.fits", "--scales", "9,17"], 0);
+    let args = ["f.fits", "--scales", "9,17", "--inject", "12", "--seed", "32"];
+    let result = run(&dir, "deep", &args, 0);
+    let mut again = args.to_vec();
+    again.extend(["--threads", "3", "--json"]);
+    let parallel: Value = serde_json::from_slice(&cli(&dir, "deep", &again).stdout).unwrap();
+    assert_eq!(parallel, result);
+    assert_eq!(before["regions"], result["regions"]);
+    assert_eq!(before["background"], result["background"]);
+    let test = &result["injections"];
+    assert_eq!(test["placed"], 12);
+    assert!(test["recovered"].as_u64().unwrap() > 2);
+    let ids = test["trial"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|r| r["trial_region"].as_u64())
+        .collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(ids.len(), test["recovered"].as_u64().unwrap() as usize);
+}
+
+#[test]
+fn a_single_frame_feature_is_not_repeated_just_because_both_sums_are_positive() {
+    let dir = temp("joint-negative-control");
+    sequence(&dir, 4, |k, f| {
+        f.extra.push("FILTER  = 'r'".into());
+        f.add(0., 0., if k == 0 { 4.0 } else { 0.12 }, 10.);
+    });
+    let r = run(&dir, "deep", &[".", "--sky-level", "200", "--scales", "9,17"], 0);
+    let at = r["regions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["sign"] == "positive" && (number(&r["x"]) - 96.).hypot(number(&r["y"]) - 96.) < 10.)
+        .unwrap();
+    let test = r["joint"]["regions"].as_array().unwrap().iter().find(|r| r["region_id"] == at["id"]).unwrap();
+    assert_eq!(test["same_sign"], true);
+    assert_eq!(test["split_test"], "not_repeated");
+    assert_eq!(test["peak_in_group_footprint"], json!([true, false]));
+}
+
+#[test]
+fn joint_scales_flux_before_weighting_and_keeps_the_input_reference() {
+    let dir = temp("joint-gain");
+    sequence(&dir, 4, |k, f| {
+        f.extra.push("FILTER  = 'r'".into());
+        f.extra.push(format!("MAGZP   = {}", if k % 2 == 0 { 25. } else { 25. + 2.5 * 2f64.log10() }));
+        f.add(0., 0., 2., 8.);
+        if k % 2 == 1 {
+            for v in &mut f.pixels {
+                *v *= 2.;
+            }
+        }
+    });
+    let r = run(
+        &dir,
+        "deep",
+        &["e2.fits", "--add", "e1.fits", "--add", "e3.fits", "--add", "e0.fits", "--coadd", "blend.fits"],
+        0,
+    );
+    assert_eq!(r["joint"]["reference"], 1);
+    assert_eq!(r["joint"]["frames"][0]["file"], "e2.fits");
+    assert!((number(&r["joint"]["frames"][1]["joint"]["gain"]) - 0.5).abs() < 1e-8);
+    let s0 = number(&r["joint"]["frames"][0]["joint"]["sigma"]);
+    let s1 = number(&r["joint"]["frames"][1]["joint"]["sigma"]);
+    assert!((s0 / s1 - 1.).abs() < 0.1);
+    let hdr = crabfits::open(dir.join("blend.fits")).unwrap();
+    assert_eq!(hdr.parts()[0].header.float("CRPIX1").unwrap(), Some(89.));
+    assert_eq!(hdr.parts()[0].header.float("MAGZP").unwrap(), Some(25.));
+    assert!(!hdr.parts()[0].header.has("DATE-OBS"));
+}
+
+#[test]
+fn saturation_is_dilated_before_resampling_and_unknown_bands_are_refused() {
+    let dir = temp("joint-saturated");
+    sequence(&dir, 4, |k, f| {
+        f.extra.push("FILTER  = 'r'".into());
+        if k == 1 {
+            f.pixels[95 * SIZE + 95 + 9] = 20_000.;
+        }
+    });
+    let r = run(&dir, "deep", &[".", "--grow-mask", "2", "--coadd", "blend.fits"], 0);
+    assert_eq!(r["joint"]["frames"][1]["joint"]["saturation_masked"], 25);
+    let counts = raster(&dir, "blend.fits", 1);
+    let idx = 95 * SIZE + 95;
+    assert_eq!(counts[idx], 3.);
+    assert_eq!(counts[idx + 2 * SIZE - 2], 3.);
+    assert_eq!(counts[idx + 3], 4.);
+    sequence(&dir, 2, |_, f| f.extra.push("FILTER  = 'UNKNOWN'".into()));
+    failed(&dir, "deep", &["e0.fits", "--add", "e1.fits"], "requires a filter");
+}
+
+#[test]
+fn masked_split_peak_is_untested_instead_of_a_negative_result() {
+    let dir = temp("joint-masked");
+    let mut a = Frame::new(0, 0.);
+    let mut b = Frame::new(1, 0.);
+    for frame in [&mut a, &mut b] {
+        frame.extra.push("FILTER  = 'r'".into());
+        frame.add(0., 0., 1.6, 6.);
+    }
+    for y in 90..=100 {
+        for x in 90..=100 {
+            let i = y * SIZE + x;
+            // Hide the central pixels in each split. The coadd is identical
+            // to the original field. Neither split can test its peak.
+            a.pixels[i] += 14.;
+            b.pixels[i] -= 14.;
+        }
+    }
+    a.write(&dir.join("a.fits"));
+    b.write(&dir.join("b.fits"));
+    let v = run(&dir, "deep", &[".", "--sky-level", "200", "--scales", "9,17"], 0);
+    let at = v["regions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["sign"] == "positive" && (number(&r["x"]) - 96.).hypot(number(&r["y"]) - 96.) < 10.)
+        .unwrap();
+    let test = v["joint"]["regions"].as_array().unwrap().iter().find(|r| r["region_id"] == at["id"]).unwrap();
+    assert_eq!(test["split_test"], "unavailable");
+    assert_eq!(test["peak_in_group_footprint"], json!([null, null]));
+}

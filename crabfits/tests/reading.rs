@@ -534,3 +534,127 @@ fn every_sample_reads_into_an_old_vector_the_same() {
     let bytes = plain_i16(&[], &cells);
     assert!(Fits::new(bytes[..2880 + 100].to_vec()).and_then(|f| f.image(0)?.read::<f32>()).is_err(), "cut data");
 }
+
+#[test]
+fn data_offset_accounts_for_padding_and_multiple_header_blocks() {
+    let mut raw = vec![];
+    for (first, sample) in [(true, 23), (false, 91)] {
+        let start = if first { "SIMPLE  =                    T" } else { "XTENSION= 'IMAGE   '" };
+        for card in [
+            start,
+            "BITPIX  =                    8",
+            "NAXIS   =                    1",
+            "NAXIS1  =                    1",
+        ] {
+            raw.extend(format!("{card:<80}").bytes());
+        }
+        if !first {
+            raw.extend(
+                format!("{:<80}{:<80}", "PCOUNT  =                    0", "GCOUNT  =                    1").bytes(),
+            );
+            raw.extend(" ".repeat(80 * 34).bytes());
+        }
+        raw.extend(format!("{:<80}", "END").bytes());
+        raw.resize(raw.len().next_multiple_of(2880), b' ');
+        raw.push(sample);
+        raw.resize(raw.len().next_multiple_of(2880), 0);
+    }
+    let file = Fits::new(raw.as_slice()).unwrap();
+    for (i, start) in [2880, 11520].into_iter().enumerate() {
+        assert_eq!(file.parts()[i].data_offset(), start as u64);
+        assert_eq!(file.image(i).unwrap().read::<u8>().unwrap(), [raw[start]]);
+    }
+}
+
+#[test]
+fn extension_inheritance_respects_local_values_and_continued_strings() {
+    let primary = header(&[
+        "SIMPLE  = T",
+        "BITPIX  = 8",
+        "NAXIS   = 0",
+        "EXTEND  = T",
+        "CTYPE1  = 'RA---TAN'",
+        "CTYPE2  = 'DEC--TAN'",
+        "CRPIX1  = 1",
+        "CRPIX2  = 1",
+        "CRVAL1  = 10.0",
+        "CRVAL2  = 20.0",
+        "CDELT1  = -0.001",
+        "CDELT2  = 0.001",
+        "OBJECT  = 'Barnard''s &'",
+        "CONTINUE  'star / &'",
+        "CONTINUE  'control' / final",
+        "CONTINUE  'orphan'",
+        "FILTER  = 'wrong &'",
+        "CONTINUE  'filter'",
+        "GAIN    = 3.5",
+    ]);
+    for (flag, inherit) in [("", true), ("INHERIT = T", true), ("INHERIT = F / independent image", false)] {
+        let mut bytes = primary.clone();
+        bytes.extend(header(&[
+            "XTENSION= 'IMAGE   '",
+            "BITPIX  = 8",
+            "NAXIS   = 2",
+            "NAXIS1  = 2",
+            "NAXIS2  = 2",
+            "PCOUNT  = 0",
+            "GCOUNT  = 1",
+            flag,
+            "FILTER  = 'r'",
+        ]));
+        bytes.extend([0u8; 2880]);
+        let file = Fits::new(bytes).unwrap();
+        let base = &file.parts()[0].header;
+        let local = &file.parts()[1].header;
+        let merged = local.with_primary(base);
+        assert_eq!(file.sky(1).is_ok(), inherit);
+        assert_eq!(merged.text("OBJECT").as_deref(), inherit.then_some("Barnard's star / control"));
+        assert_eq!(merged.float("GAIN").unwrap(), inherit.then_some(3.5));
+        assert_eq!(merged.text("FILTER").as_deref(), Some("r"));
+        assert_eq!(merged.cards().filter(|c| c.key == "CONTINUE").count(), if inherit { 2 } else { 0 });
+        assert_eq!(local.with(base).text("OBJECT"), base.text("OBJECT"));
+    }
+}
+
+#[test]
+fn stored_samples_match_unpacked_bytes_or_refuse_unproven_encodings() {
+    for name in PACKED {
+        let packed = open(sample(name)).unwrap();
+        let image = packed.image(1).unwrap();
+        let ranges = image.shape().iter().map(|n| 0..*n).collect::<Vec<_>>();
+        let expected = matches!(
+            name,
+            "rice_u8"
+                | "rice_i16"
+                | "rice_u16_tiles"
+                | "rice_i32"
+                | "rice_noise"
+                | "gzip1_i16"
+                | "gzip2_i32"
+                | "gzip2_f32_exact"
+                | "nocompress_f32"
+        );
+        assert_eq!(image.supports_stored_bytes(), expected, "{name}");
+        let bytes = std::fs::read(sample(&format!("{name}.plain"))).unwrap();
+        let plain = Fits::new(bytes.as_slice()).unwrap();
+        let start = plain.parts()[0].data_offset() as usize;
+        let width = packed.parts()[1].header.int("ZBITPIX").unwrap().unwrap().unsigned_abs() as usize / 8;
+        let size = image.shape().iter().product::<usize>() * width;
+        let mut out = vec![0; size];
+        let r = image.stored_region_into(&ranges, &mut out);
+        if !expected {
+            assert!(r.is_err(), "{name}");
+            continue;
+        }
+        r.unwrap();
+        assert!(out == bytes[start..start + size], "{name}");
+        assert!(image.stored_region_into(&ranges, &mut out[1..]).is_err());
+        let mut cut = ranges.clone();
+        cut[0].start = 1;
+        cut[1] = 1..3;
+        let row = image.shape()[0] * width;
+        let mut cropped = vec![0; 2 * (row - width)];
+        image.stored_region_into(&cut, &mut cropped).unwrap();
+        assert_eq!(cropped, [&out[row + width..2 * row], &out[2 * row + width..3 * row]].concat(), "{name}");
+    }
+}

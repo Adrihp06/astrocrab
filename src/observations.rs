@@ -141,6 +141,15 @@ pub(crate) struct Provenance {
     signs: Vec<(u64, u64)>,
 }
 
+pub(crate) fn exposure_key(key: &str) -> bool {
+    matches!(key, "EXPID" | "EXPNUM" | "FRAMEID" | "ROOTNAME" | "EXP_ID" | "EXPOSID") || key.starts_with("IMCMB")
+}
+
+pub(crate) fn combined(h: &crabfits::Header) -> bool {
+    ["NCOMBINE", "NEXP", "NCOADD", "NCOMB"].iter().any(|k| h.float(k).ok().flatten().is_some_and(|n| n > 1.))
+        || h.cards().filter(|c| c.key.starts_with("IMCMB") && c.valued).count() > 1
+}
+
 fn signature(r: Raster<'_>, image: &Image) -> Provenance {
     use aws_lc_rs::digest;
     let mut hash = digest::Context::new(&digest::SHA256);
@@ -160,6 +169,10 @@ fn signature(r: Raster<'_>, image: &Image) -> Provenance {
         }
         hash.update(&buf[..values.len() * 4]);
     }
+    provenance(r, image, hash.finish().as_ref().iter().map(|b| format!("{b:02x}")).collect())
+}
+
+pub(crate) fn provenance(r: Raster<'_>, image: &Image, pixels_sha256: String) -> Provenance {
     // A conservative shared-noise check, also sensitive to an affine rescaling
     // of the pixels. Filter out smooth sky gradients with a second difference.
     let mut signs = vec![(0u64, 0u64); 64];
@@ -183,27 +196,21 @@ fn signature(r: Raster<'_>, image: &Image) -> Provenance {
     let text = |k: &str| h.text(k).map(|s| crate::model::clean(s.trim())).filter(|s| !s.is_empty());
     let mut exposure_ids: Vec<_> = h
         .cards()
-        .filter(|c| {
-            c.valued
-                && (matches!(c.key, "EXPID" | "EXPNUM" | "FRAMEID" | "ROOTNAME" | "EXP_ID" | "EXPOSID")
-                    || c.key.starts_with("IMCMB"))
-        })
+        .filter(|c| c.valued && exposure_key(c.key))
         .filter_map(|c| text(c.key))
         .filter(|s| !matches!(s.to_ascii_uppercase().as_str(), "UNKNOWN" | "NONE" | "N/A" | "NULL" | "0"))
         .collect();
     exposure_ids.sort();
     exposure_ids.dedup();
     let mut excluded = Vec::new();
-    if ["NCOMBINE", "NEXP", "NCOADD", "NCOMB"].iter().any(|k| h.float(k).ok().flatten().is_some_and(|n| n > 1.))
-        || h.cards().filter(|c| c.key.starts_with("IMCMB") && c.valued).count() > 1
-    {
+    if combined(h) {
         excluded.push("combined_exposures".into());
     }
     if text("TIMESYS").is_some_and(|s| !s.eq_ignore_ascii_case("UTC")) {
         excluded.push("unsupported_time_scale".into());
     }
     Provenance {
-        pixels_sha256: hash.finish().as_ref().iter().map(|b| format!("{b:02x}")).collect(),
+        pixels_sha256,
         signs,
         size: (r.width, r.height),
         exposure_ids,
@@ -213,7 +220,7 @@ fn signature(r: Raster<'_>, image: &Image) -> Provenance {
     }
 }
 
-fn shared_noise(a: &Provenance, b: &Provenance) -> bool {
+pub(crate) fn shared_noise(a: &Provenance, b: &Provenance) -> bool {
     if a.size != b.size {
         return false;
     }
@@ -228,7 +235,7 @@ fn shared_noise(a: &Provenance, b: &Provenance) -> bool {
 
 /// Reject overlap conservatively even between instruments. A positive duration
 /// and a UTC midpoint are required for an independent measurement.
-fn overlap(a: &Time, b: &Time) -> bool {
+pub(crate) fn overlap(a: &Time, b: &Time) -> bool {
     let time = (a.utc - b.utc).num_microseconds().map_or(f64::INFINITY, |s| s.unsigned_abs() as f64 / 1e6);
     time < 0.5 * (a.exposure_s.unwrap_or_default() + b.exposure_s.unwrap_or_default()) - 0.000001 || time == 0.
 }

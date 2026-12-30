@@ -81,6 +81,7 @@ pub fn wavelength(filter: &str) -> Option<f64> {
 /// Pixels of a survey, NaN where there is no data. North is up.
 #[derive(Debug)]
 pub struct Shot {
+    pub(crate) header: crabfits::Header,
     pub survey: &'static Survey,
     pub band: &'static str,
     pub side: usize,
@@ -250,6 +251,21 @@ fn address(s: &Survey, band: &str, pos: Position, side: usize, pixel: f64) -> Re
     r.map_err(|e| contract(e.to_string()))
 }
 
+/// Apply the same position, scale and filter checks to a locally retained response.
+pub(crate) fn retained(
+    body: &[u8],
+    s: &'static Survey,
+    band: &'static str,
+    pos: Position,
+    size: f64,
+) -> Result<Shot, Error> {
+    if !size.is_finite() || size <= 0. || size > largest_side(s) {
+        return Err(contract("invalid stored field size"));
+    }
+    let pixel = s.pixel.max(size / (LARGEST - 10.0));
+    read(body, s, band, pos, (size / pixel).ceil() as usize + 6, pixel)
+}
+
 async fn piece(
     ask: &impl AsyncFn(Url) -> Result<Answer, Error>,
     s: &'static Survey,
@@ -359,7 +375,7 @@ fn read(
     }
     let (x, y) = (x.round() as usize - 1, y.round() as usize - 1);
     let at_the_place = (y - 1..=y + 1).all(|y| pixels[y * side + x - 1..=y * side + x + 1].iter().all(|p| !p.is_nan()));
-    Ok(Shot { survey, band, side, pixels, sky, at_the_place })
+    Ok(Shot { header: h.clone(), survey, band, side, pixels, sky, at_the_place })
 }
 
 #[cfg(test)]

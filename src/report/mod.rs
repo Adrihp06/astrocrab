@@ -3,6 +3,7 @@
 mod blocks;
 mod html;
 mod markdown;
+pub(crate) mod values;
 
 use crate::geo::Position;
 use crate::model::clean;
@@ -66,6 +67,9 @@ fn round(v: f64, places: i32) -> f64 {
 fn service_class(r: &Value) -> (&'static str, &'static str) {
     let known = r["coverage_known"].as_bool().unwrap_or(false);
     match text(r, "status") {
+        "match" if r["inside_footprint"] == false => {
+            ("match", "nearby match, but the query point is outside the footprint")
+        }
         "match" => ("match", "has objects here"),
         "empty" if known => ("no_match", "covers this place and lists nothing here"),
         "empty" => ("no_match_coverage_unknown", "lists nothing here, but it does not say what it covers"),
@@ -204,7 +208,7 @@ fn groups(matches: &[Value], ctx: &Context) -> Vec<Value> {
                         "position": m["position"], "date": m["date"], "epoch": m["epoch"],
                         "separation_query_arcsec": m["separation_arcsec"],
                         "separation_sigma": m["separation_sigma"], "error_arcsec": m["error_arcsec"],
-                        "chance": m["chance"],
+                        "chance": m["chance"], "published":m["published"],
                         "separation_clicked_arcsec": from(ctx.clicked),
                         "separation_measured_arcsec": from(ctx.measured),
                     })
@@ -353,7 +357,7 @@ pub fn analyse(outcome: Option<&Value>, ctx: &Context) -> Value {
                     json!({
                         "source": text(r, "source"), "title": clean(text(r, "title")), "country": clean(text(r, "country")),
                         "status": text(r, "status"), "class": class, "reading": said, "essential": r["essential"],
-                        "ms": r["ms"], "coverage_known": r["coverage_known"],
+                        "ms": r["ms"], "coverage_known": r["coverage_known"], "inside_footprint": r["inside_footprint"],
                         "detail": r["detail"].as_str().map(clean),
                         "failure": failure.as_object().map(|_| json!({
                             "explanation": clean(text(failure, "explanation")), "advice": clean(text(failure, "advice")),
@@ -373,6 +377,23 @@ pub fn analyse(outcome: Option<&Value>, ctx: &Context) -> Value {
         disagreements.push(json!({"between": [], "what": clean(text(o, "reason"))}));
     }
     let mut warnings: Vec<String> = vec![];
+    if let Some(extra) = o.get("sweep").filter(|s| s.is_object()) {
+        let n = extra["failed"].as_u64().unwrap_or_default();
+        let gaps = extra["missing_parts"].as_array().map_or(0, Vec::len);
+        if n > 0 || gaps > 0 {
+            warnings.push(format!("Extended search incomplete. {n} failed, {gaps} coverage gaps."));
+            if value == "not_found" {
+                value = "inconclusive".into();
+                reason = "The extended search is incomplete. Check individual service results.".into();
+                adjusted = true;
+            }
+        }
+        if extra["records"].as_array().is_some_and(|v| !v.is_empty()) {
+            warnings.push(
+                "Additional catalogue records are positional candidates only. Check them against the image.".into(),
+            );
+        }
+    }
     if let Some(w) = o["warning"].as_str() {
         warnings.push(clean(w));
     }
@@ -384,7 +405,8 @@ pub fn analyse(outcome: Option<&Value>, ctx: &Context) -> Value {
         warnings.push("some services had not answered when this was written: the verdict may change".into());
     }
     let counts = |c: &str| services.iter().filter(|s| text(s, "class") == c).count();
-    let (host, possible_hosts) = hosts_for_report(o, ctx.sky == Sky::Replayed);
+    let evidence = crate::host::evidence::Evidence::saved(o);
+    let (host, possible_hosts) = hosts_for_report(o, ctx.sky == Sky::Replayed, evidence.geometry());
     json!({
         "verdict": {"value": value, "reason": reason, "meaning": meaning(&value), "engine_value": engine,
             "adjusted": adjusted},
@@ -395,6 +417,7 @@ pub fn analyse(outcome: Option<&Value>, ctx: &Context) -> Value {
         "solar_system_other_date": other_night,
         "links": links(ctx.query, &matches),
         "host": host, "possible_hosts": possible_hosts,
+        "host_evidence": evidence, "host_coverage": evidence.summary(),
         "limits": limits(&value, ctx), "warnings": warnings,
     })
 }
@@ -403,10 +426,24 @@ pub fn analyse(outcome: Option<&Value>, ctx: &Context) -> Value {
 /// `alternatives` key: that version read entries of one service as one galaxy by position and did not keep them apart,
 /// so what it paired (names, place, redshift, "no competing galaxy") cannot be rebuilt here without inventing it. It is
 /// kept as it was saved, said to be an association of the saved query that this version has not verified, and not vouched for.
-fn hosts_for_report(o: &Value, replayed: bool) -> (Value, Value) {
+fn hosts_for_report(o: &Value, replayed: bool, geometry: crate::host::evidence::Geometry) -> (Value, Value) {
     let (mut host, mut candidates) = (o["host"].clone(), o["possible_hosts"].clone());
     if !replayed {
         return (host, candidates);
+    }
+    // A replay can still contain an older single redshift and projected
+    // distance alongside discordant input values. Keep the original in
+    // sky.outcome and withhold these measurements only in the analysis.
+    let check_z = |g: &mut Value| {
+        let inputs = g["merged_from"].as_array().into_iter().flatten().filter_map(|p| p["redshift"].as_f64());
+        if crate::host::redshifts_differ(inputs) {
+            g["redshift"] = Value::Null;
+            g["separation_kpc"] = Value::Null;
+        }
+    };
+    check_z(&mut host);
+    if let Some(list) = candidates.as_array_mut() {
+        list.iter_mut().for_each(check_z);
     }
     let saved = |h: &Value| h.is_object() && h.get("alternatives").is_none();
     if saved(&host) {
@@ -418,6 +455,16 @@ fn hosts_for_report(o: &Value, replayed: bool) -> (Value, Value) {
              not verified in this version and is not vouched for; the other galaxies of the saved answer are listed below with \
              their own separations"
         );
+    } else if geometry == crate::host::evidence::Geometry::LegacyUnverified {
+        host["sure"] = json!(false);
+        host["saved_answer_unverified"] = json!(true);
+        host["doubt"] =
+            json!("the saved pairing could not be verified against its candidate list and counts. Repeat the lookup");
+    } else if host["sure"] == true && geometry == crate::host::evidence::Geometry::Uncertain {
+        host["sure"] = json!(false);
+        if host["doubt"].is_null() {
+            host["doubt"] = json!("the saved search is incomplete or has competing candidates");
+        }
     }
     if let Some(list) = candidates.as_array_mut() {
         for c in list.iter_mut().filter(|c| c.get("merged_from").is_none()) {

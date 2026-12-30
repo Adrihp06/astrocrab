@@ -9,10 +9,11 @@
 <nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
 <a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
 <a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
-<div class="layout"><aside><strong>On this page</strong><a href="#what-it-does">What it does</a><a href="#filters">Filters</a><a href="#outputs">Outputs</a><a href="#glyphs">Glyphs</a><a href="#limits">Limits</a><a href="#saved-detections-large-catalogues-and-magnitudes-from-services">Saved detections, large catalogues and magnitudes from services</a><a href="#gnuastro-comparison">Gnuastro comparison</a></aside><main id="content"><p class="edition">Astrocrab 0.7.0</p><h1>Annotate &amp; export</h1>
+<div class="layout"><aside><strong>On this page</strong><a href="#what-it-does">What it does</a><a href="#reading-several-lists-offline">Reading several lists offline</a><a href="#filters">Filters</a><a href="#outputs">Outputs</a><a href="#glyphs">Glyphs</a><a href="#limits">Limits</a><a href="#saved-detections-large-catalogues-and-magnitudes-from-services">Saved detections, large catalogues and magnitudes from services</a><a href="#gnuastro-comparison">Gnuastro comparison</a></aside><main id="content"><p class="edition">Astrocrab 0.7.12</p><h1>Annotate &amp; export</h1>
 <pre><code class="language-sh">astrocrab annotate m101.fits                       # table of every mark, no files
 astrocrab annotate m101.fits <span class="flag">--type</span> galaxy <span class="flag">--png</span> m.png <span class="flag">--svg</span> m.svg <span class="flag">--siril</span> m.csv <span class="flag">--ds9</span> m.reg <span class="flag">--csv</span> m.full.csv
 astrocrab annotate m101.fits <span class="flag">--offline</span> <span class="flag">--catalogue</span> saved.csv    # no network at all
+astrocrab annotate m101.fits <span class="flag">--offline</span> <span class="flag">--catalogue</span> field.json <span class="flag">--report</span> marks.json <span class="flag">--csv</span> marks.csv
 astrocrab annotate m101.fits <span class="flag">--report</span> r.json; astrocrab annotate m101.fits <span class="flag">--catalogue</span> r.json   # replay
 </code></pre>
 <p>The image needs a WCS (TAN, SIP or TPV, via <code>crabfits</code>). The first pixel is 1,1 (FITS), <code>y</code> grows upwards.</p>
@@ -20,11 +21,12 @@ astrocrab annotate m101.fits <span class="flag">--report</span> r.json; astrocra
 <ol>
 <li>Detects every source in the full image with the same code and names (<code>d1</code>, <code>d2</code>, ...) as <code>astrocrab detect</code>.</li>
 <li>Asks the services <strong>once</strong> for one cone covering the (cropped) field (at most 7200"), not once per source. With
-   <code>--catalogue FILE</code> (region JSON, a previous annotate JSON report or a CSV) or <code>--offline</code> it asks nothing.</li>
+   <code>--catalogue FILE</code> (region, annotate or field JSON, or a CSV) it uses the local rows unless you also request
+   <code>--online</code>. With <code>--offline</code> it sends no requests. Supplying a local catalogue still enables matching.</li>
 <li>Pairs detections with catalogue objects inside the match radius (default max(3 px, 2 x WCS error); <code>--wcs-error</code>
    0.5" is an assumption, state your own). Groups are built by transitive closeness:
-   * one detection + one catalogue object: <strong>match</strong>;
-   * several of either: <strong>ambiguous</strong> (a diamond; nothing is chosen);
+   * one detection and one catalogue row give a <strong>match</strong>
+   * several of either give an <strong>ambiguous</strong> group with diamond marks and no chosen match
    * a detection alone: <strong>detection</strong> (measured, may be a source with no catalogue entry, never "new");
    * a catalogue object alone: <strong>catalogue-only</strong> (a published position, with no detected source at it).</li>
 <li>Lays labels out (rings around the mark, never over another label or mark), draws and exports.</li>
@@ -33,6 +35,23 @@ astrocrab annotate m101.fits <span class="flag">--report</span> r.json; astrocra
 probability <code>1 - exp(-n pi sep²)</code> from the catalogue density (only with at least 10 catalogue objects). high:
 sigma &lt;= 3 and chance &lt;= 0.05; moderate: sigma &lt;= 3 otherwise; low: the rest. There is no machine learning. Absence of
 coverage or of a residual never means a discovery; an incomplete service list is said and the exit code is 3.</p>
+<h2 id="reading-several-lists-offline">Reading several lists offline</h2>
+<p>Use a <a href="field.html">field report or saved field catalogue</a> to bring several lists into a single annotation.
+The annotation recomputes pairings for this image. It retains separate local rows even when their names
+and positions coincide. A repeated row in your own list also counts twice. Density and chance estimates count
+rows and can change if lists overlap. Remove accidental duplicates before interpreting those estimates.</p>
+<p>For example, one detection can have two catalogue rows named Twin at the same coordinates, with B and J
+magnitudes from different surveys. The annotation shows three marks in one ambiguity group and reports
+<strong>2 rows at 1 position</strong>. The detection keeps its measured flux. Both catalogue magnitudes stay on their
+own rows. If their coordinates differ, the group reports <strong>2 rows at 2 positions</strong>. These are counts of
+exact coordinate pairs at the comparison epoch. Measurement scatter can produce different positions for
+the same physical object. Use <code>field</code> to examine positional groups, per-service neighbours and shared rows.</p>
+<p>The annotation JSON keeps the earlier field, service status and selection details under
+<code>catalogue.summary.saved</code>. Coverage there describes the original search. The annotation does not certify
+coverage for a new frame or crop. Top-level <code>catalogue.complete</code> is null for local coverage of unknown
+completeness. Known service failures, partial or truncated responses and missing epochs for moving
+rows set it to false and produce exit code 3. A reference sample from <code>field --save-stars</code> omits
+other available catalogue rows by design. Keep the original field JSON for raw columns and metadata.</p>
 <h2 id="filters">Filters</h2>
 <p><code>--type galaxy,star,transient</code> (repeatable) filters the <strong>marks in every output</strong>: catalogue objects of those kinds,
 detections whose unique match is of that kind, and whole ambiguity groups where any member is of that kind. Unmatched
@@ -45,16 +64,25 @@ a galaxy is not paired with a star it is not. <code>--show detections|catalogue|
   (x, y) is at ((x-x0) zoom, (y1-y) zoom). Built-in 5x7 uppercase ASCII font: other signs are drawn as a box (the SVG
   and the CSVs keep the exact text).</li>
 <li><strong>SVG</strong> in the same coordinates with the PNG embedded (up to 3 MP), text as real <code>&lt;text&gt;</code>, XML-escaped.</li>
-<li><strong>Full CSV</strong> (<code>--csv</code>): 54 columns (<code>match_mag_source</code>, the service or file that gave the catalogue magnitude, is the last): ids, class, name, label, kind, sky and pixel positions, match, confidence,
-  separation, <code>mark_shape</code>, <code>mark_basis</code>, <code>picture_x/y</code>, label box, notes. Columns with unknown values are empty.</li>
+<li><strong>Full CSV</strong> (<code>--csv</code>) includes mark geometry, measurements and association details. Unknown values are empty.
+  For a unique match, <code>match_sources</code>, <code>match_ra</code>, <code>match_dec</code>, <code>match_error_arcsec</code>, <code>match_redshift_source</code>
+  and <code>match_mag_source</code> describe the catalogue counterpart. The unprefixed coordinates belong to the mark.
+  For an ambiguity, join marks by <code>group</code> and distinguish measured and catalogue rows using <code>position_basis</code>.
+  Check <code>group_catalogue_rows</code> and <code>group_catalogue_positions</code> alongside <code>catalogue_sources</code>.
+  For a catalogue mark, <code>catalogue_band</code> and <code>catalogue_mag_source</code> identify the published magnitude.
+  The field catalogue keys are <code>field_record_id</code>, <code>field_service_id</code> and <code>field_row</code>.
+  <code>classification_reliable</code> describes the catalogue classification when supplied, independently of match confidence.</li>
 <li><strong>Siril CSV</strong> (<code>--siril</code>): <code>ra,dec,name,diameter,mag,type</code>, decimal degrees, no comments, header row. For a matched
   detection <code>diameter</code>, <code>mag</code> are the <strong>catalogue's</strong> (and only if published); the type reads
   <code>detection ~ galaxy (high)</code>. Measured magnitude is written only for a detection alone, and only with a zero point.
   A detection never receives a catalogue brightness as its own.</li>
 <li><strong>DS9 regions</strong> (<code>--ds9</code>): <code>image</code> coordinates, circle / ellipse / box / polygon, text in braces (<code>{}</code> and <code>;</code>
   replaced), tags <code>detection</code>, <code>catalogue</code>, <code>ambiguous</code>.</li>
-<li><strong>JSON</strong> report <code>astrocrab.annotate</code> version 1; omits unknown values; keeps the catalogue objects inside the area so it
-  can be replayed with <code>--catalogue</code>.</li>
+<li><strong>JSON</strong> report <code>astrocrab.annotate</code> version 1 keeps the catalogue rows inside the area for reuse with
+  <code>--catalogue</code>. Field identifiers appear in <code>field_origin</code> on a catalogue mark or its unique <code>catalogue_match</code>.
+  The <code>ambiguity</code> object records <code>catalogue_rows</code> and <code>catalogue_positions</code> for the group. Repeated names are
+  possible. Use group and record identifiers to associate marks. The terminal and <code>counts.displayed_detections</code>
+  include measured marks in ambiguous groups. The older <code>counts.detections</code> counts the detection class alone.</li>
 </ul>
 <h2 id="glyphs">Glyphs</h2>
 <p>Detection: circle or ellipse of the measured FWHM (ellipse if ellipticity &gt;= 0.05). Unique match with confidence above
@@ -82,7 +110,7 @@ assumed factor). Colours: green, orange, magenta; marks are fixed in screen px, 
   their names and their pairings are the same (test <code>saved_detections_give_the_same_marks_as_measuring_them_again</code>).</li>
 <li>A CSV <code>--catalogue</code> with <code>--show detection,ambiguous</code> (no <code>catalogue</code> class) and no JSON report is not made into
   300000 objects. Every row is checked as always (same refusals, same count), its place in the sky is kept, the file is
-  sorted by position and repeated objects are dropped, and only the rows within the matching radius of a detection are made
+  sorted by position with every row retained, and only the rows within the matching radius of a detection are made
   into objects. The number of catalogue objects in the image and out of it, which sets the chance of a coincidence, is
   that of the whole file. The marks are the same, to the last column, as with the whole catalogue (test
   <code>a_large_catalogue_only_for_pairing_gives_what_the_whole_one_gives</code>). Whatever needs every object (the catalogue-only
@@ -90,7 +118,8 @@ assumed factor). Colours: green, orange, magenta; marks are fixed in screen px, 
 <li>Services: the ones that publish a magnitude in a column of the table that is asked for give it with its band and its
   service: Gaia (G), Gaia in VizieR (G), 2MASS (J), AllWISE (W1), Pan-STARRS (r), SDSS (r), SkyMapper (r). A magnitude is
   one band only, the one named in the configuration of the service (<code>magnitude = { column, band }</code> in <code>sources/*.toml</code>), is
-  the first service's if two give one, and is never mixed with a measured magnitude. An answer that does not have the
+  the first service's if the live query combines two answers, and is never mixed with a measured magnitude. A saved
+  field catalogue retains its separate records. An answer that does not have the
   column, or has it in another unit, is read as before, with no magnitude. At the time of writing, of those only Gaia and
   Gaia in VizieR are asked by <code>annotate</code> (the others only identify when asked elsewhere), and the Gaia TAP server was
   answering <code>HTTP 503</code>, so no magnitude was read from a live service in the run of 2026-12-26; the reading is tested
@@ -107,7 +136,8 @@ pair, write), the same number of threads for both, peak memory by <code>wait4</c
 Aperture 1". astmatch gets the two text tables with Gnuastro's column headers and writes the pairs; annotate gets
 <code>IMAGE --detections det.csv --catalogue cat.csv --match-radius 1 --show detection,ambiguous --csv pairs.csv</code>. Inherent to
 annotate and inside its time: it reads the FITS header, builds the projection and places every catalogue object in the
-image (astmatch uses no WCS), and writes a table with 54 columns. Not done by astmatch, timed apart:</p>
+image (astmatch uses no WCS). The benchmarked version wrote 54 columns. The current CSV appends provenance fields.
+These operations were timed separately.</p>
 <div aria-label="Annotate &amp; export table 1" class="scroll" role="region" tabindex="0"><table>
 <thead>
 <tr>
@@ -179,8 +209,8 @@ longer: it is a linear pass and not a quadratic one, but it is the cost to watch
 drawn costs memory and time in proportion to the number of marks (130 MB and 0.7 s for the 3072 x 3080 image with its
 72 detections and all exports; 300000 marks take 16 s and must be filtered with <code>--type</code>, <code>--show</code> or <code>--crop</code>).</p>
 <p>What changed: the catalogue rows are read in parallel as positions only (with a faster reading of plain decimals, which is
-exactly what <code>str::parse</code> gives: tested bit by bit); sorting and removing repeats work on those positions and not on the
-objects; the objects near a detection are found by declination and right ascension, conservatively (a right ascension is only
+exactly what <code>str::parse</code> gives: tested bit by bit); sorting works directly on those positions. Local input now keeps repeated rows.
+Then the objects near a detection are found by declination and right ascension, conservatively (a right ascension is only
 discarded if it is too far at the declination that makes it shortest, so the poles and RA = 0 keep everything that could be
 near) and then measured on the sphere as the pairing does, so no distance is guessed; only those rows are made into
 objects; the checksums, the copy of the image and the JSON are made only when asked for. The tests compare the result

@@ -69,6 +69,67 @@ impl<'a, S: ReadAt + ?Sized> Image<'a, S> {
         matches!(self.from, From::Tiles(_))
     }
 
+    /// Largest tile dimensions in FITS axis order, or None for a plain image.
+    /// Even a small read can require decoding a full tile.
+    pub fn tile_shape(&self) -> Option<&[usize]> {
+        match &self.from {
+            From::Plain { .. } => None,
+            From::Tiles(t) => Some(&t.tile),
+        }
+    }
+
+    /// Whether this encoding supports [byte-preserving reads](Self::stored_region_into).
+    /// This describes the format only. Damaged data can still fail while reading.
+    pub fn supports_stored_bytes(&self) -> bool {
+        match &self.from {
+            From::Plain { .. } => true,
+            From::Tiles(t) => t.exact,
+        }
+    }
+
+    /// Read a region as big-endian FITS samples before BSCALE, BZERO or null
+    /// handling, preserving even NaN payloads. Supply exactly the region's
+    /// pixel count times abs(BITPIX) / 8 bytes (use ZBITPIX for tile images).
+    /// As for [region_into](Self::region_into), discard the result on error.
+    ///
+    /// Supports plain images, unquantized GZIP and NOCOMPRESS tiles, and
+    /// matching-width integer Rice tiles up to 32 bits. Per-tile blank
+    /// values and quantization parameters are excluded. Copy scaling and
+    /// constant integer null metadata separately when writing an image.
+    pub fn stored_region_into(&self, ranges: &[Range<usize>], out: &mut [u8]) -> Result<()> {
+        if !self.supports_stored_bytes() {
+            return crate::error::unsupported("cannot export exact sample bytes for this tile encoding");
+        }
+        let width = self.scaling.bytes();
+        if self.pixels(ranges)?.checked_mul(width) != Some(out.len()) {
+            return request("wrong byte count for the requested image region");
+        }
+        // Integer conversion at the original width is an identity, even for
+        // floating-point bit patterns that would change on a numeric cast.
+        let raw = Image {
+            source: self.source,
+            threads: self.threads,
+            shape: self.shape.clone(),
+            scaling: Scaling::new((8 * width) as i64, 1., 0., None).unwrap(),
+            from: self.from.clone(),
+        };
+        macro_rules! copy_words {
+            ($t:ty) => {
+                for (bytes, word) in out.chunks_exact_mut(width).zip(raw.region::<$t>(ranges)?) {
+                    bytes.copy_from_slice(&word.to_be_bytes());
+                }
+            };
+        }
+        match width {
+            1 => return raw.region_into(ranges, out),
+            2 => copy_words!(i16),
+            4 => copy_words!(i32),
+            8 => copy_words!(i64),
+            _ => unreachable!(),
+        }
+        Ok(())
+    }
+
     /// The whole image, with the scale applied (`BSCALE`, `BZERO`).
     ///
     /// Pixels without data are NaN in `f32` and `f64`. An integer type is refused if any pixel has no data,

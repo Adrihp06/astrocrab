@@ -1,5 +1,5 @@
-//! Writing FITS images: a primary image and image extensions, with the WCS of the science image copied over. The file is
-//! written whole under another name and then renamed, so a failure never leaves half a file or touches an existing one.
+//! FITS primary images and extensions. The comparison writer renames a
+//! completed file. New processing products use exclusive creation.
 use crabfits::Header;
 use std::path::Path;
 
@@ -62,7 +62,18 @@ fn format_card(c: &Card) -> String {
         Some(v) => {
             let value = match v {
                 Value::Text(t) => {
-                    let t: String = ascii(t).chars().take(66).collect::<String>().replace('\'', "''");
+                    let mut t_out = String::new();
+                    for c in ascii(t).chars() {
+                        let escaped = c == '\'';
+                        if t_out.len() + 1 + usize::from(escaped) > 68 {
+                            break;
+                        }
+                        t_out.push(c);
+                        if escaped {
+                            t_out.push(c);
+                        }
+                    }
+                    let t = t_out;
                     format!("{:<20}", format!("'{:<8}'", t))
                 }
                 Value::Int(i) => format!("{i:>20}"),
@@ -84,7 +95,7 @@ fn format_card(c: &Card) -> String {
     line
 }
 
-fn block(cards: &[Card]) -> Vec<u8> {
+pub(crate) fn block(cards: &[Card]) -> Vec<u8> {
     let mut out: Vec<u8> = cards.iter().flat_map(|c| format_card(c).into_bytes()).collect();
     out.extend(format!("{:<80}", "END").into_bytes());
     out.resize(out.len().div_ceil(2880) * 2880, b' ');
@@ -156,15 +167,8 @@ pub fn wcs_cards(h: &Header, dx: f64, dy: f64) -> Vec<Card> {
     out
 }
 
-/// Writes the HDUs to `path`. Without `overwrite`, an existing file is an error.
-pub fn write(path: &Path, hdus: &[Hdu], overwrite: bool) -> Result<(), String> {
-    if path.exists() && !overwrite {
-        return Err(format!(
-            "{}: exists already; use --overwrite to replace the files of an earlier run",
-            path.display()
-        ));
-    }
-    let mut bytes = vec![];
+/// Serialize with bounded scratch space even for a stack and its coverage map.
+fn encode(mut out: impl std::io::Write, hdus: &[Hdu<'_>]) -> std::io::Result<()> {
     for (n, hdu) in hdus.iter().enumerate() {
         let bitpix = match hdu.data {
             Data::F32(_) => -32,
@@ -190,21 +194,53 @@ pub fn write(path: &Path, hdus: &[Hdu], overwrite: bool) -> Result<(), String> {
         }
         cards.push(text("EXTNAME", hdu.name, ""));
         cards.extend(hdu.cards.iter().cloned());
-        bytes.extend(block(&cards));
-        match hdu.data {
-            Data::F32(d) => {
-                if d.len() != hdu.w * hdu.h {
-                    return Err("internal error: the data do not fill the image".into());
+        out.write_all(&block(&cards))?;
+        let size = hdu.w * hdu.h;
+
+        let len = match hdu.data {
+            Data::F32(d) if d.len() == size => {
+                let mut bytes = vec![0u8; 64 * 1024];
+                for chunk in d.chunks(16384) {
+                    let buf = &mut bytes[..chunk.len() * 4];
+                    for (dest, v) in buf.as_chunks_mut::<4>().0.iter_mut().zip(chunk) {
+                        dest.copy_from_slice(&v.to_be_bytes());
+                    }
+                    out.write_all(buf)?;
                 }
-                bytes.extend(d.iter().flat_map(|v| v.to_be_bytes()));
+                4 * size
             }
-            Data::U8(d) => bytes.extend_from_slice(d),
-        }
-        bytes.resize(bytes.len().div_ceil(2880) * 2880, 0);
+            Data::U8(d) if d.len() == size => {
+                out.write_all(d)?;
+                size
+            }
+            _ => return Err(std::io::Error::other("internal error: the data do not fill the image")),
+        };
+        out.write_all(&[0u8; 2880][..(2880 - len % 2880) % 2880])?;
+    }
+    out.flush()
+}
+
+/// A new product is never allowed to replace a name, even if a different
+/// process created the destination after the initial checks.
+pub(crate) fn create(path: &Path, hdus: &[Hdu<'_>]) -> Result<(), String> {
+    let file = std::fs::File::create_new(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    encode(std::io::BufWriter::new(file), hdus).map_err(|e| {
+        let _ = std::fs::remove_file(path);
+        format!("{}: {e}", path.display())
+    })
+}
+
+/// Writes the HDUs to path. Without overwrite, an existing file is an error.
+pub fn write(path: &Path, hdus: &[Hdu], overwrite: bool) -> Result<(), String> {
+    if path.exists() && !overwrite {
+        return Err(format!(
+            "{}: exists already; use --overwrite to replace the files of an earlier run",
+            path.display()
+        ));
     }
     let tmp = path.with_extension(format!("part{}", std::process::id()));
     let mut buffer = std::fs::File::create_new(&tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
-    let written = std::io::Write::write_all(&mut buffer, &bytes);
+    let written = encode(&mut buffer, hdus);
     drop(buffer);
     written.and_then(|_| std::fs::rename(&tmp, path)).map_err(|e| {
         let _ = std::fs::remove_file(&tmp);

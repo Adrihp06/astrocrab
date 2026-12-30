@@ -96,7 +96,13 @@ pub const COLUMNS: &[Col] = &[
     col!("diameter_arcmin", Float, "arcmin", "phys.angSize", "Diameter as published"),
     col!("axis_ratio", Float, "", "phys.size.axisRatio", "Axis ratio as published"),
     col!("position_angle_deg", Float, "deg", "pos.posAng", "Position angle as published, from north to east"),
-    col!("catalogue_sources", Text, "", "meta.ref", "Services or files that list the object, separated by semicolons"),
+    col!(
+        "catalogue_sources",
+        Text,
+        "",
+        "meta.ref",
+        "Services or files for the entry or its unique match, separated by semicolons"
+    ),
     col!("match_name", Text, "", "meta.id", "Name of the one catalogue object near a detection"),
     col!("match_kind", Text, "", "src.class", "Kind of that object"),
     col!(
@@ -133,7 +139,7 @@ pub fn rows(records: &[Record]) -> Vec<Vec<Cell>> {
         .iter()
         .map(|r| {
             let m = r.matched.as_ref();
-            let sources = r.sources.join(";");
+            let sources = r.matched.as_ref().map_or(&r.sources, |m| &m.sources).join(";");
             vec![
                 Cell::Int(r.id as i64),
                 text(Some(&r.name)),

@@ -9,15 +9,29 @@ struct Report {
     schema: String,
     version: u8,
     image: Image,
+    joint: Option<Joint>,
     regions: Vec<Region>,
 }
+#[derive(Deserialize)]
+struct Joint {
+    regions: Vec<Review>,
+}
+
+#[derive(Deserialize)]
+struct Review {
+    region_id: usize,
+    split_test: String,
+    peak_in_group_footprint: [Option<bool>; 2],
+    same_sign: Option<bool>,
+}
+
 #[derive(Deserialize)]
 struct Image {
     width: usize,
     height: usize,
     part: usize,
     plane: usize,
-    sha256: String,
+    sha256: Option<String>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -31,6 +45,8 @@ pub(super) struct Region {
     pub scale_px: usize,
     pub mag_per_arcsec2: Option<f64>,
     pub flags: Vec<String>,
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub split: Option<&'static str>,
     #[serde(skip_serializing)]
     runs: Vec<[usize; 3]>,
 }
@@ -52,14 +68,49 @@ pub(super) fn read(path: &Path, image: &str, part: usize, plane: usize, w: usize
     if buffer.len() as u64 > super::MAX_JSON {
         return Err("the report exceeds 64 MiB".into());
     }
-    let mut doc: Report = serde_json::from_slice(&buffer).map_err(|e| format!("expected a deep report ({e})"))?;
-    drop(buffer);
+    decode(&buffer, image, part, plane, w, h)
+}
+
+pub(super) fn decode(
+    buffer: &[u8],
+    image: &str,
+    part: usize,
+    plane: usize,
+    w: usize,
+    h: usize,
+) -> Result<Layer, String> {
+    let mut doc: Report = serde_json::from_slice(buffer).map_err(|e| format!("expected a deep report ({e})"))?;
     if doc.schema != "astrocrab.deep" || doc.version != 1 {
         return Err("expected an Astrocrab deep v1 report".into());
     }
     let im = doc.image;
-    if im.sha256 != image || (im.width, im.height, im.part, im.plane) != (w, h, part, plane) {
+    let sha = im.sha256.ok_or("in-memory coadd. Save the joint image with deep --coadd and view that image")?;
+    if sha != image || (im.width, im.height, im.part, im.plane) != (w, h, part, plane) {
         return Err("different image, HDU or plane in the diffuse-light report".into());
+    }
+    if let Some(joint) = doc.joint {
+        if joint.regions.len() != doc.regions.len() {
+            return Err("missing split tests in the diffuse-light report".into());
+        }
+        for (review, r) in joint.regions.into_iter().zip(&mut doc.regions) {
+            if r.id != review.region_id {
+                return Err("mismatched split test region".into());
+            }
+            let label = match review.split_test.as_str() {
+                "detected_in_both"
+                    if review.peak_in_group_footprint == [Some(true); 2]
+                        && review.same_sign == Some(true)
+                        && !r.flags.iter().any(|f| f == "check_split_groups" || f == "halo_subtracted") =>
+                {
+                    "Peak seen in both groups"
+                }
+                "not_repeated" => "Peak not repeated in both groups",
+                "halo_model_required" => "Inspect the original stellar wings",
+                "unavailable" => "Incomplete group coverage",
+                _ => return Err(format!("invalid split test for region {}", r.id)),
+            };
+            r.split = Some(label);
+        }
     }
     let mut spans = Vec::new();
     for (i, r) in doc.regions.iter_mut().enumerate() {

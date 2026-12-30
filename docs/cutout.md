@@ -26,6 +26,14 @@ North is up, east left. The green marks surround the position. Each side has its
 data.** A hole at the centre gets a warning, even when the rest of the survey is present. A position outside the local image
 is an error before any request. In a list the command reports that row and continues. It uses the first image part
 whose sky coordinates contain the point and the first plane there. It does not join adjacent chips.
+Choose an explicit HDU with `--part` (from zero) and a cube plane with `--plane` (from one, axis 3 varying fastest).
+For example, to extract the third plane of HDU 1 without a survey request, run
+
+```sh
+astrocrab cutout cube.fits 170 20 --part 1 --plane 3 --threads 2 --no-survey -o slice.png
+```
+
+The thread count applies to FITS decoding and defaults to one.
 
 The survey may have data, lack coverage, or fail. A failure is reported even if a fallback works. Exit 3 means at least
 one comparison was unresolved because a service failed. Confirmed lack of coverage exits 0, as does a successful comparison.

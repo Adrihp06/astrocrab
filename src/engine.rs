@@ -203,6 +203,12 @@ pub fn number(cell: &str, column: &str) -> Result<Option<f64>, Error> {
 
 /// Turns the table into rows. Columns and units are checked even when it comes empty.
 pub fn interpret(f: &Source, t: &votable::Table) -> Result<Vec<Row>, Error> {
+    interpret_rows(f, t, |_| {})
+}
+
+/// Associate each accepted, normalised row with its original table row.
+/// In particular, a class excluded by the source must not shift later data.
+pub(crate) fn interpret_rows(f: &Source, t: &votable::Table, mut accept: impl FnMut(usize)) -> Result<Vec<Row>, Error> {
     let c = f.columns.as_ref().ok_or_else(|| bad("no columns"))?;
     let (name, ra, dec) = (t.column(&c.name)?, t.column(&c.ra)?, t.column(&c.dec)?);
     let unit = |i: usize| t.columns[i].unit.as_str();
@@ -262,7 +268,7 @@ pub fn interpret(f: &Source, t: &votable::Table) -> Result<Vec<Row>, Error> {
         return Err(Error::Truncated(format!("more than {} rows", f.max_rows)));
     }
     let mut out = vec![];
-    for r in &t.rows {
+    for (index, r) in t.rows.iter().enumerate() {
         let value = |i: usize| number(&r[i], &t.columns[i].name);
         let maybe = |i: Option<usize>| i.map(value).transpose().map(Option::flatten);
         let k = class.map(|i| r[i].clone()).filter(|s| !s.is_empty());
@@ -341,6 +347,7 @@ pub fn interpret(f: &Source, t: &votable::Table) -> Result<Vec<Row>, Error> {
         };
         // Dropped last: even a row we do not want must be well formed.
         if !k.is_some_and(|k| f.ignore.contains(&k)) {
+            accept(index);
             out.push(row);
         }
     }
@@ -419,12 +426,13 @@ pub struct Coverage {
 }
 
 impl Coverage {
-    /// Adds to a report about question `i` what is known of the coverage. It only qualifies an empty answer; it never
+    /// Adds to a report about question `i` what is known of the coverage. Only an empty reply changes status. It never
     /// skips a question or hides a failure.
     pub fn qualify(&self, f: &Source, i: usize, r: &mut Report) {
         let Some(moc) = &f.moc else { return };
         if let Some(inside) = self.maps.get(i).and_then(|m| m.get(moc)) {
             r.coverage_known = true;
+            r.inside_footprint = Some(*inside);
             if r.status == Status::Empty && !inside {
                 r.status = Status::NotCovered;
             }
@@ -942,6 +950,7 @@ impl Engine {
             status,
             detail,
             coverage_known: f.all_sky,
+            inside_footprint: f.all_sky.then_some(true),
             last_good_check: health.last_good,
             ms: start.elapsed().as_millis() as u64,
             failure,
@@ -1063,6 +1072,7 @@ impl Engine {
             status: Status::Pending,
             detail: None,
             coverage_known: f.all_sky,
+            inside_footprint: f.all_sky.then_some(true),
             last_good_check: self.health(&f.id).last_good,
             ms: so_far.as_millis() as u64,
             failure: None,
@@ -1118,6 +1128,45 @@ mod tests {
     fn at(ra: f64, dec: f64) -> Question {
         let pos = Position { ra, dec };
         Question { pos, error: 1.0, date: DateTime::UNIX_EPOCH, observatory: Observatory::EARTH_CENTRE }
+    }
+
+    #[test]
+    fn host_outside_footprint_can_still_have_a_cone_match() {
+        let f: Source = toml::from_str(include_str!("../sources/sga.toml")).unwrap();
+        let coverage = Coverage { maps: vec![HashMap::from([(f.moc.clone().unwrap(), false)])], problem: None };
+        let mut r = Report {
+            source: f.id.clone(),
+            title: f.title.clone(),
+            country: f.country.clone(),
+            essential: None,
+            status: Status::Match,
+            detail: None,
+            coverage_known: false,
+            inside_footprint: None,
+            last_good_check: None,
+            ms: 0,
+            failure: None,
+            attempts: vec![],
+            matches: vec![],
+            galaxies: vec![Galaxy {
+                source: f.id.clone(),
+                name: "A".into(),
+                pos: at(10.0001, 2.).pos,
+                shape: None,
+                redshift: None,
+                reliable: true,
+            }],
+        };
+        coverage.qualify(&f, 0, &mut r);
+        assert_eq!(r.status, Status::Match);
+        assert_eq!(r.inside_footprint, Some(false));
+        let answer = decide(at(10., 2.).pos, 1., String::new(), vec![r], None);
+        let doc = serde_json::to_value(answer).unwrap();
+        let sga = &doc["host_evidence"]["large_galaxy_catalogues"][1];
+        assert_eq!(sga["coverage"], "outside");
+        assert_eq!(sga["rows"], 1);
+        assert_eq!(sga["supports_preferred"], false);
+        assert_eq!(serde_json::to_value(crate::host::evidence::Evidence::saved(&doc)).unwrap(), doc["host_evidence"]);
     }
 
     /// Neither the positions nor a second chance multiply the requests for a file that is copied here.

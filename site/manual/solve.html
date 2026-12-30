@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Astrometric solution — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><aside><strong>On this page</strong><a href="#start-with-one-exposure">Start with one exposure</a><a href="#choose-a-reference">Choose a reference</a><a href="#combine-reference-exposures">Combine reference exposures</a><a href="#compressed-exposures">Compressed exposures</a><a href="#find-a-field-with-local-indexes">Find a field with local indexes</a><a href="#what-was-measured">What was measured</a><a href="#read-the-result">Read the result</a><a href="#carry-the-calibration-into-the-field-report">Carry the calibration into the field report</a><a href="#reproduce-the-checks">Reproduce the checks</a></aside><main id="content"><p class="edition">Astrocrab 0.7.12</p><h1>Astrometric solution</h1>
+<p>Use this when an exposure has no sky coordinates or its stars land in the wrong places. Supply a star list for the field, a second image of the same sky with a trusted WCS, or local sky indexes. The local matcher needs no starting position, rotation or scale. It searches only the field you supply. A convincing match cannot establish that the reference itself is correct.</p>
+<h2 id="start-with-one-exposure">Start with one exposure</h2>
+<p>For a local catalogue, use an unused output name and keep the JSON record alongside it.</p>
+<pre><code class="language-sh">astrocrab solve target.fits <span class="flag">--catalogue</span> atlas.csv <span class="flag">--offline</span> \
+  <span class="flag">--output</span> solved.fits <span class="flag">--report</span> solution.json
+astrocrab doctor solved.fits <span class="flag">--catalogue</span> atlas.csv
+</code></pre>
+<p>For a reference exposure, select the HDU and plane of each image separately. HDU numbers start at zero. Planes start at one with axis 3 varying fastest. Without a selection the first image with at least two axes and its first plane are used.</p>
+<pre><code class="language-sh">astrocrab solve offset.fits <span class="flag">--part</span> 0 <span class="flag">--plane</span> 1 \
+  <span class="flag">--reference</span> reference.fits <span class="flag">--reference-part</span> 0 <span class="flag">--reference-plane</span> 1 \
+  <span class="flag">--output</span> corrected.fits <span class="flag">--threads</span> 2 <span class="flag">--offline</span> <span class="flag">--json</span>
+</code></pre>
+<p>These routes work without any service. The command refuses existing files, including links. A failed match writes no solution. Keep the originals and examine the result before using it for astrometry. Rechecking the same stars with <code>doctor</code> is useful for detecting format or coordinate errors. For an independent check, use other measured stars, preferably across the corners too.</p>
+<h2 id="choose-a-reference">Choose a reference</h2>
+<ul>
+<li>Aim for at least 25 isolated stars distributed across the detector. A solution requires at least 12 unique associations, including at least three held out for validation. A field with 12 detections may have too few usable pairs after screening.</li>
+<li>Supply a local CSV with <code>ra,dec</code> in decimal ICRS degrees. Optional columns include <code>name,kind,mag,error_arcsec</code>. Set <code>kind</code> to <code>star</code> or <code>variable</code>. In an untyped CSV the caller is responsible for selecting stars. A single comparable magnitude band helps the matcher find bright patterns. Ordering by brightness is useful if no magnitudes are present.</li>
+<li>Local catalogue JSON uses the objects from <code>region --json</code>, an <code>annotate</code> report or the star sample written by <code>field --save-stars</code>. Use a star sample rather than combining multiple observations of the same star. A Gaia position with magnitude and reported uncertainty at most 0.2 arcsec can be used without a stellar classification. Extended objects and published position errors above one arcsecond are excluded. Reported reference uncertainties are recorded when available. They are not weights in the fit.</li>
+<li>For moving catalogue positions supply <code>ref_epoch</code> in Julian years, <code>pmra</code> including cos(dec), and <code>pmdec</code>, both in mas/year. A dated target permits linear propagation to its observation epoch. Without a usable date, rows with known motion are excluded. Rows lacking motion remain at their catalogue positions. No parallax or radial velocity correction is applied. Use an exposure date applicable to the selected plane. A cube with different observation times per plane needs a correctly dated extraction first.</li>
+<li>The reference FITS needs a supported, invertible equatorial WCS in degrees. Use ICRS or FK5 J2000. It can include supported forward SIP terms or TPV coefficients. Incomplete transforms, lookup distortions and coupled spatial axes are unsafe. Motion between two FITS images is unknown. A copied or transformed version of the target can check coordinate transfer but cannot establish absolute accuracy.</li>
+</ul>
+<p>Use images at least 32 pixels on each spatial axis and at most 64,000,000 pixels in each selected plane. Supply at most 4,096 usable reference positions within six degrees of the field centre and a catalogue no larger than 32 MiB. Crop an all-sky catalogue first. The solver targets near-square pixels and modest optical distortion.</p>
+<h2 id="combine-reference-exposures">Combine reference exposures</h2>
+<p>If one reference only overlaps a corner of the target, add other exposures that cover the missing area. The <a href="../examples/field.zip">practice set</a> contains two overlapping halves.</p>
+<pre><code class="language-sh">astrocrab solve target.fits <span class="flag">--reference</span> left.fits <span class="flag">--reference</span> right.fits \
+  <span class="flag">--output</span> combined.fits <span class="flag">--report</span> combined.json
+astrocrab field combined.fits <span class="flag">--solution</span> combined.json <span class="flag">--catalogue</span> atlas.csv \
+  <span class="flag">--report</span> checked.json <span class="flag">--csv</span> checked.csv
+</code></pre>
+<p>Repeat <code>--reference</code> for up to eight distinct FITS files. All must use the same coordinate system, either ICRS or FK5 J2000. The reference HDU and plane selectors apply to every reference. All exposures must be connected by overlaps of at least three common positions per link. Each must contribute at least three fitted stars. The combined sample must have 12 to 4096 usable positions.</p>
+<p>A shared position counts once. The matching radius is one pixel at the finest reference scale, capped at three arcseconds. The solver averages unit vectors when all members are mutually close and each belongs to a different exposure. It excludes chains of close neighbours and groups with two detections in the same frame. Check for blends, variability and motion between exposures, especially with very different pixel scales. <code>reference.frames</code> identifies each image by digest and reports its contribution. <code>matches[].reference_members</code> retains the input pixel and sky position of each contributing detection.</p>
+<p>This is a coordinate transfer. The pixels of the target are never stacked or interpolated. A common error in all reference headers can survive validation. Supply a separate catalogue for the <a href="field.html#check-the-plate-against-catalogues">additional check</a>.</p>
+<h2 id="compressed-exposures">Compressed exposures</h2>
+<p>The same command accepts ordinary FITS, whole-file gzip (including multiple members) and supported tile-compressed images. Use the actual image HDU, often 1 in an archive with an empty primary HDU. A science cube can have different tiling from its reference.</p>
+<pre><code class="language-sh">astrocrab solve science.fits.fz <span class="flag">--part</span> 1 <span class="flag">--plane</span> 2 \
+  <span class="flag">--reference</span> atlas.fits.gz <span class="flag">--offline</span> <span class="flag">--output</span> plane2.fits <span class="flag">--report</span> plane2.json
+</code></pre>
+<ul>
+<li>For a tiled science image use matching-width 8-, 16- or 32-bit integer Rice, or unquantized <code>GZIP_1</code>, <code>GZIP_2</code> or <code>NOCOMPRESS</code> tiles. Gzip and uncompressed tiles can hold FITS integers through 64 bits or 32- and 64-bit floats. The output is a plain FITS image with the original logical <code>BITPIX</code>, sample bits, scaling and integer null code. A constant integer <code>ZBLANK</code> becomes <code>BLANK</code>. Floating-point NaNs and signed zero keep their bit patterns.</li>
+<li>Quantized tiles, HCOMPRESS, PLIO, per-tile null codes, separate pixel masks and ambiguous scaling conventions are outside the science export subset. Keep the original unquantized exposure whenever possible. If only a lossy file survives, explicitly export the decoded plane to a separate FITS file with a trusted reader, verify units, missing pixels, calibration and date, and record the earlier loss. Decompression cannot recover discarded information. Additional encodings readable by crabfits may serve as a WCS reference. Check the report for a warning about centroid bias.</li>
+<li>The <code>input.storage</code> and FITS <code>reference.storage</code> objects record the outer gzip flag, tile codec, logical bit depth and whether the encoding supports exact export. SHA-256 values identify the files supplied to the command, including compression. Only the chosen plane is exported. Recompressing a file changes its identity.</li>
+<li>Each gzip file expands into a private temporary directory with a 768 MiB limit on the complete expanded file. Both files can coexist there. Every gzip member must pass its trailer checks. For larger gzip archives, decompress separately or extract the relevant HDU. Tiles may hold at most 4,194,304 samples across all axes.</li>
+<li>The plane limit is a size check, not a memory guarantee. At 64 million pixels a detection buffer needs 256 MB, with a possible second copy for masking. Detection workspaces and source lists need extra memory. Detection finishes before the output is assembled. A 64-bit output needs 512 MB plus header, padding and temporary decoding buffers. Leave room for the viewer and any memory-backed temporary files too.</li>
+</ul>
+<h2 id="find-a-field-with-local-indexes">Find a field with local indexes</h2>
+<p>If you have the local <code>astrometry-engine</code> executable on PATH and <a href="https://astrometry.net/doc/readme.html">Astrometry.net index files</a> covering the field and the relevant angular scales, you can start without a pointing. For a known field, a trimmed, dated catalogue usually makes the result easier to audit. This optional route never contacts an upload service or downloads indexes.</p>
+<pre><code class="language-sh">astrocrab solve target.fits <span class="flag">--index-dir</span> ./indexes <span class="flag">--offline</span> \
+  <span class="flag">--output</span> indexed.fits <span class="flag">--report</span> indexed.json
+astrocrab view target.fits <span class="flag">--index-dir</span> ./indexes <span class="flag">--offline</span>
+</code></pre>
+<p>Choose a folder containing the index FITS files directly. The scan looks for <code>AN_FILE</code> identifying a QUAD file in the first header block. In the native window you can also set <code>ASTROCRAB_INDEX_DIR</code> before opening a file. The optional executable must be discoverable in the environment of the running viewer.</p>
+<p>Astrocrab sends only the image dimensions and ranked training centroids to a local process. Validation stars are withheld. The engine is allowed 90 seconds per search. Its <code>.rdls</code> table supplies reference positions. Astrocrab fits and tests a new WCS against these positions using the same acceptance tests as for a local list. The report hashes the ordered reference coordinates separately from the table bytes. With several index files the search is repeated in reverse order. A conflicting fit more than two pixels away at a tested star, or a failed repeat, stops the run. This check cannot prove the uniqueness of a position in the entire sky. Index positions are treated as ICRS with no proper-motion correction.</p>
+<p>The offline control in <code>scripts/science/field_index.py</code> uses <a href="https://astrometry.net/doc/build-index.html">locally built indexes</a> and an independent Astropy projection. It also checks empty and conflicting indexes. To reproduce it, make <code>build-astrometry-index</code> and <code>astrometry-engine</code> available and pass the program path and an unused working directory to the script.</p>
+<h2 id="what-was-measured">What was measured</h2>
+<p>The detector measures clean compact sources at signal to noise of at least six. It excludes strong elongation and all source flags except a strictly checked case of missing pixels in the wings. The brightest 512 eligible detections are considered. Every fourth detection in decreasing flux order is reserved before pattern matching.</p>
+<p>If the only flag is <code>bad_pixels</code>, the solver checks the original samples in a circular region around the centroid. A complete core of radius at least two pixels and two Gaussian standard deviations is required. In a four-sigma radius, a connected cluster of three or more missing pixels or more than 15 percent missing area disqualifies the star. The scale comes from the larger of the measured source and stellar FWHM, with this check limited to Gaussian widths of 0.8 to 4 pixels. A Gaussian centred on the measured position must correlate at least 0.90 with the core and outperform models displaced 0.4 pixel in eight directions. This check is for positioning only. The original flux can still be biased. <code>input.checked_cores</code> and the same field on a FITS reference count eligible stars retained this way before the target limit.</p>
+<ol>
+<li>Project the reference positions onto a gnomonic tangent plane using their mean sky direction. This handles fields across zero right ascension. Compare triangles of bright stars and local neighbours by side ratios. Test neighbourhoods of the brightest 84 training stars and then the full training list. Count each triangle once. This can both recover fainter common patterns and reveal a second plausible solution. Vote for scale, translation, rotation and parity. A target's prior WCS contributes no votes.</li>
+<li>Refine the strongest transformations with one-to-one associations and an affine fit. Reject outliers and ambiguous neighbours. A materially different rival within 80 percent of the best residual-adjusted support causes rejection. The bounded pattern search can miss a solution, especially with few common bright stars or severe distortion.</li>
+<li>Reproject around the fitted field centre. With at least 24 training matches covering 32 percent of the detector, compare quadratic and linear predictions in three folds of the training sample. A bounded quadratic must reduce prediction RMS by more than 30 percent and 0.05 pixel to produce TAN-SIP. Otherwise use TAN. Strong distortion may prevent a solution.</li>
+<li>Require the convex hull of training stars to cover at least 18 percent of the detector for TAN or 32 percent for TAN-SIP, with support on both sides of both axes. Training RMS must be at most 0.5 pixel. The held-out check uses a 2.5-pixel association radius, independent reference assignments and no residual clipping. It tests the number, spread and residuals of the associations. Held-out RMS must be at most 0.65 pixel and no accepted validation offset may exceed 1.5 pixels. A uniform local density estimate checks for excessive accidental one-pixel alignments. It is a screening heuristic and gives no probability of a correct solution.</li>
+</ol>
+<h2 id="read-the-result">Read the result</h2>
+<p>The new primary HDU holds one 2D plane. Its stored samples, integer scaling, blank codes and detector grid are copied without resampling. Selected exposure times, dates, filters, instrument information, gain, saturation, units and calibration metadata are retained when present. An extension with <code>INHERIT = F</code> uses only its own metadata. With <code>INHERIT = T</code> or no indicator, local values take precedence and missing observing metadata can come from the primary HDU. Long strings retain their <code>CONTINUE</code> cards. Headers for other planes, old coordinates and distortion coefficients, old checksums and unrelated HDUs are omitted. Retain the input for the full metadata and any associated weight or mask planes. The output includes input and reference SHA-256 values in HISTORY, validation count in <code>ACNVAL</code> and held-out radial RMS in arcseconds in <code>ACVRMS</code>.</p>
+<p><code>--report</code> writes the same <code>astrocrab.solve</code> version 1 record that <code>--json</code> prints. Inspect these fields together.</p>
+<ul>
+<li><code>wcs</code> records the reference pixel and sky position, CD matrix in degrees per pixel, handedness as the determinant sign, and geometric mean scale in arcseconds per pixel. Optional <code>sip</code> rows give the x and y corrections in the order u², uv, v² about CRPIX.</li>
+<li><code>quality.fit_rms_arcsec</code> (also <code>rms_arcsec</code>) describes stars used for fitting. <code>held_out_rms_arcsec</code> and <code>held_out_max_arcsec</code> describe the unused detections that received unique validation matches. Compare <code>held_out</code> with <code>held_out_candidates</code>. The latter includes unmatched detections. Pixel RMS uses the central scale.</li>
+<li><code>coverage_fraction</code> is the area of the training hull divided by detector area. The WCS is extrapolated outside it. Each row of <code>matches</code> gives one-based target coordinates, reference coordinates, role and angular residual. Where a prior WCS was readable, <code>previous_residual_arcsec</code> compares that solution on the same pair.</li>
+<li>The held-out RMS estimates radial scatter relative to this reference on the matched sample. It cannot measure a common pointing error, catalogue bias, or the accuracy of unmatched stars. <code>absolute_error_arcsec</code> stays null.</li>
+</ul>
+<h2 id="carry-the-calibration-into-the-field-report">Carry the calibration into the field report</h2>
+<p>The solved FITS retains magnitude-system and exposure identifiers when supplied. Check its zero point, filter, instrument, time and exposure length before a <a href="view.html#local-depth-and-evidence">cross-exposure measurement</a>. Solving the plate provides sky coordinates. It cannot determine a photometric zero point.</p>
+<p>Use the paired JSON with the resulting FITS. The report key <code>quality.footprint_pixels</code> traces the hull of the stars used to fit the plate. A point outside the hull relies on extrapolation even when it lies inside the detector.</p>
+<pre><code class="language-sh">astrocrab field solved.fits <span class="flag">--solution</span> solution.json <span class="flag">--catalogue</span> atlas.csv \
+  <span class="flag">--offline</span> <span class="flag">--report</span> field.json <span class="flag">--csv</span> pairs.csv
+astrocrab view solved.fits <span class="flag">--field-report</span> field.json <span class="flag">--offline</span>
+</code></pre>
+<p>The <a href="field.html">field report</a> checks the selected plane and its SHA-256 digest, the FITS calibration cards, reference identity and residuals. The <strong>Astrometry</strong> tab distinguishes training and check stars. A match outside the supported area has no normalized separation based on the interior error estimate. The angular offset remains available.</p>
+<h2 id="reproduce-the-checks">Reproduce the checks</h2>
+<p>From a checkout with the Rust dependencies cached, run <code>cargo test --offline --locked --lib solve::</code> and <code>cargo test --offline --locked --test solve</code>. For an independent WCS readback, build with <code>cargo build --offline --locked</code> and run <code>python3 scripts/check-solve-local.py target/debug/astrocrab</code> with NumPy and Astropy installed. This checks both handedness signs, a field crossing zero right ascension, displaced catalogue rows, quadratic distortion, exact cube samples and an unrelated field. The rotated COSMOS control uses the same observed pixels on both sides, so it only tests transfer and coordinate conventions.</p>
+<p>Run <code>python3 scripts/check-solve-compressed.py target/debug/astrocrab</code> for independent Astropy checks of a scaled Rice cube, nested gzip and tile compression, unsigned integers, precision, nulls and scientific refusals. The comparison uses both unscaled sample bytes and physical values. The large-plane boundary test checks the arithmetic without allocating a 64-million-pixel image.</p>
+<h3 id="different-exposures-of-the-same-sky">Different exposures of the same sky</h3>
+<p>The offline WISE experiment (scripts/science/solve_wise.py) uses the four W2 Level 1b intensity frames from the <a href="https://github.com/Adrihp06/astrocrab/blob/v0.7.12/scripts/moving_real_nemesis.py">128 Nemesis example</a>. Place the IRSA files in a local directory with their original names, e.g. <code>02659r140-w2-int-1b.fits</code>. Their identifiers are 02659r140, 02663r141, 02667r141 and 02671r140. Use NumPy, SciPy and Astropy. The script verifies their hashes, creates private test files under the supplied scratch directory and writes JSON to standard output.</p>
+<pre><code class="language-sh">python3 scripts/science/solve_wise.py target/debug/astrocrab "$WISE" "$SCRATCH"
+</code></pre>
+<p>All twelve ordered pairs were tried. Each target retained its samples, observation time, exposure and basic calibration but had no pointing, scale or distortion hints. Three solutions passed, including both directions of the middle pair. The remaining nine were refused for ambiguity, insufficient coverage or fit quality. A failure to find a unique plate can occur on overlapping sky. Many sources in these images contain missing pixels, and some pairs overlap mostly along one edge.</p>
+<p>The original WCS uses SIN with fourth-order SIP. The middle pair recovered TAN with quadratic SIP. The other accepted fit used TAN alone. The comparisons below are radial RMS in arcseconds. The pixel scale is about 2.76″.</p>
+<div aria-label="Astrometric solution table 1" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Target</th>
+<th>Reference</th>
+<th style="text-align: right;">Fit stars / held out</th>
+<th style="text-align: right;">Fit</th>
+<th style="text-align: right;">Held out</th>
+<th style="text-align: right;">Grid inside training hull</th>
+<th style="text-align: right;">Grid outside</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>02663r141</td>
+<td>02659r140</td>
+<td style="text-align: right;">25 / 7</td>
+<td style="text-align: right;">1.181</td>
+<td style="text-align: right;">1.201</td>
+<td style="text-align: right;">0.907</td>
+<td style="text-align: right;">5.139</td>
+</tr>
+<tr>
+<td>02663r141</td>
+<td>02667r141</td>
+<td style="text-align: right;">28 / 6</td>
+<td style="text-align: right;">0.385</td>
+<td style="text-align: right;">0.803</td>
+<td style="text-align: right;">0.189</td>
+<td style="text-align: right;">1.302</td>
+</tr>
+<tr>
+<td>02667r141</td>
+<td>02663r141</td>
+<td style="text-align: right;">27 / 7</td>
+<td style="text-align: right;">0.382</td>
+<td style="text-align: right;">0.435</td>
+<td style="text-align: right;">0.330</td>
+<td style="text-align: right;">0.793</td>
+</tr>
+</tbody>
+</table></div>
+<p>Astropy read the written plates and reproduced the angular residuals against the reference detections. The grid compares the new and original target coordinates at 41 × 41 points including the corners. In table order the training hulls cover 41, 46 and 41 percent of the images. Outside them the largest offsets reached 12.18″, 4.32″ and 2.77″. In the first pair the validation stars agree within about half a pixel RMS, yet a corner differs from the original solution by over four pixels. A small held-out RMS cannot guarantee equal accuracy in the corners.</p>
+<p>For a separate comparison the script excludes detections within three pixels of any reported pair and selects reciprocal neighbours within one pixel using the original headers. It allows otherwise compact sources with <code>bad_pixels</code> here to sample the noisier population. For the first solution, 159 additional pairs gave 0.555″ RMS between the original frames and 1.300″ after solving one side. For the middle pair, 163 additional pairs gave 0.546″ RMS between the original frames and 0.579″ and 0.626″ after solving one side. Selection favours agreement with the originals. Neither the two headers nor these comparisons establish an absolute position error.</p>
+<p>Each solved exposure then replaced its original in a separate four-frame <code>moving</code> run. The object near the tutorial positions of 128 Nemesis was outside the first training hull and inside the other two. It was absent from all fitting and validation pairs. All four pixel centroids, fluxes and UTC midpoints were unchanged. At the object's position the solved headers differed from the originals by 1.342″, 0.114″ and 0.326″. The original track rate was 16.292″/h. The replacements gave 16.249″/h, 16.291″/h and 16.299″/h in table order. The comparison with the tutorial remains positional because its observer is unspecified.</p>
+<p>The test requires recovery in both directions for the two middle exposures. It checks every accepted pair for exact samples including missing values, preserved metadata, agreement between the reported and independently computed residuals, and recovery of the four-frame track. It requires subpixel RMS inside the training hull and on at least ten additional pairs, and a shift below one pixel at the moving object. These are regression checks on these four files. The solver has no access to the removed headers or the tutorial positions.</p>
+<h3 id="three-overlapping-wise-references-per-target">Three overlapping WISE references per target</h3>
+<p>Repeat the multi-image experiment (scripts/science/solve_many_wise.py) with the same four frames. Use a fresh scratch directory.</p>
+<pre><code class="language-sh">python3 scripts/science/solve_many_wise.py target/debug/astrocrab "$WISE" "$SCRATCH"
+</code></pre>
+<p>For each target the test removes its astrometry, solves from the other three exposures, then uses Astropy to compare the new plate with the hidden target header. All four targets passed as TAN with quadratic SIP. Each yielded identical solution files on a repeat run. The four targets share a field, instrument and observation sequence. The measurements describe this sequence only.</p>
+<div aria-label="Astrometric solution table 2" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Target</th>
+<th style="text-align: right;">Fit / held out</th>
+<th style="text-align: right;">Held-out RMS (″)</th>
+<th style="text-align: right;">Grid RMS inside (″)</th>
+<th style="text-align: right;">Largest grid difference outside (″)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>02659r140</td>
+<td style="text-align: right;">50 / 13</td>
+<td style="text-align: right;">0.754</td>
+<td style="text-align: right;">0.260</td>
+<td style="text-align: right;">2.301</td>
+</tr>
+<tr>
+<td>02663r141</td>
+<td style="text-align: right;">66 / 17</td>
+<td style="text-align: right;">0.498</td>
+<td style="text-align: right;">0.352</td>
+<td style="text-align: right;">1.192</td>
+</tr>
+<tr>
+<td>02667r141</td>
+<td style="text-align: right;">50 / 17</td>
+<td style="text-align: right;">0.703</td>
+<td style="text-align: right;">0.256</td>
+<td style="text-align: right;">3.035</td>
+</tr>
+<tr>
+<td>02671r140</td>
+<td style="text-align: right;">58 / 23</td>
+<td style="text-align: right;">0.722</td>
+<td style="text-align: right;">0.244</td>
+<td style="text-align: right;">2.198</td>
+</tr>
+</tbody>
+</table></div>
+<p>The solver refused duplicate bytes, an unsupported FK5 equinox and a single reference shifted by three degrees in right ascension. When all three reference headers were shifted together, the first fit still gave 0.754″ held-out RMS. The hidden header revealed a 9972″ RMS discrepancy within the fit area. Even a coherent solution can point at the wrong part of the sky. Check a separate catalogue or a known sky position before trusting an absolute identification.</p>
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

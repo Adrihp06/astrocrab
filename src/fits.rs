@@ -59,6 +59,25 @@ pub fn refuse_over_image(what: &str, input: &str, out: &std::path::Path) -> Resu
     Ok(())
 }
 
+/// Derived planes can be viewed but must not be used for source measurements.
+pub(crate) fn display_notice(product: Option<&str>) -> Option<&'static str> {
+    match product {
+        Some("DISPLAY") => Some("Filtered display pixels. Open HDU 1 (--part 1) for unfiltered measurements."),
+        Some("SKY" | "NOISE" | "RIDGE" | "DEPTH" | "NBOX" | "HALO") => {
+            Some("Diagnostic map. Select the input image for measurements.")
+        }
+        Some("WEIGHT") => Some("This is an overlap weight map. Select the stacked image (--part 0) for measurements."),
+        Some("COVERAGE") => {
+            Some("This is an exposure count map. Select the stacked image (--part 0) for measurements.")
+        }
+        _ => None,
+    }
+}
+
+pub(crate) fn require_science(h: &crabfits::Header, path: &str) -> Result<(), String> {
+    if let Some(why) = display_notice(h.text("ACPROD").as_deref()) { Err(format!("{path}: {why}")) } else { Ok(()) }
+}
+
 /// Whether two names are one file: the same name, a link to it, or a hard link. A name that does not exist is none.
 pub fn same_file(a: impl AsRef<std::path::Path>, b: impl AsRef<std::path::Path>) -> bool {
     let (a, b) = (a.as_ref(), b.as_ref());

@@ -11,10 +11,19 @@ It reads `.fits`, `.fits.fz` and `.fits.gz`. The table goes to the standard outp
 **It is made for compact sources: stars and small galaxies**, which are what Astrocrab can look up. It does not look for faint and extended
 light, such as the halo of a galaxy: that is what NoiseChisel, of [Gnuastro](https://www.gnu.org/software/gnuastro/), is for.
 
+## Faint stars and close pairs
+
+Run `astrocrab detect image.fits --sensitive --json` for a second pass. This uses a threshold of 4.65. Give `--sensitive --threshold 5` to test the extra pair search at the usual threshold. An explicit threshold always takes precedence.
+
+For an elongated island with one surviving maximum, the extra check compares a single Gaussian template with two overlapping templates. It requires support for both centres and a dip on the less smoothed image. It skips very bright, large or crowded islands and widths outside 1–4 pixels in Gaussian sigma. Check the `blended` flag and inspect the original pixels. A lower threshold admits more noise peaks, and an extended object can resemble a pair.
+
+In 20 simulated 768 × 768 fields with Gaussian stars and white noise, the optional mode recovered 1,097 of 2,000 isolated stars at ideal signal-to-noise 5 and both components of 401 of 800 pairs at 1.25 FWHM. The default recovered 793 stars and 273 pairs. Matching was one to one within two pixels. Four blank fields gave one detection with the option and zero by default. These examples were used during development. Performance depends on the field and the PSF.
+
 ## Options
 
 | | |
 |---|---|
+| `--sensitive` | search for faint stars and close pairs |
 | `--threshold 5` | least signal to noise of a source, from 2 to 1000 |
 | `--min-size 3` | fewest connected pixels, once filtered |
 | `--fwhm PIXELS` | width of the stars at half height. It is measured; give it if the image has few stars |

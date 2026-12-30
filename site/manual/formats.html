@@ -9,7 +9,7 @@
 <nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
 <a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
 <a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
-<div class="layout"><aside><strong>On this page</strong><a href="#choose-a-reader">Choose a reader</a><a href="#image-and-observing-records">Image and observing records</a><a href="#lookup-schema-v4">Lookup schema v4</a><a href="#region-schema-v4">Region schema v4</a><a href="#health-reports">Health reports</a><a href="#automate-a-batch">Automate a batch</a></aside><main id="content"><p class="edition">Astrocrab 0.7.0</p><h1>JSON &amp; automation</h1>
+<div class="layout"><aside><strong>On this page</strong><a href="#choose-a-reader">Choose a reader</a><a href="#image-and-observing-records">Image and observing records</a><a href="#lookup-schema-v4">Lookup schema v4</a><a href="#region-schema-v4">Region schema v4</a><a href="#health-reports">Health reports</a><a href="#automate-a-batch">Automate a batch</a></aside><main id="content"><p class="edition">Astrocrab 0.7.12</p><h1>JSON &amp; automation</h1>
 <h2 id="choose-a-reader">Choose a reader</h2>
 <p><a href="records.schema.json">Download the structural JSON Schema</a> (draft 2020-12). Validate one document or one JSONL line at a time. It checks record shape and selected types, permits additional keys and leaves stream order, nested scientific details and units to your reader.</p>
 <p>Treat stdout as data and capture stderr separately. JSONL means one JSON object per line. A pretty-printed JSON document can span many lines. Extra keys may appear. Reject unsupported schema versions and retain the original record when parsing fails.</p>
@@ -22,6 +22,26 @@
 </thead>
 <tbody>
 <tr>
+<td>solve --report or --json</td>
+<td><a href="solve.html">astrocrab.solve v1</a>. Input and output digests, reference, WCS, residuals, support and fit and check stars.</td>
+</tr>
+<tr>
+<td>field --report</td>
+<td><a href="field.html">astrocrab.field v1</a>. Measurements, field geometry, optional solution, catalogue rows, associations by record ID and service coverage.</td>
+</tr>
+<tr>
+<td>field --save-catalogue or --save-stars</td>
+<td><a href="field.html#local-catalogues-and-exports">astrocrab.field.catalogue v1</a>. Inspect the selection and coverage before reusing positions.</td>
+</tr>
+<tr>
+<td>view → Ctrl+E</td>
+<td>The selection JSON includes <a href="view.html#local-depth-and-evidence">aperture measurements</a> when comparing a detection. <code>primary_photometry</code> contains calibration, reading, label and counts. Each <code>other_exposures</code> entry can include <code>check.photometry</code>, <code>grade</code>, <code>geometry</code>, calibration and epoch warnings. Missing measurements can be null.</td>
+</tr>
+<tr>
+<td>view → Field</td>
+<td><a href="field-guide.html#keep-the-evidence">astrocrab.view.analysis v1</a> in <code>analysis.json</code> records the inputs, active image, commands, warnings and related files. Local paths may be included.</td>
+</tr>
+<tr>
 <td>image --json</td>
 <td>One object with centre (ra, dec), width_pixels, height_pixels, arcsec_per_pixel, radius_arcsec and nullable UTC date.</td>
 </tr>
@@ -32,6 +52,10 @@
 <tr>
 <td>look, find --json</td>
 <td>One outcome. A positive --partial switches to JSONL ending with complete true.</td>
+</tr>
+<tr>
+<td>host --json</td>
+<td>One <a href="host.html">astrocrab.host v1</a> audit. Geometry, catalogue states, optional local depth and redshift tests remain separate.</td>
 </tr>
 <tr>
 <td>batch</td>
@@ -71,6 +95,11 @@
 </thead>
 <tbody>
 <tr>
+<td><a href="stack.html">calibrate</a></td>
+<td><code>calibrate</code></td>
+<td>Exposure, master hashes, masked samples, dark multiplier and flat normalisation.</td>
+</tr>
+<tr>
 <td><a href="identify.html">identify</a>, look or find with <code>--report file.json</code></td>
 <td><code>report</code></td>
 <td><code>sky.status</code>, <code>sky.asked_now</code>, <code>sky.outcome</code> and <code>analysis</code>. A saved answer can be stale.</td>
@@ -101,6 +130,16 @@
 <td><code>frames</code>, <code>skipped</code>, <code>positions[].records</code>, <code>review</code>, <code>state</code> and the coverage evidence. The report retains every position when the CSV uses <code>--review</code>.</td>
 </tr>
 <tr>
+<td><a href="stack.html">stack</a></td>
+<td><code>stack</code></td>
+<td><code>inputs</code> retains the reference and each registration result. <code>full_support</code> counts pixels with all input samples. <code>finite_pixels</code> counts output pixels meeting <code>min_count</code>. Inspect <code>warnings</code> and <code>NEXP</code>.</td>
+</tr>
+<tr>
+<td><a href="restore.html">restore</a></td>
+<td><code>restore</code></td>
+<td><code>display_only</code> is true. <code>unfiltered_hdu</code> is 1. Check <code>method</code>, <code>fwhm_px</code>, <code>noise</code>, <code>damping</code>, <code>iterations</code>, <code>region</code> and <code>warnings</code>.</td>
+</tr>
+<tr>
 <td><a href="photometry.html">photometry</a></td>
 <td><code>photometry</code></td>
 <td>Match <code>points[].frame</code> to <code>frames[].frame</code>. Read <code>relative_flux</code> within each group. Check warnings and unavailable errors.</td>
@@ -108,12 +147,27 @@
 <tr>
 <td><a href="deep.html">deep</a></td>
 <td><code>deep</code></td>
-<td><code>image.sha256</code>, part, plane, coverage, mask, <code>regions[].sign</code> and exact one-based inclusive row runs in <code>regions[].runs</code>.</td>
+<td><code>image.sha256</code>, part, plane, coverage, mask, <code>regions[].sign</code> and exact one-based inclusive row runs in <code>regions[].runs</code>. <code>joint</code> includes per-group measurements and the split test. A joint report without <code>--coadd</code> has no file hash and cannot be overlaid. Optional <code>sky_scales</code>, <code>halos</code>, <code>streams</code>, <code>injections</code> and <code>depth</code> records describe separate checks.</td>
 </tr>
 <tr>
 <td><a href="series.html">Viewer selection</a></td>
 <td><code>view.selection</code></td>
-<td>One click, the target pixel, sky position and any saved reports.</td>
+<td><code>clicked</code> is the position inspected. <code>target_pixel</code> may point at a nearby centroid. In region mode <code>pixel</code> gives the one-based sample and its original value, or null for a missing value.</td>
+</tr>
+<tr>
+<td><a href="series.html">Aperture</a></td>
+<td><code>view.aperture</code></td>
+<td>File hash, part, plane, centre, sky annulus and measurement. Check <code>aperture.flags</code> and nullable flux and uncertainty.</td>
+</tr>
+<tr>
+<td><a href="observatory.html">Observatory decision</a></td>
+<td><code>view.review</code></td>
+<td>An observer's classification and note. Match <code>target.scan_sha256</code> and <code>target.object</code> together. Coordinates and the optional radius are decimal strings in this record.</td>
+</tr>
+<tr>
+<td><a href="observatory.html">Observatory object</a></td>
+<td><code>view.object</code></td>
+<td>Expand <strong>Object data · JSON</strong> in the HTML export. Check <code>decision.saved</code> and <code>incomplete</code>. Optional <code>photometry</code> and <code>comparison</code> include <code>previous_result</code> if a prior result survived a failed retry.</td>
 </tr>
 <tr>
 <td><a href="series.html">Viewer session</a></td>
@@ -130,7 +184,7 @@
   verdict: string, reason: string, warning: string?, complete: boolean
   pending: [string], essential_unanswered: [string], counts: status → count
   explanations: [kind], filter: [kind], matches: [Match], sources: [Report]
-  host: Best?, possible_hosts: [Host], sweep: Sweep?
+  host: Best?, possible_hosts: [Host], host_evidence: Evidence?, sweep: Sweep?
 Match
   source, name, class?, kind, reliable (boolean), position, epoch?, date?
   separation_arcsec, separation_sigma, compatible (boolean), error_arcsec, chance?
@@ -149,6 +203,8 @@ Sweep
   records: [Match], failures: [{service, reason, problem?}]
 </code></pre>
 <p>Status values are match, empty, not_covered, failed, quarantined and pending. Kinds use the <a href="cli-look.html">CLI spellings</a> including hyphens. See <a href="answers.html">decision rules</a> for verdicts. The sweep can be null even when requested in an intermediate record.</p>
+<h3 id="host-checks">Host checks</h3>
+<p>A geometrically preferred host remains unconfirmed. Keep <code>host_evidence</code> with a lookup. It records the large-galaxy catalogue states, the scope of the ranking, and reasons to review the field. Missing evidence in an older result is unknown. A service can list a nearby object even when the exact position is outside its footprint. Where present, <code>sources[].inside_footprint</code> applies to the point. Keep individual <code>merged_from[].redshift</code> values separate from the display name. <a href="host.html">Audit a saved answer</a> for the next action, local completeness tests and spectroscopic tension.</p>
 <h2 id="region-schema-v4">Region schema v4</h2>
 <p>The root contains schema_version, position, radius_arcsec, filter, asked (source ids), failed (pairs of id and detail), failures (id to Failure), replaced (main id to backup id) and objects. Each object has name, nullable class, kind, position, nullable date, separation_arcsec and sources. The text limit leaves JSON intact.</p>
 <h2 id="health-reports">Health reports</h2>

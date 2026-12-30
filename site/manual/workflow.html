@@ -9,7 +9,7 @@
 <nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
 <a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
 <a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
-<div class="layout"><aside><strong>On this page</strong><a href="#verify-the-frame">Verify the frame</a><a href="#investigate-a-point">Investigate a point</a><a href="#review-a-single-exposure">Review a single exposure</a><a href="#work-offline">Work offline</a><a href="#review-a-deep-field-with-care">Review a deep field with care</a></aside><main id="content"><p class="edition">Astrocrab 0.7.0</p><h1>Observing workflows</h1>
+<div class="layout"><aside><strong>On this page</strong><a href="#verify-the-frame">Verify the frame</a><a href="#investigate-a-point">Investigate a point</a><a href="#review-a-single-exposure">Review a single exposure</a><a href="#work-offline">Work offline</a><a href="#review-a-deep-field-with-care">Review a deep field with care</a></aside><main id="content"><p class="edition">Astrocrab 0.7.12</p><h1>Observing workflows</h1>
 <h2 id="verify-the-frame">Verify the frame</h2>
 <p>Start with the <a href="../index.html#tutorial">four-step FITS tutorial</a> to inspect a real image, read its CSV and look up detection d6. This guide continues with the image metadata and your own exposures.</p>
 <p>Download <a href="../sky.fits">sky.fits</a>, a real 256 × 256 r-band <a href="https://www.legacysurvey.org/viewer/fits-cutout?ra=150.1&amp;dec=2.2&amp;layer=ls-dr10&amp;pixscale=0.262&amp;size=256&amp;bands=r">Legacy Surveys DR10 cutout</a>. Credit <strong>Legacy Surveys / D. Lang (Perimeter Institute)</strong>. The viewer supplied the cropped sky image. The FITS download is unchanged. See <a href="https://www.legacysurvey.org/acknowledgment/">terms</a> and <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
@@ -26,6 +26,7 @@ astrocrab region 210.910675 +54.311651 <span class="flag">--radius</span> 5m <sp
 </code></pre>
 <p>These send requests. Compare the <a href="answers.html">host and matches</a> with the surrounding galaxies. A region can merge compatible classes from different sources within 2 arcseconds. The online answer can change between calls.</p>
 <h2 id="review-a-single-exposure">Review a single exposure</h2>
+<p>If you have another epoch, use <code>astrocrab view first.fits --overlay second.fits --offline</code>. Select a detection. Compare its flux in A with the <a href="view.html#local-depth-and-evidence">local limits and evidence</a> in each reference before deciding whether to subtract the images.</p>
 <p>For your own solved ZTF exposure named ztf.fits with valid timing at I41, run the following in a fresh working directory. Substitute your own site. Check coordinate and date diagnostics before the online step. Choose batch for a verdict per detection or unknown for a shorter candidate list. Both send positions online. After detection, run only the query you need.</p>
 <pre><code class="language-sh">astrocrab image ztf.fits
 astrocrab detect ztf.fits &gt; detections.csv

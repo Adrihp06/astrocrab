@@ -140,6 +140,39 @@ impl Row {
     }
 }
 
+/// Measurements as supplied for one row, distinct from the position
+/// propagated for a query and the flux from the currently displayed FITS.
+#[derive(Debug, Clone, Serialize)]
+pub struct Published {
+    pub position: Position,
+    pub error_arcsec: Option<f64>,
+    pub pm_ra_cosdec_mas_yr: Option<f64>,
+    pub pm_dec_mas_yr: Option<f64>,
+    /// Year used to propagate position, only if a motion and epoch were supplied.
+    pub propagated_to_year: Option<f64>,
+    pub magnitude: Option<Magnitude>,
+    pub redshift: Option<f64>,
+    pub outline: Option<Outline>,
+}
+
+impl Published {
+    fn from_row(r: &Row, year: f64) -> Option<Box<Self>> {
+        (r.error.is_some() || r.pm.is_some() || r.magnitude.is_some() || r.redshift.is_some() || r.outline.is_some())
+            .then(|| {
+                Box::new(Self {
+                    position: r.pos,
+                    error_arcsec: r.error,
+                    pm_ra_cosdec_mas_yr: r.pm.map(|(x, _)| x),
+                    pm_dec_mas_yr: r.pm.map(|(_, y)| y),
+                    propagated_to_year: r.pm.and(r.epoch).map(|_| year),
+                    magnitude: r.magnitude.clone(),
+                    redshift: r.redshift,
+                    outline: r.outline,
+                })
+            })
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct Match {
     pub source: String,
@@ -153,6 +186,8 @@ pub struct Match {
     pub separation_arcsec: f64,
     pub separation_sigma: f64,
     pub compatible: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub published: Option<Box<Published>>,
     /// Position errors of both, together (1 sigma)
     pub error_arcsec: f64,
     /// Probability that something of this source and kind (any kind, if this one is not reliable) is this close with
@@ -169,6 +204,9 @@ pub struct Report {
     pub status: Status,
     pub detail: Option<String>,
     pub coverage_known: bool,
+    /// Coverage of the query point, independent of any nearby rows in the cone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub inside_footprint: Option<bool>,
     pub last_good_check: Option<String>,
     pub ms: u64,
     /// Present only if it failed
@@ -223,9 +261,11 @@ pub struct Outcome {
     pub pending: Vec<String>,
     pub filter: Vec<Kind>,
     pub matches: Vec<Match>,
-    /// Most likely host galaxy, if there is one near enough.
+    /// First entry in the geometric ranking. Consult host_evidence before using the ranking.
     pub host: Option<Best>,
-    /// Every galaxy whose outskirts reach the position, the most likely first.
+    /// What the catalogues actually cover, separate from a geometric preference.
+    pub host_evidence: host::evidence::Evidence,
+    /// Up to ten candidates, ordered by offset in directional light radii.
     pub possible_hosts: Vec<Host>,
     pub sources: Vec<Report>,
     /// Present only with `--all`.
@@ -253,6 +293,7 @@ pub fn cross(source: &str, r: &Row, pos: Position, error: f64, floor: f64, year:
         separation_arcsec: (sep * 1000.0).round() / 1000.0,
         separation_sigma: (n * 100.0).round() / 100.0,
         compatible: n <= SIGMA_COMPATIBLE,
+        published: if n <= SIGMA_MARGINAL { Published::from_row(r, year) } else { None },
         error_arcsec: (sigma * 1000.0).round() / 1000.0,
         chance: None,
     };
@@ -386,6 +427,7 @@ pub fn decide(pos: Position, error: f64, date: String, mut sources: Vec<Report>,
         pending,
         filter: vec![],
         matches,
+        host_evidence: host::evidence::Evidence::live(best.as_ref(), &sources),
         host: best,
         possible_hosts: hosts,
         sources,
@@ -435,6 +477,7 @@ mod tests {
             status,
             detail: None,
             coverage_known: true,
+            inside_footprint: Some(true),
             last_good_check: None,
             ms: 0,
             failure: None,
@@ -547,6 +590,29 @@ mod tests {
     fn a_galaxy_does_not_explain_a_transient() {
         let r = see(vec![report("a", None, Status::Match, &[row(0.5, Kind::Galaxy, true)])]);
         assert!(r.explanations.is_empty());
+    }
+
+    #[test]
+    fn published_values_follow_one_record_even_when_the_position_moves() {
+        let mut star = Row::new("Star 7".into(), P);
+        star.pm = Some((11., -7.));
+        star.epoch = Some(2000.);
+        star.error = Some(0.004);
+        star.magnitude = Some(Magnitude { value: 11.924, band: "G".into() });
+        let (m, near) = cross("stars", &star, P, 0.4, 0.2, 2026.);
+        assert!(near && m.compatible);
+        let doc = serde_json::to_value(&m).unwrap();
+        let data = &doc["published"];
+        assert_ne!(data["position"], doc["position"]);
+        assert_eq!(data["propagated_to_year"], 2026.);
+        assert_eq!(data["pm_ra_cosdec_mas_yr"], 11.);
+        assert_eq!(data["pm_dec_mas_yr"], -7.);
+        assert_eq!(data["error_arcsec"], 0.004);
+        assert!(m.error_arcsec > 0.4);
+        assert_eq!(data["magnitude"]["band"], "G");
+        assert!(data["redshift"].is_null());
+        let other = cross("other", &Row::new("Star 7".into(), P), P, 0.4, 0.2, 2026.).0;
+        assert!(serde_json::to_value(other).unwrap().get("published").is_none());
     }
 
     #[test]

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Release notes 0.7.0 — Astrocrab manual</title>
+<title>Release notes 0.7.12 — Astrocrab manual</title>
 <link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
 <script defer src="../app.js"></script></head>
 <body class="manual" id="top">
@@ -9,10 +9,48 @@
 <nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
 <a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
 <a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
-<div class="layout"><aside><strong>On this page</strong><a href="#from-an-image-to-a-series">From an image to a series</a><a href="#position-and-image-quality">Position and image quality</a><a href="#what-to-check-before-reporting-a-candidate">What to check before reporting a candidate</a><a href="#integrations-and-requirements">Integrations and requirements</a><a href="#updating-from-063">Updating from 0.6.3</a></aside><main id="content"><p class="edition">Astrocrab 0.7.0</p><h1>Release notes 0.7.0</h1>
+<div class="layout"><aside><strong>On this page</strong><a href="#0712-finding-faint-stars-and-controlling-diffuse-masks">0.7.12 · Finding faint stars and controlling diffuse masks</a><a href="#0711-dev-measure-a-candidate-across-images">0.7.11-dev · Measure a candidate across images</a><a href="#0710-dev-check-a-candidate-across-exposures">0.7.10-dev · Check a candidate across exposures</a><a href="#079-dev-compare-surveys-and-epochs">0.7.9-dev · Compare surveys and epochs</a><a href="#078-dev-checking-the-field-before-review">0.7.8-dev · Checking the field before review</a><a href="#077-dev-from-pixels-to-catalogues">0.7.7-dev · From pixels to catalogues</a><a href="#076-large-fits-images">0.7.6 · Large FITS images</a><a href="#075-review-a-night-in-one-window">0.7.5 · Review a night in one window</a><a href="#074-faint-structure-across-exposures">0.7.4 · Faint structure across exposures</a><a href="#073-calibrate-and-combine-exposures">0.7.3 · Calibrate and combine exposures</a><a href="#072-review-candidate-hosts">0.7.2 · Review candidate hosts</a><a href="#071-image-detail-and-stacking">0.7.1 · Image detail and stacking</a><a href="#070-observing-runs">0.7.0 · Observing runs</a><a href="#from-an-image-to-a-series">From an image to a series</a><a href="#position-and-image-quality">Position and image quality</a><a href="#what-to-check-before-reporting-a-candidate">What to check before reporting a candidate</a><a href="#integrations-and-requirements">Integrations and requirements</a><a href="#updating-from-063">Updating from 0.6.3</a></aside><main id="content"><p class="edition">Astrocrab 0.7.12</p><h1>Release notes 0.7.12</h1>
+<h2 id="0712-finding-faint-stars-and-controlling-diffuse-masks">0.7.12 · Finding faint stars and controlling diffuse masks</h2>
+<p>This release brings together the 0.7.1 through 0.7.11 development milestones below. From the desktop viewer you can solve a field, compare surveys and review evidence across exposures.</p>
+<ul>
+<li><a href="detect.html">detect --sensitive</a> lowers the starting threshold and checks compact elongated sources for a second star. Inspect blended detections, especially around extended objects.</li>
+<li><a href="deep.html">deep --conservative</a> raises the starting threshold and limits how far marginal regions spread. It misses some faint structures. Compare the two masks before drawing conclusions.</li>
+</ul>
+<p>Both options are off by default. Existing viewer sessions and commands keep their previous detection settings.</p>
+<h2 id="0711-dev-measure-a-candidate-across-images">0.7.11-dev · Measure a candidate across images</h2>
+<p><strong>Discover</strong> and <strong>Other exposures</strong> show signed aperture flux and a local 5σ limit for each usable position. Calibrated layers can also show aperture and limiting magnitudes. <a href="view.html#local-depth-and-evidence">Evidence grades</a> explain which observations support a repeat, may be too shallow or merit a closer look. The desktop selection export includes the measurements and reasons. Both builds can generate an offline comparison page.</p>
+<p><strong>Solve</strong> carries more calibration and exposure metadata into its FITS output. Recreate an older solved image from its original if it lost those headers.</p>
+<h2 id="0710-dev-check-a-candidate-across-exposures">0.7.10-dev · Check a candidate across exposures</h2>
+<p>Select a source in <a href="field.html#discover">Discover</a> to see independent detections, angular offsets and coverage in each comparison layer. Save the <a href="desktop.html#check-a-candidate-and-resume-later">desktop comparison</a> with Ctrl+S or keep a <a href="view.html#save-a-browser-comparison">browser bookmark</a> beside the offline page. Both restore the selected position and active layer without fetching new cutouts.</p>
+<h2 id="079-dev-compare-surveys-and-epochs">0.7.9-dev · Compare surveys and epochs</h2>
+<p>Open <strong>Compare</strong> in the <a href="desktop.html">desktop viewer</a> and drop a FITS file. Slide across the field or blend two bands. Choose another exposure without moving the image. <a href="view.html#compare-surveys-and-epochs">Save an offline comparison</a> with <code>view --overlay</code> or request a public cutout explicitly with <code>--survey</code>. The WCS supplies the alignment. Measurements stay on the primary exposure.</p>
+<h2 id="078-dev-checking-the-field-before-review">0.7.8-dev · Checking the field before review</h2>
+<p><a href="field.html#discover">Discover</a> ranks compact detections without nearby catalogue entries. Inspect candidates and reasons for holding other detections in the <a href="field-guide.html">viewer</a>, a saved HTML page or the field report. The plate check compares header coordinates and fitted positions with separate reference stars. Conflicting checks block the list. The <a href="../examples/field.zip">practice field</a> includes three synthetic catalogues with declared query cones.</p>
+<h2 id="077-dev-from-pixels-to-catalogues">0.7.7-dev · From pixels to catalogues</h2>
+<p>Open <a href="field-guide.html">Field</a> with <strong>G</strong>. Fit sky coordinates from one to eight overlapping reference exposures, a star catalogue or local sky indexes. Test the resulting plate against separate catalogue positions. Check residuals on withheld stars, blink a reference against the target, and inspect nearby records across the image. Save the associations, uncertainties and coverage for offline review. <strong>Q</strong> looks up one selected location. An optional wider search includes VizieR and registered VO cone services.</p>
+<p><a href="view-actions.html">Tools</a> brings FITS checks, low surface brightness measurements, subtraction, cutouts, annotation and export into the same window. Use <a href="solve.html">solve</a> and <a href="field.html">field</a> for the corresponding plate solution and full-frame measurements in a script. The changes also correct the angular pixel scale close to the celestial poles.</p>
+<p>The <a href="desktop.html">desktop viewer</a> can load a full measurement plane of up to 64 million pixels from a region preview. Fitting supports gzip and reversibly compressed tiles. <strong>Open saved</strong> checks earlier field and point answers against the displayed FITS. Save a point query as JSON, HTML or Markdown.</p>
+<h2 id="076-large-fits-images">0.7.6 · Large FITS images</h2>
+<p>The native viewer opens <a href="large-images.html">large images</a> by region. To inspect a known position at the original scale, run <code>astrocrab view mosaic.fits --center 6250,7500 --zoom 1 --window --offline</code>. Use <code>--full</code> for detection over the whole image if memory permits.</p>
+<h2 id="075-review-a-night-in-one-window">0.7.5 · Review a night in one window</h2>
+<p>Open <a href="observatory.html">Observatory</a> with <strong>O</strong> to scan a folder against a local catalogue, step through candidates, plot a relative light curve, compare an earlier exposure and inspect a motion track. Save decisions locally and export a report per object. For automated checks, <a href="stamps.html">read the difference cutouts</a> with their signs, uncertainty and masks.</p>
+<h2 id="074-faint-structure-across-exposures">0.7.4 · Faint structure across exposures</h2>
+<p><a href="deep.html#test-a-faint-patch-across-exposures">Combine a field</a> with two disjoint exposure groups. Check how a patch changes with the fitted sky and stellar wings. Measure limits on the angular scale of interest, test synthetic source recovery and inspect both signs of candidate stream segments.</p>
+<h2 id="073-calibrate-and-combine-exposures">0.7.3 · Calibrate and combine exposures</h2>
+<p><a href="stack.html">Calibrate and stack</a> with individual master files. Select sharp frames, weight contributions, reject positive outliers and drizzle dithered exposures with a separate weight map. <a href="restore.html">Restore</a> can estimate its Gaussian width from isolated stars. Its output remains for display only.</p>
+<h2 id="072-review-candidate-hosts">0.7.2 · Review candidate hosts</h2>
+<p><a href="host.html">Review a saved answer</a> with local completeness tests and spectra. The local and HTML viewers distinguish unavailable catalogues from unknown footprints. A geometric preference cannot establish a physical association.</p>
+<h2 id="071-image-detail-and-stacking">0.7.1 · Image detail and stacking</h2>
+<p>Use the <a href="install.html#build-a-checkout">desktop build</a> for the window. Both builds support stacking, restoration and offline HTML export.</p>
+<ul>
+<li><a href="desktop.html">View</a> keeps original pixels when you zoom, offers ZScale and manual limits, and adapts Auto to a bright disk.</li>
+<li><a href="stack.html">Stack</a> aligns a sequence, combines exposures and writes the number of contributing samples at every position.</li>
+<li><a href="restore.html">Restore</a> previews an unsharp mask or damped Richardson–Lucy and keeps unfiltered samples in a second HDU.</li>
+</ul>
+<h2 id="070-observing-runs">0.7.0 · Observing runs</h2>
 <p>Astrocrab 0.7.0 adds three local commands for working with an observing run. Start with the <a href="night.html">five-frame exercise</a>. It takes a star from a missing catalogue entry to a measured change in brightness.</p>
 <h2 id="from-an-image-to-a-series">From an image to a series</h2>
-<div aria-label="Release notes 0.7.0 table 1" class="scroll" role="region" tabindex="0"><table>
+<div aria-label="Release notes 0.7.12 table 1" class="scroll" role="region" tabindex="0"><table>
 <thead>
 <tr>
 <th>Question</th>

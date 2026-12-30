@@ -5,11 +5,12 @@ mod filter;
 mod measure;
 mod mesh;
 mod noise;
+mod pair;
 mod segment;
 
 pub use border::Margins;
+pub(crate) use command::{Image, from_arcsine, read_file, read_plane, units};
 pub use command::{Options, run};
-pub(crate) use command::{from_arcsine, read_file, read_plane, units};
 use measure::{Bench, Raw, Shape, Stamp, Tools, axes};
 use mesh::Mesh;
 use noise::Noise;
@@ -152,16 +153,42 @@ fn each<J: Send, R: Send, S: Default>(
 
 /// Finds and measures. It fails if the image has nothing to measure the noise with.
 pub fn detect(f: &mut Frame, s: &Settings) -> Result<Found, String> {
-    run_detector(f, s, false)
+    run_detector(f, s, false, false)
 }
 
 /// Retain the original values and layout for display, masks or a second fit.
 /// Most fields can be measured in place without ever writing to the pixels.
 pub(crate) fn detect_preserving(f: &mut Frame, s: &Settings) -> Result<Found, String> {
-    run_detector(f, s, true)
+    run_detector(f, s, true, false)
 }
 
-fn run_detector(input: &mut Frame, s: &Settings, preserve: bool) -> Result<Found, String> {
+/// An otherwise valid image may contain too little noise for detection.
+/// Only a viewer can proceed with no detections in that case. Catalogue
+/// lookup, CLI measurement and detector callers retain strict errors.
+pub(crate) fn display_sources(
+    f: &mut Frame,
+    settings: &Settings,
+    product: Option<&str>,
+    viewer: bool,
+    notes: &mut Vec<String>,
+) -> Result<Option<Found>, String> {
+    if let Some(why) = crate::fits::display_notice(product) {
+        if !viewer {
+            return Err(why.to_owned());
+        }
+        return Ok(None);
+    }
+    match detect_preserving(f, settings) {
+        Ok(found) => Ok(Some(found)),
+        Err(why) if viewer && f.pixels.iter().any(|v| v.is_finite()) => {
+            notes.push(format!("Detection unavailable: {why}."));
+            Ok(None)
+        }
+        Err(why) => Err(why),
+    }
+}
+
+fn run_detector(input: &mut Frame, s: &Settings, preserve: bool, sensitive: bool) -> Result<Found, String> {
     let mut steps = vec![];
     let mut clock = Instant::now();
     let mut step = |name| {
@@ -224,7 +251,7 @@ fn run_detector(input: &mut Frame, s: &Settings, preserve: bool) -> Result<Found
     let noise = noise::measure(f, &mesh, sigma, s.threads);
     let filtered = if sigma > stars_width { noise::measure(f, &mesh, stars_width, s.threads) } else { noise };
     step("stars and noise");
-    let raw = find(f, &mesh, (stars_width, sigma), filtered.flux, s);
+    let raw = find(f, &mesh, (stars_width, sigma), filtered.flux, s, sensitive);
     step("detection and measures");
     let mut sources = finish(f, raw, sigma, stars_width, &noise);
     for s in &mut sources {
@@ -314,7 +341,7 @@ fn most_repeated(all: &[f64]) -> (usize, f64) {
 }
 
 /// Filters, joins pixels, separates sources and measures them, strip by strip.
-fn find(f: &Frame, mesh: &Mesh, (stars, sigma): (f64, f64), noise: f64, s: &Settings) -> Vec<Raw> {
+fn find(f: &Frame, mesh: &Mesh, (stars, sigma): (f64, f64), noise: f64, s: &Settings, sensitive: bool) -> Vec<Raw> {
     #[derive(Default)]
     struct Desk {
         rows: filter::Rows,
@@ -340,6 +367,14 @@ fn find(f: &Frame, mesh: &Mesh, (stars, sigma): (f64, f64), noise: f64, s: &Sett
             sharpen(f, mesh, b, fine, unit, &mut split.heights);
         }
         segment::split(b, &limits, split, stands, peaks);
+        if sensitive
+            && peaks.len() == 1
+            && !split.heights.is_empty()
+            && let Some(two) = pair::resolve(b, &split.heights, stars, &limits, peak)
+        {
+            peaks.clear();
+            peaks.extend(two);
+        }
         if !peaks.is_empty() {
             bench.measure(b, peaks, tools, out);
         }

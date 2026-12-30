@@ -22,6 +22,8 @@ pub(crate) struct Measurement {
     pub sky_sigma: Option<f64>,
     pub flux: Option<f64>,
     pub flux_error: Option<f64>,
+    #[serde(skip)]
+    pub background_error: Option<f64>,
     pub snr: Option<f64>,
     pub flags: Vec<&'static str>,
 }
@@ -48,7 +50,7 @@ pub(crate) fn annulus(r: f64) -> (f64, f64) {
 }
 
 /// At the perimeter, integrate on an 8 x 8 grid. No rounding of the centroid.
-fn coverage(dx: f64, dy: f64, r: f64) -> f64 {
+pub(crate) fn coverage(dx: f64, dy: f64, r: f64) -> f64 {
     let d2 = dx * dx + dy * dy;
     if d2 < (r - std::f64::consts::FRAC_1_SQRT_2).powi(2) {
         return 1.;
@@ -69,6 +71,10 @@ fn coverage(dx: f64, dy: f64, r: f64) -> f64 {
 
 impl Raster<'_> {
     pub(crate) fn measure(&self, x: f64, y: f64, r: f64) -> Measurement {
+        self.measure_masked(x, y, r, None)
+    }
+
+    pub(crate) fn measure_masked(&self, x: f64, y: f64, r: f64, padding: Option<f32>) -> Measurement {
         let (inner, outer) = annulus(r);
         let mut m = Measurement {
             radius_px: r,
@@ -80,6 +86,7 @@ impl Raster<'_> {
             sky_sigma: None,
             flux: None,
             flux_error: None,
+            background_error: None,
             snr: None,
             flags: Vec::new(),
         };
@@ -109,6 +116,7 @@ impl Raster<'_> {
                     continue;
                 }
                 let z = self.pixels[(j - 1) * self.width + i - 1];
+                let z = if Some(z) == padding { f32::NAN } else { z };
                 let sat = self.saturation.is_some_and(|s| z >= s);
                 if d2 >= inner * inner {
                     if z.is_finite() && !sat {
@@ -180,7 +188,9 @@ impl Raster<'_> {
         };
         // The large-sample variance of a Gaussian median is pi/2 times
         // that of the mean. Correlation between pixels is not modelled.
-        let variance = sigma * sigma * (w2 + std::f64::consts::FRAC_PI_2 * area * area / sky.len() as f64) + shot;
+        let background_variance = sigma * sigma * (w2 + std::f64::consts::FRAC_PI_2 * area * area / sky.len() as f64);
+        m.background_error = Some(background_variance.sqrt());
+        let variance = background_variance + shot;
         if variance.is_finite() && variance > 0. {
             m.flux_error = Some(variance.sqrt());
             m.snr = Some(flux / variance.sqrt());

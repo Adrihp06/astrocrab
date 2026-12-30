@@ -39,6 +39,7 @@ pub struct RefStar {
     pub pos: Position,
     pub error_arcsec: Option<f64>,
     pub magnitude: Option<f64>,
+    pub position_only: bool,
 }
 
 pub struct Input<'a> {
@@ -74,6 +75,7 @@ pub struct Fit {
     pub model: Model,
     pub measured: Value,
     pub associations: usize,
+    pub position_only_associations: usize,
     pub rms_pixels: f64,
     /// Whether a change of CRPIX alone would put the stars on the reference
     pub only_a_shift: bool,
@@ -417,7 +419,10 @@ pub fn compare(i: &Input) -> Outcome {
         return Outcome::NotEvaluable(
             format!(
                 "the reference has {} in this frame, and at least {MIN_LIST} are needed: the reference is too sparse here (or does not cover this field). That says nothing about the WCS or about the sky",
-                n(in_frame, "catalogued star")
+                n(
+                    in_frame,
+                    if i.refs.iter().any(|r| r.position_only) { "catalogue position" } else { "catalogued star" }
+                )
             ),
             base.clone(),
         );
@@ -437,7 +442,7 @@ pub fn compare(i: &Input) -> Outcome {
     let first = vote(&stars_xy, &refs_xy, &grid, (0.0, 0.0), 1.0, r_px);
     let Some(first) = first else {
         return Outcome::NotEvaluable(
-            "the search radius holds too many pairs of sources and catalogued stars: lower --search".into(),
+            "the search radius holds too many pairs of sources and catalogue positions. Lower --search".into(),
             base.clone(),
         );
     };
@@ -471,7 +476,7 @@ pub fn compare(i: &Input) -> Outcome {
     if best.votes < MIN_ASSOCIATIONS as u32 || p >= CHANCE {
         return Outcome::NotConfirmed(
             format!(
-                "no consistent shift between the compact sources and the catalogued stars was found within {:.0}\" ({:.0} pixels){}: the best peak has {} where chance gives {:.1} (probability {:.2e}, over every place tried)",
+                "no consistent shift between the compact sources and the catalogue positions was found within {:.0}\" ({:.0} pixels){}. The best peak has {} where chance gives {:.1} (probability {:.2e}, over every place tried)",
                 r_px * i.scale,
                 r_px,
                 if searched { " and for scales from 0.75 to 1.33 of the WCS one" } else { "" },
@@ -505,7 +510,7 @@ pub fn compare(i: &Input) -> Outcome {
     }
     let Some(s) = solved.filter(|s| s.kept.len() >= MIN_ASSOCIATIONS) else {
         return Outcome::NotEvaluable(
-            "a peak was found but fewer than 6 compact sources could be associated with catalogued stars around it"
+            "a peak was found but fewer than 6 compact sources could be associated with catalogue positions around it"
                 .into(),
             with(json!({"vote": vote_info})),
         );
@@ -562,17 +567,19 @@ pub fn compare(i: &Input) -> Outcome {
     // Offsets on the sky: the position the WCS gives to each star minus the one of the reference
     let (mut east, mut north) = (vec![], vec![]);
     let mut pairs: Vec<Value> = vec![];
+    let mut position_only_associations = 0;
     for &(a, b, residual) in &s.kept {
         let ka = order[a];
         let (x, y) = (i.stars[ka].x, i.stars[ka].y);
         let (ra, dec) = i.sky.to_sky(x, y);
         let reference = &i.refs[refs_all[b].0];
+        position_only_associations += usize::from(reference.position_only);
         let (xi, eta) = tangent(&reference.pos, &Position { ra, dec });
         east.push(xi);
         north.push(eta);
         if pairs.len() < MAX_LISTED {
             pairs.push(json!({"x": x, "y": y, "ra": ra, "dec": dec, "reference_ra": reference.pos.ra,
-                "reference_dec": reference.pos.dec, "east_arcsec": xi, "north_arcsec": eta, "residual_pixels": residual}));
+                "reference_dec": reference.pos.dec, "position_only": reference.position_only, "east_arcsec": xi, "north_arcsec": eta, "residual_pixels": residual}));
         }
     }
     let sep: Vec<f64> = east.iter().zip(&north).map(|(a, b)| a.hypot(*b)).collect();
@@ -603,6 +610,7 @@ pub fn compare(i: &Input) -> Outcome {
     let measured = with(json!({
         "vote": vote_info,
         "associations": n,
+        "position_only_associations":position_only_associations,
         "pairs": pairs,
         "pairs_listed": pairs.len().min(n),
         "association_radius_pixels": tol,
@@ -634,6 +642,7 @@ pub fn compare(i: &Input) -> Outcome {
         model: model_out,
         measured,
         associations: n,
+        position_only_associations,
         rms_pixels: rms_px,
         only_a_shift,
         scale_found_by_search: searched.then_some(best.scale),
@@ -642,9 +651,9 @@ pub fn compare(i: &Input) -> Outcome {
 
 /// What the comparison means. `crpix` is the reference pixel of the header, to say what change would remove a shift.
 pub fn check(outcome: &Outcome, input_scale: f64, tolerance_px: f64, crpix: Option<(f64, f64)>) -> Check {
-    let mut c = Check::new("astrometry", "Astrometry against stars");
-    c.limit("the reference is another list of positions, not the truth: where the two disagree this check cannot say which is wrong, only that catalogued stars (and not the header) are what the WCS is compared with");
-    c.limit("Stars with both motion components and a reference epoch use a linear tangent-plane correction when the image has a reliable UTC date. Other catalogue positions can retain an epoch offset. Parallax and radial velocity are outside this model.");
+    let mut c = Check::new("astrometry", "Astrometry against catalogue positions");
+    c.limit("The check compares the WCS with catalogue positions. An offset alone cannot establish which is wrong.");
+    c.limit("Sources with both motion components and a reference epoch use a linear tangent-plane correction when the image has a reliable UTC date. Other catalogue positions can retain an epoch offset. Parallax and radial velocity are outside this model.");
     c.limit("an offset of the WCS from the reference says nothing about objects in the sky: a star that has no counterpart is not a new object");
     match outcome {
         Outcome::NotEvaluable(why, m) => {
@@ -665,13 +674,19 @@ pub fn check(outcome: &Outcome, input_scale: f64, tolerance_px: f64, crpix: Opti
             } else {
                 Status::Ok
             };
+            if f.position_only_associations > 0 {
+                c.saw(format!(
+                    "{} used positions without stellar classifications",
+                    n(f.position_only_associations, "association")
+                ));
+            }
             let off = &f.measured["offsets_wcs_minus_reference"];
             let v = &f.measured["vote"];
             c.saw(format!(
                 "{} out of {} and {} in the frame (about {:.2} would be chance); the offset peak has {} where chance gives {:.2} (probability {:.1e})",
                 n(f.associations, "association"),
                 n(f.measured["stars_used"].as_u64().unwrap_or(0) as usize, "compact source"),
-                n(f.measured["reference_stars_in_the_frame"].as_u64().unwrap_or(0) as usize, "catalogued star"),
+                n(f.measured["reference_stars_in_the_frame"].as_u64().unwrap_or(0) as usize, "catalogue position"),
                 f.measured["expected_chance_associations"].as_f64().unwrap_or(f64::NAN),
                 n(v["peak_votes"].as_u64().unwrap_or(0) as usize, "pair"),
                 v["expected_by_chance"].as_f64().unwrap_or(f64::NAN),
@@ -699,7 +714,7 @@ pub fn check(outcome: &Outcome, input_scale: f64, tolerance_px: f64, crpix: Opti
             ));
             if let (Some(r), Some(e)) = (m.scale_ratio, m.scale_ratio_error) {
                 c.saw(format!(
-                    "scale: the catalogued stars say the true pixel is {r:.5} +- {e:.5} times the WCS one{}; turn {}",
+                    "the catalogue positions imply a pixel scale of {r:.5} +- {e:.5} times the WCS scale{} with a turn of {}",
                     f.scale_found_by_search.map_or(String::new(), |s| format!(
                         " (found by searching scales: the peak needed the compact sources scaled by {s:.4})"
                     )),
@@ -715,7 +730,7 @@ pub fn check(outcome: &Outcome, input_scale: f64, tolerance_px: f64, crpix: Opti
             let what = if scaled && !f.only_a_shift { "a different scale or turn" } else { "a shift" };
             let summary = match status {
                 Status::Ok => format!(
-                    "the WCS agrees with the catalogued stars: {:.3} +- {:.3} pixels at worst over the image, {} associations, residual {:.3}\" rms",
+                    "the WCS agrees with the catalogue positions to {:.3} +- {:.3} pixels at worst over the image, {} associations, residual {:.3}\" rms",
                     m.displacement,
                     m.displacement_error,
                     f.associations,
@@ -726,7 +741,7 @@ pub fn check(outcome: &Outcome, input_scale: f64, tolerance_px: f64, crpix: Opti
                     f.rms_pixels
                 ),
                 _ => format!(
-                    "the WCS disagrees with the catalogued stars: {what} of {:.2} +- {:.2} pixels ({:.2}\") at worst over the image, more than {}the {tolerance_px:.2} pixels allowed",
+                    "the WCS disagrees with the catalogue positions by {what} of {:.2} +- {:.2} pixels ({:.2}\") at worst over the image, more than {}the {tolerance_px:.2} pixels allowed",
                     m.displacement,
                     m.displacement_error,
                     m.displacement * input_scale,
@@ -747,7 +762,7 @@ pub fn check(outcome: &Outcome, input_scale: f64, tolerance_px: f64, crpix: Opti
                         ));
                     }
                 } else if scaled {
-                    c.fix("the catalogued stars follow a different scale or turn than the WCS, not a shift: the WCS (or the optical data it was made from) should be solved again, not shifted");
+                    c.fix("the catalogue positions indicate a scale or rotation difference. Solve the WCS again");
                 }
                 c.fix("the sound remedy is to solve the image again with a plate solver (Astrometry.net, ASTAP) and run doctor on the result");
             }

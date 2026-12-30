@@ -1,5 +1,7 @@
 # Follow a position through an image series
 
+For guided review of a folder, open [Observatory](observatory.md). For individual large frames, see [region reads](large-images.md) and their limits.
+
 Use a desktop build. Start with a directory of calibrated images with celestial WCS.
 
 ```sh
@@ -21,22 +23,27 @@ measure a source.
 | Find a source | T opens the list. Filter, type an identifier or class, then sort by ID, signal, flux or width |
 | Measure a distance | Select the first point, press R, select the second and read Measure |
 | Measure local flux | Set the aperture radius under Measure. Inspect the annulus and warnings before saving |
-| Change the display | Use the histogram and bounds under Display. The FITS values stay the same |
+| Change the display | Use Display for the histogram, ZScale and manual limits. Press 1 to restore original sampling |
+| Align exposures | [Process → Stack](stack.md) when a folder is open |
+| Preview a filter | [Process → Detail](restore.md) on an exposure or stack |
 | Save the selection | Ctrl+E writes JSON. Save also offers a DS9 image region, a Siril CSV and a PNG up to 129 pixels across |
 | Resume | Ctrl+S writes a session. Pass its path to `--session` with the original file or folder |
 
 On macOS use Command for the control shortcuts. `investigate --selection` and `photometry --selection` can read an exported selection. A selection made with 0.6.3 has no plane number and refers to the first plane. Invalid plane values are rejected. The PNG is a display image, clipped at the borders. Keep the FITS for photometry.
 Saved files go to the current directory and get a suffix if the name exists. A session stores the active file name, SHA-256,
 HDU, plane, view, pixel, sky position if available, ruler, aperture and display settings. Reopening checks the image and WCS.
-The user must supply the input file or folder. No files are opened from paths in the session. Queries and catalogue matches are
-not replayed. Give `--catalogue` again to load a local table. An unpaired detection is only relative to the loaded data.
+Supply the original file or folder. The viewer still accepts version 1 sessions. Version 2 comparison sessions also record the layer order, active layer, split or blend fraction, selected position and Discover state. The window checks the SHA-256 of local comparison files and any saved field report beside the primary image. If you moved them, supply one `--overlay` per local layer in order and `--field-report` for the report. Survey responses are embedded and rechecked locally. Keep sessions under 64 MiB and review their contents before sharing. Give `--catalogue` again to load a standalone local table. An unpaired detection is only relative to the loaded data.
 
-Frame changes use the sky position, never a detection ID from another image. The blink overlay projects a mesh with the WCS.
+A filtered image and its unfiltered partner share the same pixel grid. So do a stack and its count map. Switching between these paired HDUs preserves the field of view even without a WCS.
+
+Changes to other exposures use the sky position. Detection IDs stay with the image that supplied them. The blink overlay projects a mesh with the WCS.
 The inspector belongs to the active frame. This assumes accurate image headers. Check the registration with `doctor` before
 interpreting motion. Without a usable transform, inspect the pixels on each image separately. Query sends search parameters
 only on request. `--offline` disables the button and is retained on resume.
 
 ## Checks and timings
+
+For a fixed-position check, open one frame as A and add the others as [comparison layers](view.md#local-depth-and-evidence). The aperture remains at the sky position on A. Use a track for a moving object.
 
 The isolated X11 test uses the Legacy Surveys DR10 cutout in `site/sky.fits` and transformed copies. With zoom and pan the
 selected point moved from (50.263, 34.660) to (57.263, 32.660) and then (34.660, 206.737) after a right-angle rotation.

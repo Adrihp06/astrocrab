@@ -24,26 +24,41 @@ pub fn services(all: Vec<Source>, dated: bool) -> Vec<Source> {
 
 /// Asks every service with a runtime of its own. The flag says whether some could not answer.
 pub fn ask(q: &Query, verbose: bool) -> Result<(Value, bool), String> {
+    search(q, verbose, false)
+}
+
+pub(super) fn search(q: &Query, verbose: bool, extended: bool) -> Result<(Value, bool), String> {
     if verbose {
         trace::tell_live();
     }
     let all = services(sources::load()?, q.date.is_some());
     let engine = Arc::new(Engine::new(false)?);
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
-    let value = runtime.block_on(ask_with(engine, all, q));
+    let value = runtime.block_on(search_with(engine, all, q, extended));
     let unanswered =
         value["complete"] != true || value["essential_unanswered"].as_array().is_some_and(|a| !a.is_empty());
-    Ok((value, unanswered))
+    let incomplete = extended
+        && (value["sweep"]["failed"].as_u64().unwrap_or(0) > 0
+            || value["sweep"]["missing_parts"].as_array().is_some_and(|v| !v.is_empty()));
+    Ok((value, unanswered || incomplete))
 }
 
 /// The same with services and engine given: for tests that ask nobody on the network.
 pub async fn ask_with(engine: Arc<Engine>, all: Vec<Source>, q: &Query) -> Value {
+    search_with(engine, all, q, false).await
+}
+
+async fn search_with(engine: Arc<Engine>, all: Vec<Source>, q: &Query, extended: bool) -> Value {
     let date = q.date.unwrap_or_else(Utc::now);
     let question = Question { pos: q.pos, error: q.error, date, observatory: q.observatory };
     engine.recall_down();
-    let reports = engine.clone().look(all, vec![question], None, |_| {}).await;
+    let work = engine.clone().look(all.clone(), vec![question], None, |_| {});
+    let extra = async {
+        if extended { Some(engine.clone().sweep(&all, question, crate::geo::decimal_year(date)).await) } else { None }
+    };
+    let (reports, sweep) = tokio::join!(work, extra);
     engine.save_down();
-    let outcome = decide(q.pos, q.error, date.to_rfc3339(), reports.into_iter().next().unwrap_or_default(), None)
+    let outcome = decide(q.pos, q.error, date.to_rfc3339(), reports.into_iter().next().unwrap_or_default(), sweep)
         .filtered(&q.kinds);
     serde_json::to_value(&outcome).unwrap_or(Value::Null)
 }
@@ -77,6 +92,7 @@ pub fn replay(file: &std::path::Path, at: Position) -> Result<(Value, String), S
             value["schema_version"]
         ));
     }
+    crate::sweep::validate_saved(&value)?;
     let there = Position {
         ra: value["position"]["ra"].as_f64().unwrap_or(f64::NAN),
         dec: value["position"]["dec"].as_f64().unwrap_or(f64::NAN),

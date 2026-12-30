@@ -9,19 +9,188 @@
 <nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
 <a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
 <a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
-<div class="layout"><aside><strong>On this page</strong><a href="#what-it-does-and-does-not-do">What it does and does not do</a><a href="#the-page">The page</a><a href="#joining-a-saved-point-report-identify-filejson">Joining a saved point report: --identify FILE.json</a><a href="#what-the-file-keeps-from-your-machine">What the file keeps from your machine</a><a href="#size-speed-and-limits">Size, speed and limits</a><a href="#tests">Tests</a></aside><main id="content"><p class="edition">Astrocrab 0.7.0</p><h1>Browser view page</h1>
-<p><code>astrocrab view photo.fits</code> writes one local HTML page and opens it in your default browser. The page shows the image, the sources
+<div class="layout"><aside><strong>On this page</strong><a href="#compare-surveys-and-epochs">Compare surveys and epochs</a><a href="#check-other-exposures">Check other exposures</a><a href="#local-depth-and-evidence">Local depth and evidence</a><a href="#save-a-browser-comparison">Save a browser comparison</a><a href="#review-a-whole-field-offline">Review a whole field offline</a><a href="#other-exports">Other exports</a><a href="#focus-and-brightness">Focus and brightness</a><a href="#what-it-does-and-does-not-do">What it does and does not do</a><a href="#the-page">The page</a><a href="#joining-a-saved-point-report-identify-filejson">Joining a saved point report: --identify FILE.json</a><a href="#what-the-file-keeps-from-your-machine">What the file keeps from your machine</a><a href="#size-speed-and-limits">Size, speed and limits</a><a href="#tests">Tests</a></aside><main id="content"><p class="edition">Astrocrab 0.7.12</p><h1>Browser view page</h1>
+<p><code>astrocrab view photo.fits --html</code> writes one local HTML page and opens it in your default browser. The page shows the image, the sources
 that <code>detect</code> measures in it and, if you give it a saved catalogue, the objects that the catalogue lists there. You can zoom to a
 point, pan, invert the brightness, hide the detections or the catalogue objects, choose a source by name or by click, and copy the
 <code>astrocrab identify</code> command that asks the services about the exact point. It is the light, portable way to look at a field: no
 server, no installation, no graphics library in the binary, and it works over a copy of the file on any computer that has a browser.
 The native window of the desktop builds is the <a href="desktop.html">desktop viewer</a> of the manual.</p>
-<pre><code class="language-sh">astrocrab view photo.fits                       # offline: detections only; opens the page
-astrocrab view photo.fits <span class="flag">--catalogue</span> field.json
-astrocrab view photo.fits <span class="flag">--identify</span> d6.json    # join a saved point report to the source it was made for
+<h2 id="compare-surveys-and-epochs">Compare surveys and epochs</h2>
+<p>Give the primary image A and one or more comparison images B. The CLI writes the comparison into a single page that works without a connection.</p>
+<pre><code class="language-sh">astrocrab view first.fits <span class="flag">--overlay</span> second.fits <span class="flag">--overlay</span> infrared.fits <span class="flag">--offline</span> <span class="flag">--no-open</span> <span class="flag">-o</span> epochs.html
+astrocrab view solved.fits <span class="flag">--field-report</span> field.json <span class="flag">--overlay</span> reference.fits <span class="flag">--offline</span> <span class="flag">--no-open</span> <span class="flag">-o</span> field.html
+</code></pre>
+<p><strong>Split</strong> puts A on the left and B on the right. Drag the orange divider to move the boundary without panning. In <strong>Blend</strong>, the slider sets the opacity of B, from 0% for A alone to 100% for B alone. Click the percentage to reset to 50%. Switch B in the menu without losing the current sky position. Keyboard users can focus the slider and use the arrow keys, Home and End. Zoom, pan and invert apply to both images. Stripes identify gaps in B. The cursor, field marks and click queries refer to A, even under B. <strong>Other exposures</strong> reports the separate measurements on B.</p>
+<p>To request a public cutout explicitly, use a survey and band. These requests send the position and size of the field. The generated HTML contains the resulting images and credits and makes no further requests. <code>--offline</code> rejects survey requests. The following example contacts two services.</p>
+<pre><code class="language-sh">astrocrab view field.fits <span class="flag">--survey</span> legacy:g <span class="flag">--survey</span> ps1:y <span class="flag">--no-open</span> <span class="flag">-o</span> bands.html
+</code></pre>
+<div aria-label="Browser view page table 1" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Survey key</th>
+<th>Available bands</th>
+<th>Image source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>legacy</code></td>
+<td>g r i z</td>
+<td>Legacy Surveys DR10</td>
+</tr>
+<tr>
+<td><code>ps1</code></td>
+<td>g r i z y</td>
+<td>Pan-STARRS DR1 via CDS</td>
+</tr>
+<tr>
+<td><code>decaps</code></td>
+<td>g r i z</td>
+<td>DECaPS DR2</td>
+</tr>
+</tbody>
+</table></div>
+<p>The date on a survey layer is the survey's observing range. A stacked cutout can combine many epochs. Local labels use FITS filter and observation metadata when available. Coverage is the fraction of A's pixel centres with finite resampled data in B. Survey cutouts use the native pixel scale with a size cap and can cover just the central region. A failed layer stops HTML generation before any output is replaced.</p>
+<h3 id="reading-a-comparison">Reading a comparison</h3>
+<p>Use a <a href="field.html#check-the-plate-against-catalogues">verified WCS</a> on both inputs. For each centre on A the reader computes sky coordinates and projects them back to B. It keeps a sample only if the return trip to A agrees within 0.01 pixel. This is a numerical check. A wrong header can still pass it. The comparison does not register stars or adjust the PSF, exposure or photometric scale. Stretch limits are computed separately. Inspect changes with <a href="compare.html">compare</a> before interpreting differences in flux, colour or apparent size.</p>
+<p>The reader bilinearly interpolates finite neighbours and renormalises their weights. A missing nearest sample stays masked. There is no extrapolation beyond the outer pixel centres. The display can average blocks when binned or zoomed out. Original FITS files are read only. For B, each local file uses its first WCS image HDU and first plane. Use a separate FITS for another plane. Supply up to eight layers. Each plane is limited to 64 million pixels. The HTML has an additional limit of 64 million comparison samples in total after binning. Use <code>--bin</code> for the HTML limit or a smaller cutout for large planes. Review source names, image permissions and attribution before sharing the file.</p>
+<h2 id="check-other-exposures">Check other exposures</h2>
+<p>Select a measured source or open <strong>Discover</strong> and pick a candidate. <strong>Other exposures</strong> shows the result at that sky position for every loaded B. Choose a row to inspect the layer. The browser does all its work offline. To include a comparison in the page, supply the images or surveys when creating it.</p>
+<p>Astrocrab runs its compact-source detector on the original pixels of each B at a threshold of 5 with at least three pixels. It searches within two native B pixels of the projected position. The radius in arcseconds depends on the image scale. The thumbnail shows a 27 × 27 cutout on the grid of A. Up to 2,048 positions per layer get thumbnails, prioritising unmatched detections. All measured positions get checks.</p>
+<div aria-label="Browser view page table 2" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Result</th>
+<th>Interpretation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Nearby detection</td>
+<td>The card gives the signal-to-noise ratio in B and the angular offset. Check the image and WCS before associating the sources.</td>
+</tr>
+<tr>
+<td>No detection</td>
+<td>The detector found no qualifying peak inside the search radius. A shallower image, a different band or motion can explain it.</td>
+</tr>
+<tr>
+<td>No coverage</td>
+<td>The position falls outside B or lacks usable data at its centre.</td>
+</tr>
+<tr>
+<td>Edge, Incomplete pixels, Saturated</td>
+<td>The 5 × 5 neighbourhood fails a quality check.</td>
+</tr>
+<tr>
+<td>Ambiguous, Shared, Flagged</td>
+<td>Inspect the possible counterparts or detector warnings before drawing a conclusion.</td>
+</tr>
+<tr>
+<td>Uncertain WCS, Not assessed</td>
+<td>The transform or measurement could not be used.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Identical pixel data are marked as a repeat of A. Distinct timestamps can still refer to overlapping observations. A survey mosaic can include many nights. These checks alone cannot prove variability, identity or a discovery.</p>
+<h2 id="local-depth-and-evidence">Local depth and evidence</h2>
+<p>Can another exposure detect a source this bright? Open <strong>Discover</strong>, select a detection and read <strong>Other exposures</strong>. The first measurement belongs to A. Each B row pairs a peak search with a forced aperture at the sky position measured on A. The aperture stays there even if B has no peak or its nearest peak is offset. Select the row to inspect that image.</p>
+<pre><code class="language-sh">astrocrab view solved.fits <span class="flag">--field-report</span> field.json <span class="flag">--offline</span> \
+  <span class="flag">--overlay</span> Night-1.fits <span class="flag">--overlay</span> Night-2.fits <span class="flag">--no-open</span> <span class="flag">-o</span> review.html
+</code></pre>
+<p>Omit <code>--field-report</code> to check measured sources without a saved catalogue review. Omit <code>--no-open -o review.html</code> to use the desktop window. The measurements use the original grids before display reprojection, binning, stretch and blend. Hover over the limit for the aperture radius, usable control count and zero point source.</p>
+<h3 id="read-the-measurements">Read the measurements</h3>
+<ul>
+<li><strong>Flux</strong> is the sky-subtracted sum in image units. A negative value is useful information. The aperture S/N uses this signed flux and its uncertainty. A nearby peak has a separate detector S/N.</li>
+<li><strong>5σ</strong> is a local estimate for that aperture. Multiplying the background uncertainty by five leaves out shot noise from the target. It estimates sensitivity at one position. Use injection and recovery to measure completeness.</li>
+<li>A positive flux at S/N of at least three can have an aperture magnitude. With zero point Z and flux F the magnitude is Z − 2.5 log10(F). Substituting the 5σ flux gives the limiting magnitude. A larger limiting magnitude means a fainter source could be measured. Errors omit uncertainty in calibration, PSF and centring.</li>
+<li>The viewer accepts integrated nanomaggies (AB, 22.5), positive MAGZP or MAGZERO, or FPA.ZP with a positive exposure time. Check the header convention. Contradictory systems or zero points, surface brightness units, count rates and unverified Pan-STARRS HiPS cutouts do not supply a magnitude. A header zero point with an unknown magnitude system can give an instrumental scale only. It cannot support a change comparison.</li>
+</ul>
+<h3 id="interpret-the-evidence">Interpret the evidence</h3>
+<div aria-label="Browser view page table 3" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Label</th>
+<th>What to check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Repeat</td>
+<td>A unique nearby peak within one B pixel also has aperture S/N of at least five. Inspect the offset and band. Two objects can share a line of sight.</td>
+</tr>
+<tr>
+<td>Check change</td>
+<td>No peak, absolute aperture S/N below three, and enough local depth to expect a signal like A. Inspect the original frames and run <a href="compare.html">image subtraction</a>.</td>
+</tr>
+<tr>
+<td>Shallow</td>
+<td>The limit is brighter than A. A steady source could fall below it.</td>
+</tr>
+<tr>
+<td>Mixed</td>
+<td>A possible change coincides with a repeat or conflicting signal in another layer. Inspect those layers separately.</td>
+</tr>
+<tr>
+<td>Inconclusive</td>
+<td>Read the reason. Missing coverage, inadequate alignment, a warning or incompatible calibration can prevent comparison.</td>
+</tr>
+<tr>
+<td>Excluded</td>
+<td>The exposure cannot give independent timing evidence. Its measurements may still help with colour or morphology.</td>
+</tr>
+<tr>
+<td>Pending or Incomplete</td>
+<td>A window layer is loading or has failed. Wait or remove the failed layer and inspect the others.</td>
+</tr>
+</tbody>
+</table></div>
+<p>These rules preserve the <a href="field.html#discover">Discover list</a> and its order. They do not assign an identity, probability or discovery status. A single-frame cosmic ray can still look like a change. Check other exposures and motion. For a moving object the aperture stays at the original position.</p>
+<h3 id="when-a-comparison-is-usable">When a comparison is usable</h3>
+<p>A must pass the source checks and have aperture S/N of at least five. A held field detection, an unreliable shape, contaminated sky or missing empirical controls prevents a positive grade. Astrocrab requires at least eight unique nearby pairs with a median offset at most 0.75 B pixel and a 90th percentile at most 1.5 B pixels. These offsets describe matches inside the two-pixel search. They cannot establish absolute accuracy.</p>
+<p>For a missing peak, at least three local pairs must agree within one B pixel inside a radius of one fifth of the shorter side of A. The filter and instrument names must match, and both systems must be AB, Vega or ST on the same scale. The stellar FWHM in each image must be measured from at least three stars and fit within 1.5 aperture radii. The angular FWHM ratio B/A must lie between 0.8 and 1.25. <strong>Check change</strong> requires a limit fainter than the measured magnitude of A by more than 0.5 mag plus three times its statistical error. Near the threshold the result stays inconclusive. The aperture has no PSF correction. Check the seeing, passbands and zero points before interpreting brightness.</p>
+<p>Each input needs usable timing and exposure length. Survey cutouts without verified epochs, combined images and unsupported clocks cannot establish a change. The viewer checks A against each B and checks B against earlier layers for duplicates, overlapping intervals, shared exposure identifiers and possible shared noise. These checks can miss cropped or reprocessed copies. Check provenance even when the dates differ. <strong>No coverage</strong> applies to the loaded cutout only.</p>
+<h3 id="how-local-depth-is-estimated">How local depth is estimated</h3>
+<p>The radius is three native pixels on A. B uses the same angular radius at the local pixel scale. A radius outside 1–12 B pixels is unsupported. An 8 × 8 subpixel grid estimates boundary weights. At radius three the sky annulus spans five to nine pixels. A clipped median sets the sky. The model includes the noise of the weighted sum and sampling uncertainty of the sky median.</p>
+<p>Astrocrab translates the aperture without resampling to the 24 other positions of a 5 × 5 grid, spaced by ceil(4 × radius) + 1 pixels. Missing, saturated, padded and rejected border pixels invalidate a control. The scatter uses 1.4826 times the median absolute deviation after rejecting outliers beyond 3.5 times the larger of the initial scatter and model error. With at least 12 usable controls and positive scatter, the empirical error includes the sky median uncertainty in quadrature. The larger of model and empirical error sets the limit. The flux error also includes source shot noise when a usable gain is available.</p>
+<p><strong>Model only</strong> warns that the empirical check failed. <strong>Background error only</strong> means the flux error lacks source shot noise. Strong gradients, excessive outliers, a biased control median, nearby contaminants or unreliable peaks can suppress limits and magnitudes. Correlated noise, blending and extended galaxy light can still bias a reading. For surface brightness use <a href="deep.html">diffuse light measurements</a>.</p>
+<h3 id="reproduce-a-two-night-example">Reproduce a two-night example</h3>
+<p>From a checkout with NumPy and Astropy installed, choose a new output directory and run the offline exercise.</p>
+<pre><code class="language-sh">python3 scripts/check-view-photometry.py ./target/release/astrocrab exercise
+</code></pre>
+<p>Open <code>exercise/references/ABRIR.html</code>, choose <strong>Discover</strong> and select d23. These images and the AB calibration are synthetic. A measures 18.31 mag. Night 1 has a nearby peak. Night 2 has no peak, a signed flux around −34.54 ADU and a local limit of 24.74 mag. Its magnitude stays blank. The summary reads <strong>Mixed</strong>. Compare d149 and then d47, where one reference has a coverage gap.</p>
+<h2 id="save-a-browser-comparison">Save a browser comparison</h2>
+<p>Click <strong>Save</strong> and keep the downloaded JSON with the HTML. Reopen that page and choose <strong>Resume</strong> to load the JSON. The page checks its embedded data against the saved digest before changing the view. Keep the original HTML because the bookmark contains only display state and the selection. The desktop window uses a separate session format.</p>
+<h2 id="review-a-whole-field-offline">Review a whole field offline</h2>
+<pre><code class="language-sh">astrocrab field image.fits <span class="flag">--offline</span> <span class="flag">--catalogue</span> first.csv <span class="flag">--catalogue</span> second.csv <span class="flag">--report</span> field.json
+astrocrab view image.fits <span class="flag">--field-report</span> field.json <span class="flag">--no-open</span> <span class="flag">-o</span> field.html
+</code></pre>
+<p>Filter measurements by match status, select a detection to compare nearby records, and inspect catalogue coverage. When the report includes an <a href="solve.html">astrometric solution</a>, check the supported area and withheld stars. A projected position beyond the fitted area is marked as extrapolated. The file embeds the catalogue evidence. Check its contents before sharing. A saved page works without the CLI but cannot solve a new image or perform live searches. Use the <a href="desktop.html">native window</a> for those actions.</p>
+<p>For a link straight to a source, append <code>#d6</code> to the address of the saved page, for example <code>field.html#d6</code>. Use <code>#coverage</code> to open the service list and any astrometric checks. Keep the same HTML file. The number belongs to that measurement and may change if you run the detector again.</p>
+<h2 id="other-exports">Other exports</h2>
+<pre><code class="language-sh">astrocrab view photo.fits <span class="flag">--html</span> <span class="flag">--offline</span>
+astrocrab view photo.fits <span class="flag">--html</span> <span class="flag">--catalogue</span> field.json
+astrocrab view photo.fits <span class="flag">--html</span> <span class="flag">--identify</span> d6.json
 astrocrab view photo.fits <span class="flag">--online</span> <span class="flag">--no-open</span> <span class="flag">-o</span> review.html   # ask the field once, keep the page, open nothing
 </code></pre>
 <p>The path of the page is always printed on the standard output, and nothing else is. A short summary goes to the standard error.</p>
+<h2 id="focus-and-brightness">Focus and brightness</h2>
+<pre><code class="language-sh">astrocrab view field.fits <span class="flag">--stretch</span> zscale <span class="flag">--no-open</span> <span class="flag">-o</span> field.html
+astrocrab view planet.fits <span class="flag">--limits</span> 100,4000 <span class="flag">--center</span> 512,490 <span class="flag">--zoom</span> 3 <span class="flag">--no-open</span> <span class="flag">-o</span> planet.html
+</code></pre>
+<p>Press <code>1</code> or <strong>1:1</strong> to see a single detector pixel on each physical screen pixel.
+<code>0</code> fits the whole image. The centre is in one-based FITS coordinates with Y upwards.
+<code>--center X,Y</code> starts at 1:1 unless you supply a zoom factor.
+A high-density screen shows more of the field at the same physical magnification.</p>
+<p>The page keeps the stretch used at generation. Use <code>--stretch zscale</code> for a star
+field. Its default contrast is 0.25. Larger values narrow the interval.
+The algorithm samples up to 1,000 values across the plane, sorts finite samples
+and fits a line to the ranks with iterative rejection. A degenerate fit falls back
+to the finite range. Different programs can select different limits.
+For bright objects try Auto first. For repeatable comparisons use <code>--limits BLACK,WHITE</code>
+in image units. A fixed interval defaults to linear and also works with <code>--stretch log</code>
+or <code>--stretch asinh</code>. <code>--stretch minmax</code> uses the full finite range. Open the
+<a href="desktop.html">desktop viewer</a> to change levels interactively.</p>
 <h2 id="what-it-does-and-does-not-do">What it does and does not do</h2>
 <ul>
 <li><strong>Offline by default.</strong> Making the page asks nothing. The page itself never makes a request: not when it opens, not when you click a
@@ -69,7 +238,7 @@ coordinates".</p>
 or panning, at the edges of the image and in an image shown in blocks. The pixel and the centroid of a source are told apart: the
 panel gives both, and the distance between them. If several sources are near the click, the page lists them and does not choose.
 A source can also be chosen by name (type in the search; arrows and Enter choose) or with the keys:</p>
-<div aria-label="Browser view page table 1" class="scroll" role="region" tabindex="0"><table>
+<div aria-label="Browser view page table 4" class="scroll" role="region" tabindex="0"><table>
 <thead>
 <tr>
 <th>Key</th>
@@ -86,8 +255,8 @@ A source can also be chosen by name (type in the search; arrows and Enter choose
 <td>Select the pixel under the cursor</td>
 </tr>
 <tr>
-<td><code>+</code> <code>-</code> <code>0</code></td>
-<td>Zoom in, zoom out, fit</td>
+<td><code>+</code> <code>-</code> <code>0</code> <code>1</code></td>
+<td>Zoom in, zoom out, fit, actual pixels</td>
 </tr>
 <tr>
 <td><code>[</code> <code>]</code></td>
@@ -130,15 +299,11 @@ and <code>--threads N</code> options passed to <code>view</code>. Without <code>
 <p><code>identify --report FILE.json</code> saves what the services said about one point. <code>view</code> can show it in the field, on the source it was
 made for. A report is joined only after these checks, and is refused, with the reason on the page and in the notes, otherwise:</p>
 <ol>
-<li>it is the JSON report of <code>identify</code>;</li>
-<li>its image has the SHA-256 of the file that is being viewed (and the same part);</li>
-<li>its pixel is inside the image;</li>
-<li>if it measured a source, that source is among the detections found now: the same name, the same pixel to 0.01, the same sky
-   position to 0.05 arcsecond; the position it asked the services about is that source's or that pixel's; and the position that
-   the answers are for is the one it asked about;</li>
-<li>if it measured no source, it is about the pixel, and the sky position it gives for the pixel agrees with the grid of this image
-   (to 0.05 arcsecond plus the grid's own error). It then appears as a pin at that pixel and is not attached to any source by being
-   near it.</li>
+<li>The input must be an <code>identify</code> report for the same SHA-256, FITS part and plane. The requested pixel must fall inside the image.</li>
+<li>For a single source, the viewer repeats the measurement on the same local window of at most 513 × 513 pixels. The local identifier and centre must agree to 0.01 pixel and its sky position to 0.05 arcsec. The query and the answer must refer to the same position.</li>
+<li>Window and field detections can have different numbers. A verified source is attached only to a unique full-frame detection within 0.1 pixel and 0.05 arcsec. Otherwise its answer is kept on a separate pin.</li>
+<li>A pixel query without a single source becomes a pin. Its sky position must agree with the image to 0.05 arcsec plus the interpolation error of the grid.</li>
+<li>For extended searches the viewer checks the service counts, sky positions, offsets and positional compatibility of the saved table candidates. This checks internal agreement. The catalogue claims themselves require independent verification.</li>
 </ol>
 <p>What is taken from it is each record that each service listed (with its separation, class, kind and link) and the coverage of each
 service: matched, no match, no answer, not covered, no match with coverage unknown. A service that did not answer stays "did not
@@ -147,50 +312,27 @@ source. They answer one question and would claim more in the field than the fiel
 made in this view. Two reports of the same source are shown as two blocks, each with its own date, not merged. Two entries of
 the same service stay two rows (NED lists COSMOS 1622959 and COSMOS 1622958 near d6 of <code>site/sky.fits</code>; they are two rows).</p>
 <h2 id="what-the-file-keeps-from-your-machine">What the file keeps from your machine</h2>
-<p>The page contains the image as a PNG (grey levels, the stretch of <code>annotate</code>), the values of the pixels for images up to 1 megapixel,
-the marks, the notes and the saved reports it joined. It does not contain the folders of any file (names only), the header of the
-FITS file, observers, dates other than those of the saved answers, or anything about the session. Every name and text from a
+<p>The page contains an overview and, for larger fields, embedded PNG tiles. It includes float32 pixel values for unbinned images up to one million pixels,
+the marks, notes and joined reports. Comparison pages also contain layer names, observation metadata, display images and source checks. Keep the separate JSON bookmark to resume a review. Every name and text from a
 catalogue or a report is put into the page as text, never as markup or code: there is one <code>&lt;script&gt;</code> that is this program's, and
 the data is JSON in a block that cannot be closed from inside.</p>
 <p>Writing is safe for the inputs. The image is only read. The page is never written over the image (by its name, a link, or a hard
 link), over any file that is a FITS image or named like one, over the <code>--catalogue</code> or <code>--identify</code> files, or over a file that is not
 a page of this command. It is written beside its destination and renamed, so a failure leaves the old page.</p>
 <h2 id="size-speed-and-limits">Size, speed and limits</h2>
-<div aria-label="Browser view page table 2" class="scroll" role="region" tabindex="0"><table>
-<thead>
-<tr>
-<th>Case</th>
-<th>Page</th>
-<th>Time to write it (release)</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>site/sky.fits</code> (256 x 256), saved catalogue and report</td>
-<td>0.67 MB</td>
-<td>0.02 s</td>
-</tr>
-<tr>
-<td>3900 x 3900, 8700 sources, noise</td>
-<td>20.8 MB</td>
-<td>1.1 s</td>
-</tr>
-<tr>
-<td>4500 x 4500, 8800 sources, noise (shown in 2 x 2 blocks)</td>
-<td>8.6 MB</td>
-<td>0.6 s</td>
-</tr>
-</tbody>
-</table></div>
-<p>The picture is kept at the resolution of the file up to 16 megapixels. A larger image is shown in blocks of 2 x 2 pixels or more
-(<code>--bin N</code> chooses one for a smaller page); positions are still those of the pixels of the file. A noisy image does not compress,
-so the page is about 1.4 bytes for each pixel in the picture. The values of the pixels are kept only up to 1 megapixel. The binary
-grows by 0.24 MB (1.3%), with no new dependency.</p>
-<p>The page does not make a node for each source. Marks are drawn on a canvas, only those in view, found through a grid; the list of
-names is windowed (about 40 rows exist at a time). The 8700-source field opens in 0.9 s in Chromium with 79 DOM nodes and 12 wheel steps take 0.7 s.</p>
+<p>A field over four million display pixels or wider or taller than 4096 pixels
+gets a small overview and multiple zoom levels. All levels are embedded in
+the page. The browser decodes the visible 512 × 512 regions as needed. At full
+zoom each input sample has a separate eight-bit display value. FITS colours,
+the precision of the original floating-point array and the raw file are not
+recoverable from the display. Use the original FITS for measurements.</p>
+<p>The export limit is 256 million display samples before building the overview.
+Noisy images can produce large HTML files. Use <code>--bin 2</code> for an intentionally
+smaller page, or open the native window to avoid embedding all regions.
+Binning changes only the rendered picture. Selected positions stay in the
+original grid. The browser creates list rows as they come into view.</p>
 <p>Limits that matter. The detection is that of <code>detect</code>: stars and small galaxies, not faint extended light. A catalogue-only mark is a
-position that a catalogue lists where nothing was detected at the threshold; it says nothing about what is there. The images of the
-survey cutouts and the comparison with a reference are not in the page (use <code>cutout</code> and <code>compare</code>). The page needs a modern
+position that a catalogue lists where nothing was detected at the threshold; it says nothing about what is there. Use <code>--overlay</code> or <code>--survey</code> to include comparison layers. Use <code>compare</code> for image subtraction. The page needs a modern
 browser with canvas and <code>ResizeObserver</code>. Opening the browser by itself is done only on a computer with a display and never in CI
 (<code>CI</code> set) or without <code>DISPLAY</code> or <code>WAYLAND_DISPLAY</code> on Linux: there the path is printed and the page is not opened.</p>
 <h2 id="tests">Tests</h2>

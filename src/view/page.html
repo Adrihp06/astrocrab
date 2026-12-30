@@ -15,7 +15,13 @@
 <div class="logo"><img src="{{LOGO}}" alt="" width="32" height="29"><span>astrocrab</span></div>
 <b class="file" title="{{TITLE}}">{{TITLE}}</b>
 <button type="button" id="b-keys" aria-pressed="false" aria-controls="help" title="Keyboard help (?)">Keys</button>
+<div id="session-tools" hidden>
+<button type="button" id="session-save" title="Save this comparison as a JSON session">Save</button>
+<button type="button" id="session-open" title="Open a saved comparison for this page">Resume</button>
+<input hidden id="session-file" type="file" accept=".json,application/json">
+</div>
 </header>
+<div id="session-status" hidden role="alert"></div>
 <main>
 <section class="stage">
 <div class="tools" role="toolbar" aria-label="Image controls">
@@ -23,6 +29,7 @@
 <output id="zoomtext" aria-label="Zoom level"></output>
 <button type="button" id="b-in" aria-label="Zoom in" title="Zoom in (+)">+</button>
 <button type="button" id="b-fit" title="Show the whole field (0)">Fit</button>
+<button type="button" id="b-one" title="One device pixel per FITS pixel (1)">1:1</button>
 <button type="button" id="b-inv" aria-pressed="false" title="Invert brightness (I)">Invert</button>
 <details id="layers" class="layers"><summary title="Marks drawn over the image">Marks</summary>
 <div class="menu">
@@ -31,18 +38,29 @@
 <button type="button" id="b-lab" aria-pressed="false" title="Show or hide labels (L)">Labels</button>
 <button hidden type="button" id="b-deep" aria-pressed="true" title="Toggle the diffuse-light layer">Diffuse light</button>
 <p hidden id="deep-key" class="hint">Orange + · Cyan −. Pick a tinted pixel for the region measurements.</p>
-<p class="hint">Marks near the pointer always show. Circle: detection. Dashed square: catalogue only. Diamond: ambiguous.</p>
+<p id="mark-key" class="hint">Marks near the pointer always show. Circle: detection. Dashed square: catalogue only. Diamond: ambiguous.</p>
 </div></details>
 </div>
-<div id="vp" tabindex="0" role="application" aria-label="Image. Arrow keys move the pixel cursor, Enter selects it, plus and minus zoom, 0 fits, question mark lists the keys.">
+<div id="compare-strip" hidden>
+<span id="primary-name"></span>
+<select id="compare-pick" aria-label="Comparison layer"></select>
+<select id="compare-mode" aria-label="Comparison mode"><option>Split</option><option>Blend</option></select>
+<input type="range" min="0" max="100" value="50" id="compare-range" aria-label="Split position">
+<button type="button" id="compare-reset" title="Centre the divider or use equal opacity">50%</button>
+</div>
+<div id="vp" tabindex="0" role="application" aria-label="Image. Arrow keys move the pixel cursor, Enter selects it, plus and minus zoom, 0 fits, 1 shows actual pixels, question mark lists the keys.">
 <canvas id="cimg" aria-hidden="true"></canvas>
+<div id="other-frame" hidden><canvas id="other" aria-hidden="true"></canvas></div>
 <canvas id="cov" aria-hidden="true"></canvas>
+<div id="divider" hidden aria-hidden="true"><span>‹ ›</span></div>
+<div id="product" hidden></div>
+<div id="tile-error" role="status" hidden></div>
 <div id="help" hidden>
 <h2>Keys</h2>
 <dl>
 <dt>Arrows</dt><dd>Move the pixel cursor (Shift: 10 pixels)</dd>
 <dt>Enter</dt><dd>Select the pixel under the cursor</dd>
-<dt>+ − 0</dt><dd>Zoom in, zoom out, fit</dd>
+<dt>+ − 0 1</dt><dd>Zoom in, zoom out, fit, actual pixels</dd>
 <dt>[ ]</dt><dd>Previous or next source</dd>
 <dt>Alt + arrows</dt><dd>Pan the image</dd>
 <dt>I D C L</dt><dd>Invert, detections, catalogue, labels</dd>
@@ -51,6 +69,7 @@
 </dl>
 </div>
 </div>
+<div id="compare-info" hidden></div>
 <div class="stats"><span id="st-left"></span><span id="st-mid"></span><span id="st-right"></span></div>
 </section>
 <aside id="panel" aria-label="Sources">
@@ -60,7 +79,17 @@
 <button type="button" id="b-prev" aria-label="Previous source" title="Previous source ([)">‹</button>
 <button type="button" id="b-next" aria-label="Next source" title="Next source (])">›</button>
 </div>
+<div id="discovery-controls" hidden>
+<button type="button" id="b-discover" aria-pressed="false" aria-controls="results cov">Discover</button>
+<button type="button" id="b-held" aria-pressed="false" aria-controls="results cov" hidden>Held</button>
+</div>
+<div id="field-controls" hidden>
+<select id="field-status" aria-label="Filter field marks by status" aria-controls="results cov"></select>
+<button type="button" id="b-coverage" aria-expanded="false" aria-controls="field-coverage">Coverage</button>
+</div>
+<section id="field-coverage" hidden tabindex="0" aria-label="Saved search coverage"></section>
 <div id="listwrap">
+<div id="discovery-summary" hidden></div>
 <p id="count" class="count"></p>
 <div id="lhead" class="lhead"><span class="n">ID</span><span class="m">Nearby entry</span><span class="s">S/N</span></div>
 <div id="listbox" tabindex="0" aria-label="Marks, brightest first" aria-describedby="lhead">

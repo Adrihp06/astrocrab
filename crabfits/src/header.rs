@@ -130,7 +130,8 @@ impl Header {
 
     /// The keywords of this header and, after them, those of another one that are not here.
     ///
-    /// Extensions often leave in the first header what is common to all of them.
+    /// This explicitly combines two headers. For a FITS extension and its
+    /// primary HDU use [Header::with_primary] to respect inheritance rules.
     pub fn with(&self, other: &Header) -> Header {
         self.add_missing(other, |_| true)
     }
@@ -139,7 +140,12 @@ impl Header {
     /// A locally defined matrix is complete in its own convention. Its
     /// missing off-diagonal entries default to zero, even when the primary
     /// image is rotated. An extension can still inherit a shared WCS.
+    /// An explicit `INHERIT = F` in the extension disables all inheritance.
+    /// Without that keyword the usual shared metadata is retained.
     pub fn with_primary(&self, primary: &Header) -> Header {
+        if self.find("INHERIT").is_some_and(|i| bare(self.card(i).rest) == "F") {
+            return self.clone();
+        }
         fn linear(k: &str) -> bool {
             matches!(
                 k,
@@ -169,8 +175,16 @@ impl Header {
 
     fn add_missing(&self, other: &Header, inherit: impl Fn(&str) -> bool) -> Header {
         let mut text = self.text.clone();
+        let mut copied = false;
         for (i, c) in other.cards().enumerate() {
-            if c.valued && !c.key.starts_with("NAXIS") && inherit(c.key) && !self.has(c.key) {
+            // CONTINUE is normally unvalued. It travels with its string,
+            // never with a shadowed or filtered keyword.
+            copied = if c.key == "CONTINUE" {
+                copied && quoted(other.card(i - 1).rest).is_some_and(|v| v.ends_with('&')) && quoted(c.rest).is_some()
+            } else {
+                c.valued && !c.key.starts_with("NAXIS") && inherit(c.key) && !self.has(c.key)
+            };
+            if copied {
                 text += &other.text[i * CARD..(i + 1) * CARD];
             }
         }

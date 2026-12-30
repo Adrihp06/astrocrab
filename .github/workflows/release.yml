@@ -53,6 +53,9 @@ jobs:
           test -f "dist/astrocrab-$TARGET.$ext"
       - name: Check the archive as a user gets it
         run: scripts/check-package.sh dist/astrocrab-*.* "${{ matrix.kind }}"
+      - name: Verify the native macOS window and offline FITS lesson
+        if: runner.os == 'macOS'
+        run: python3 scripts/check-desktop.py "target/$TARGET/release/astrocrab"
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.target }}

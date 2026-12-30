@@ -387,7 +387,7 @@ pub fn wcs(h: &Header, width: f64, height: f64, sky: Result<Sky, Error>) -> (Che
     let m = json!({"arcsec_per_pixel": area, "x_arcsec_per_pixel": sx, "y_arcsec_per_pixel": sy,
         "skew_degrees": skew, "corner_radius_arcsec": corner, "roundtrip_pixels": worst,
         "centre": {"ra": o.ra, "dec": o.dec}, "pointing_keywords": pointing});
-    c.limit("this is the consistency of the header with itself. Whether the WCS puts the sources where the catalogued stars are is the astrometry check");
+    c.limit("this check measures internal header consistency. The astrometry check compares measured sources with catalogue positions");
     let info = WcsInfo { sky, scale: area };
     if problems.is_empty() {
         return (
@@ -523,31 +523,38 @@ pub fn scale(h: &Header, wcs: Option<&WcsInfo>, stars: Option<&Fit>) -> Check {
     }
     match from_stars {
         Some((r, e)) if (r - 1.0).abs() > (3.0 * e).max(0.005) => {
+            let objects = if stars.is_some_and(|s| s.position_only_associations > 0) {
+                "catalogue positions"
+            } else {
+                "catalogued stars"
+            };
             bad.push(format!(
-                "the catalogued stars say the true scale is {:.4} times the WCS one (uncertainty {e:.4}): {:.4}\" per pixel",
+                "the {objects} say the true scale is {:.4} times the WCS one (uncertainty {e:.4}): {:.4}\" per pixel",
                 r,
                 w * r
             ));
         }
         Some((r, e)) => {
-            c.saw(format!("the catalogued stars agree with the WCS scale: true over WCS {r:.4} (uncertainty {e:.4})"));
+            c.saw(format!(
+                "the catalogue positions agree with the WCS scale with a scale ratio of {r:.4} (uncertainty {e:.4})"
+            ));
             if !bad.is_empty() {
-                c.saw("the catalogued stars support the WCS, so if the scales differ the suspect is the optics in the header");
+                c.saw("the catalogue positions support the WCS, so if the scales differ the suspect is the optics in the header");
             }
         }
         None => {
-            c.limit("no catalogued stars were compared, so the scale was not confirmed independently of the header")
+            c.limit("no catalogue positions were compared, so the scale was not confirmed independently of the header")
         }
     }
     if let Some(Fit { model, .. }) = stars
         && model.scale_ratio.is_none()
     {
-        c.limit("too few associations to fit a scale from catalogued stars");
+        c.limit("too few associations to fit a scale from catalogue positions");
     }
     if !bad.is_empty() {
         c.fix(
             "decide which one is wrong: the focal length and binning in the header describe the setup the acquisition \
-             program thought it had, the WCS describes what a solver measured. If the stars side with the WCS, correct \
+             program thought it had, the WCS describes what a solver measured. If the positions agree with the WCS, correct \
              the optical keywords; if not, solve the image again",
         );
         return c.measured(m).say(Status::Fail, bad.join("; "));
@@ -557,10 +564,10 @@ pub fn scale(h: &Header, wcs: Option<&WcsInfo>, stars: Option<&Fit>) -> Check {
         return c.measured(m).say(Status::Warning, warn.join("; "));
     }
     let how = match (optics.is_some(), from_stars.is_some()) {
-        (true, true) => "the optics in the header and the catalogued stars agree with it",
-        (true, false) => "the optics in the header agree with it; no catalogued stars were compared",
-        (false, true) => "the catalogued stars agree with it; the optics are not in the header",
-        (false, false) => "present, but neither the optics nor catalogued stars were available to confirm it",
+        (true, true) => "the optics in the header and the catalogue positions agree with it",
+        (true, false) => "the optics in the header agree with it. No catalogue positions were compared",
+        (false, true) => "the catalogue positions agree with it. The header lacks optical parameters",
+        (false, false) => "present, but neither the optics nor catalogue positions were available to confirm it",
     };
     c.measured(m).say(Status::Ok, format!("{w:.4}\" per pixel: {how}"))
 }

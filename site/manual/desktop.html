@@ -9,10 +9,11 @@
 <nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
 <a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
 <a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
-<div class="layout"><aside><strong>On this page</strong><a href="#start">Start</a><a href="#which-download-has-the-window">Which download has the window</a><a href="#window-or-page">Window or page</a><a href="#what-is-precalculated-and-what-you-ask">What is precalculated and what you ask</a><a href="#keyboard-and-mouse">Keyboard and mouse</a><a href="#reading-a-source-card">Reading a source card</a><a href="#data-and-privacy">Data and privacy</a><a href="#difference-between-a-cli-result-and-a-catalogue-entry">Difference between a CLI result and a catalogue entry</a><a href="#if-it-does-not-open">If it does not open</a><a href="#command-help">Command help</a></aside><main id="content"><p class="edition">Astrocrab 0.7.0</p><h1>Desktop viewer</h1>
+<div class="layout"><aside><strong>On this page</strong><a href="#start">Start</a><a href="#compare-epochs-and-bands">Compare epochs and bands</a><a href="#reopen-results">Reopen results</a><a href="#recover-visible-detail">Recover visible detail</a><a href="#which-download-has-the-window">Which download has the window</a><a href="#window-or-page">Window or page</a><a href="#what-is-precalculated-and-what-you-ask">What is precalculated and what you ask</a><a href="#keyboard-and-mouse">Keyboard and mouse</a><a href="#reading-a-source-card">Reading a source card</a><a href="#data-and-privacy">Data and privacy</a><a href="#difference-between-a-cli-result-and-a-catalogue-entry">Difference between a CLI result and a catalogue entry</a><a href="#if-it-does-not-open">If it does not open</a><a href="#command-help">Command help</a></aside><main id="content"><p class="edition">Astrocrab 0.7.12</p><h1>Desktop viewer</h1>
 <p>Open a FITS image in a native window to inspect a point of light and see which catalogues list an object nearby.
 Astrocrab measures sources locally. Each catalogue supplies its own names and classifications.</p>
-<p>For more than one exposure, try the <a href="night.html">five-frame lesson</a>. The <a href="series.html">series controls</a> cover the image list, HDUs, cube planes, blink, contrast, the ruler, aperture measurements, exports and reopening a saved session. To inspect extended light, load a <a href="deep.html#try-the-example">diffuse footprint</a>.</p>
+<p>Press <strong>G</strong> for <a href="field-guide.html">Field</a> to solve sky coordinates, query the whole image and inspect each source. Press <strong>A</strong> for <a href="view-actions.html">Tools</a> to run checks, compare a reference exposure, measure diffuse light, make a cutout or export results. Both panels require the desktop build in this checkout.</p>
+<p>For more than one exposure, try the <a href="night.html">five-frame lesson</a>. Open <a href="observatory.html">Observatory</a> to review uncatalogued candidates, light curves and tracks in the same window. The <a href="series.html">series controls</a> cover the image list, HDUs, cube planes, blink, contrast, the ruler, aperture measurements, exports and reopening a saved session. To inspect extended light, load a <a href="deep.html#try-the-example">diffuse footprint</a>.</p>
 <h2 id="start">Start</h2>
 <pre><code class="language-sh">astrocrab view sky.fits
 </code></pre>
@@ -22,14 +23,26 @@ Astrocrab measures sources locally. Each catalogue supplies its own names and cl
 <li>Press <code>Q</code> or click <strong>Query services</strong>. The panel lists the objects near that position, their separations and which services replied. Press Esc to cancel.</li>
 <li>Press <code>Ctrl+E</code> to save the selection in <code>sky.selection.json</code> in your current folder. A second save uses <code>sky.selection-1.json</code> if the first file already exists.</li>
 </ol>
-<p>To try the first and last steps without any network access, start with <code>astrocrab view sky.fits --offline</code>. To query the whole field at startup, use <code>--online</code>.</p>
-<p>A large field can appear while Astrocrab measures
-its sources. <strong>Preview</strong> marks a sampled image. A faint star can fall between
-samples. Wait for the controls before inspecting a point. Press Esc to close
-the preview. <code>--threads 1</code> limits reading and measurement to one thread, including
-the local <code>identify</code> command behind Query. When zoomed out, the viewer combines
-display samples that fit under one screen pixel. Use <strong>1:1</strong> for detail.
-The coordinates and values in the inspector always refer to the FITS image.</p>
+<p>To try the first and last steps without any network access, start with <code>astrocrab view sky.fits --offline</code>. To verify and query a field at startup, use <code>--analyse --online</code>. The shorter <code>--online</code> by itself requests the original annotation overlay. In the inspector, use <strong>More catalogues</strong> → <strong>Search VizieR and VO</strong> for a wider point search.</p>
+<p>For <a href="large-images.html">large images</a> of at least 32 million pixels per plane, the window reads visible regions as you move. Click a pixel to read its original value. The sampled <strong>Preview</strong> can miss faint stars. Wait for <strong>Region reads</strong> before judging a region. For planes up to 64 million pixels, select <strong>Load full plane</strong> to run the field analysis without reopening the file. Check the memory estimate first. For larger images <code>--full</code> requests full loading at startup. Plate fitting is limited to 64 million pixels.</p>
+<p>On smaller images the preview can appear while Astrocrab measures sources. Wait for the controls before inspecting a point. Press Esc to close this preview. <code>--threads 1</code> limits reading and measurement to one thread, including the local <code>identify</code> command behind Query. Use <strong>1:1</strong> for original detail.</p>
+<h2 id="compare-epochs-and-bands">Compare epochs and bands</h2>
+<p>Press <strong>Compare</strong> and drop a second FITS on the image. Alternatively, open <strong>B</strong> and select a survey and band. Only a survey request sends the field centre and angular size. To work offline, supply your own images with sky coordinates.</p>
+<pre><code class="language-sh">astrocrab view first.fits <span class="flag">--overlay</span> second.fits <span class="flag">--overlay</span> third.fits <span class="flag">--offline</span>
+</code></pre>
+<p>Drag the orange divider across the field in <strong>Split</strong>, or use the slider in <strong>Blend</strong> to vary the opacity of B. Click the percentage to reset it to 50%. Choose another B without changing the zoom. Press <strong>Compare</strong> again to show A alone.</p>
+<p>Blue gaps mark missing data in B. The cursor measures A. Look under <strong>Other exposures</strong> for measurements on B. Check both WCS solutions before interpreting an offset. Each layer has its own brightness scale. For a quantitative difference image use <a href="compare.html">compare</a>.</p>
+<p><a href="view.html#compare-surveys-and-epochs">Survey bands and offline HTML</a> describes coverage and size limits. Use <code>--full</code> for desktop planes of 32 to 64 million pixels if memory permits.</p>
+<h3 id="check-a-candidate-and-resume-later">Check a candidate and resume later</h3>
+<p>For a quick test use the <a href="view.html#reproduce-a-two-night-example">two-night exercise</a>. Select d23 and inspect the two rows. A peak in the first reference and a quiet, sufficiently deep aperture in the second give <strong>Mixed</strong>. Use <strong>Ctrl+E</strong> for a JSON record of the selected measurements and reasons.</p>
+<p>Open <strong>Discover</strong> and select a candidate. Choose <strong>Check other exposures</strong> or open <strong>Compare</strong> and add local FITS files. To request three public cutouts together, choose a band under <strong>B → All three surveys</strong>. The g, r, i and z buttons request Legacy Surveys, Pan-STARRS and DECaPS. Use <code>--offline</code> to disable these requests. After loading, <strong>Other exposures</strong> shows the individual detections, gaps and warnings at each position. The search uses two pixels of each reference image. A missing detection alone cannot establish a change.</p>
+<p>Wait for the layers to finish. Remove any failed layer with <strong>Remove active layer</strong>. Press <strong>Ctrl+S</strong> to save. Drop the resulting <code>.session.json</code> on a window showing the original primary image to reopen the comparison in another window. You can also start it from the terminal.</p>
+<pre><code class="language-sh">astrocrab view first.fits <span class="flag">--session</span> first.session.json <span class="flag">--offline</span> <span class="flag">--window</span>
+</code></pre>
+<p>Keep the local FITS files and the field report beside the primary file. The viewer verifies each file by its SHA-256. If they moved, pass the local layers with <code>--overlay</code> in their original order and the report with <code>--field-report</code>. Cutouts from public surveys are embedded in the session and reused offline. The size limit is 64 MiB. Check the sky positions and cutouts before sharing a session.</p>
+<h2 id="reopen-results">Reopen results</h2>
+<p>After <strong>Q</strong> finishes, expand <strong>Details</strong> on a row for catalogue measurements and positional errors. <strong>Save answer</strong> keeps the complete JSON document. Choose <strong>HTML</strong> or <strong>Markdown</strong> to read the report. It may include local paths. The usual <code>Ctrl+E</code> shortcut saves a selection, which is a different file.</p>
+<p>Open the FITS used for the query. When the run made a new plate, this file is <code>solved.fits</code>. In <strong>Field</strong>, click <strong>Setup</strong> if you are viewing results, then <strong>Open saved</strong>. Choose the field or point slot and drop the corresponding JSON file. You can fill both. <strong>Open locally</strong> checks the image, its plane, the detections and catalogue matches. It selects a point answer in the inspector. Press <strong>G</strong> to return to the field. See the <a href="field-guide.html#keep-a-point-answer">guided example</a>.</p>
 <p><strong>Copy command</strong> and the command in the saved selection
 keep any <code>--offline</code> and <code>--threads N</code> options you supplied.
 See the <a href="reader-latency.html#desktop-window">desktop measurements</a>.</p>
@@ -39,6 +52,15 @@ A fresh query may give different results. To reopen your own catalogue answers, 
 <code>identify --report</code>. Run <code>astrocrab view sky.fits --identify d6.json</code> and select d6. The <code>Ctrl+E</code> file records the viewer selection and has a different format.</p>
 <p><a href="https://www.legacysurvey.org/acknowledgment/">Legacy Surveys / D. Lang (Perimeter Institute)</a> provided the image under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
 <code>sky.fits</code> is a 256 × 256 pixel cutout from DR10 in the r band. Astrocrab adds the grey stretch, orange ring and label.</p>
+<h2 id="recover-visible-detail">Recover visible detail</h2>
+<ol>
+<li>Press <strong>1</strong> to see the original pixel grid. The initial preview is temporary. The full view loads visible regions as you zoom.</li>
+<li>Open <strong>Display</strong>. Try <strong>Auto</strong> for a planet or <strong>ZScale</strong> for a star field. A manual black or white limit gives a fixed scale. To repeat a DS9 view, use its linear cuts in the same units.</li>
+<li>For several comparable exposures, open the folder and use <a href="stack.html">Process → Stack</a>. Check the counts in HDU 1.</li>
+<li>For one image or a stack, use <a href="restore.html">Process → Detail</a>. Toggle the preview and inspect empty sky too. The filtered output carries its unfiltered samples in HDU 1.</li>
+</ol>
+<pre><code class="language-sh">astrocrab view sky.fits <span class="flag">--center</span> 50.263,34.660 <span class="flag">--zoom</span> 5 <span class="flag">--stretch</span> zscale <span class="flag">--offline</span>
+</code></pre>
 <h2 id="which-download-has-the-window">Which download has the window</h2>
 <div aria-label="Desktop viewer table 1" class="scroll" role="region" tabindex="0"><table>
 <thead>
@@ -66,7 +88,7 @@ A fresh query may give different results. To reopen your own catalogue answers, 
 </tr>
 </tbody>
 </table></div>
-<p><code>cargo install --git https://github.com/Adrihp06/astrocrab --tag v0.7.0 --locked --features desktop astrocrab</code> builds the desktop
+<p><code>cargo install --git https://github.com/Adrihp06/astrocrab --tag v0.7.12 --locked --features desktop astrocrab</code> builds the public desktop
 version. The same command without <code>--features desktop</code> builds the version for servers. See <a href="install.html">Install &amp; update</a>.
 Check what you have with <code>astrocrab view --help</code>.</p>
 <h2 id="window-or-page">Window or page</h2>
@@ -92,9 +114,7 @@ Check what you have with <code>astrocrab view --help</code>.</p>
 </tr>
 </tbody>
 </table></div>
-<p><code>--window</code> requests a native window explicitly and reports an error if it cannot open one. By default, Astrocrab writes HTML in CI,
-on Linux when neither <code>DISPLAY</code> nor <code>WAYLAND_DISPLAY</code> is set, and in server builds. If graphics initialization fails, run again with
-<code>--no-open -o review.html</code>. The HTML options work in both builds.</p>
+<p><code>--window</code> requests a native window explicitly and reports an error if it cannot open one. Server builds write HTML by default. When a desktop build runs in CI or on Linux without a display, it can also fall back to HTML on smaller planes. Explicit HTML output requests a full analysis even on large planes. Check available memory before running it.</p>
 <p>Use <code>--no-open</code> to save a self-contained HTML page. Both viewers accept local catalogues and reports.</p>
 <pre><code class="language-sh">astrocrab view sky.fits <span class="flag">--no-open</span> <span class="flag">-o</span> review.html           # write a page, open nothing
 astrocrab view sky.fits <span class="flag">--catalogue</span> field.json             # use a catalogue you saved before
@@ -255,7 +275,7 @@ distance of 1.4 arcseconds are two rows, not a join. See <a href="identify.html"
 </tr>
 <tr>
 <td>The window is slow with a very large image</td>
-<td>The picture is shown in blocks above 16 megapixels. Use <code>--bin N</code> for a smaller page.</td>
+<td>The initial overview samples the field and refines over time. <a href="large-images.html">Start near your target</a> at 1:1 to avoid reading the entire plane.</td>
 </tr>
 <tr>
 <td>Linux: the binary does not start</td>
@@ -269,7 +289,7 @@ distance of 1.4 arcseconds are two rows, not a join. See <a href="identify.html"
 </table></div>
 <p>Alternatives: the <a href="view.html">browser page</a>, <a href="annotate.html">annotate</a> for a PNG, or <a href="interchange.html">DS9 and Aladin</a>.</p>
 <h2 id="command-help">Command help</h2>
-<p>See the <a href="cli-view.html">view help</a> captured from Astrocrab 0.7.0.</p>
+<p>See <a href="cli-view.html">view help</a> for the current desktop and server builds.</p>
 </main></div>
 <footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
 </body></html>

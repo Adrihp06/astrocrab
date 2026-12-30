@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>astrocrab stack — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><aside><strong>Commands</strong><a href="cli-look.html">look</a> <a href="cli-host.html">host</a> <a href="cli-find.html">find</a> <a href="cli-batch.html">batch</a> <a href="cli-unknown.html">unknown</a> <a href="cli-investigate.html">investigate</a> <a href="cli-image.html">image</a> <a href="cli-detect.html">detect</a> <a href="cli-deep.html">deep</a> <a href="cli-cutout.html">cutout</a> <a href="cli-identify.html">identify</a> <a href="cli-annotate.html">annotate</a> <a href="cli-solve.html">solve</a> <a href="cli-field.html">field</a> <a href="cli-view.html">view</a> <a href="cli-calibrate.html">calibrate</a> <a href="cli-stack.html">stack</a> <a href="cli-restore.html">restore</a> <a href="cli-doctor.html">doctor</a> <a href="cli-moving.html">moving</a> <a href="cli-compare.html">compare</a> <a href="cli-photometry.html">photometry</a> <a href="cli-samp.html">samp</a> <a href="cli-region.html">region</a> <a href="cli-check.html">check</a> <a href="cli-log.html">log</a> <a href="cli-local.html">local</a> <a href="cli-local-match.html">local match</a> <a href="cli-local-load-tns.html">local load-tns</a> <a href="cli-local-transits.html">local transits</a> <a href="cli-local-help.html">local help</a> <a href="cli-local-update.html">local update</a> <a href="cli-sources.html">sources</a> <a href="cli-help.html">help</a> <a href="cli-samp-clients.html">samp clients</a> <a href="cli-samp-table.html">samp table</a> <a href="cli-samp-image.html">samp image</a> <a href="cli-samp-point.html">samp point</a></aside><main id="content"><p class="edition">Astrocrab 0.7.12</p><h1>astrocrab stack</h1>
+<p>Register exposures on the first frame and combine them. The second HDU records support after rejection. Use the <a href="stack.html">five-frame stack</a> to check alignment and counts.</p><pre><code class="language-sh">astrocrab stack night/ <span class="flag">--combine</span> clipped <span class="flag">-o</span> field.fits <span class="flag">--json</span></code></pre><h2 id="help">Command help</h2><pre><code class="language-text">Align FITS exposures on the first frame and combine them. The second HDU records support per pixel
+
+Usage: astrocrab stack [OPTIONS] <span class="flag">--output</span> &lt;FITS&gt; &lt;FITS&gt;...
+
+Arguments:
+  &lt;FITS&gt;...  Two or more same-band, equal-scale FITS exposures or a folder. The first file sets the output grid
+
+Options:
+      <span class="flag">--bias</span> &lt;BIAS&gt;                    Combined bias master for this detector, in the same units as each input
+  -v, <span class="flag">--verbose</span>                        Tell every request on the standard error as it ends: server, result, size and time
+      <span class="flag">--dark</span> &lt;DARK&gt;                    Bias-subtracted dark current master. Scaled by science EXPTIME / dark EXPTIME
+      <span class="flag">--dark-seconds</span> &lt;DARK_SECONDS&gt;    Exposure of the bias-free dark in seconds if its header lacks EXPTIME
+      <span class="flag">--flat</span> &lt;FLAT&gt;                    Calibrated same-band flat. Normalized by the median of finite positive pixels
+      <span class="flag">--keep-fraction</span> &lt;KEEP_FRACTION&gt;  Fraction to retain in decreasing sharpness order (0,1]. At least two must survive
+      <span class="flag">--weight</span> &lt;WEIGHT&gt;                Exposure weight before overlap correction. Sharpness uses noise-corrected edge power [default: equal] [possible values: equal, inverse-variance, sharpness]
+      <span class="flag">--cosmic-rays</span>                    Reject isolated positive temporal outliers at 6 robust sigma (at least three samples)
+      <span class="flag">--drizzle</span> &lt;DRIZZLE&gt;              Square-drop drizzle at this integer scale, 2 to 4. Requires measured subpixel translations
+      <span class="flag">--pixfrac</span> &lt;PIXFRAC&gt;              Drop side in input pixels, 0.1 to 1 [default: 0.8 with drizzle]
+  -o, <span class="flag">--output</span> &lt;FITS&gt;                  New uncompressed FITS file. Existing files are refused
+      <span class="flag">--align</span> &lt;ALIGN&gt;                  Use the header WCS when available, otherwise a dominant disk or a consensus of stars. None assumes registered pixels [default: auto] [possible values: auto, stars, wcs, none]
+      <span class="flag">--target</span> &lt;X,Y&gt;                   Follow one isolated source or planet near this pixel in the first frame, even without WCS
+      <span class="flag">--max-shift</span> &lt;MAX_SHIFT&gt;          Largest translation to search in pixels for stars or a target [default: 128]
+      <span class="flag">--integer</span>                        Use whole-pixel translations without interpolation. Requires stars or a target
+      <span class="flag">--combine</span> &lt;COMBINE&gt;              Reduction of the registered samples. Clipped uses a median and MAD before averaging [default: mean] [possible values: mean, median, clipped]
+      <span class="flag">--sigma</span> &lt;SIGMA&gt;                  Rejection limit for clipped means in robust standard deviations [default: 3.5]
+      <span class="flag">--min-count</span> &lt;MIN_COUNT&gt;          Output NaN below this number of usable samples. The NEXP extension always gives the count [default: 1]
+      <span class="flag">--part</span> &lt;PART&gt;                    Zero-based FITS HDU. Defaults to the first image
+      <span class="flag">--plane</span> &lt;PLANE&gt;                  One-based plane, axis 3 varying fastest [default: 1]
+      <span class="flag">--threads</span> &lt;THREADS&gt;              Number of CPU threads
+      <span class="flag">--json</span>                           Print the measured shifts, coverage and warnings as JSON
+  -h, <span class="flag">--help</span>                           Print help
+</code></pre>
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

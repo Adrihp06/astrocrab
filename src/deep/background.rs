@@ -140,8 +140,36 @@ pub fn mask(z: &mut [f32], w: usize, h: usize, clip: f32, grow: usize, saturated
     for (h, &s) in hot.iter_mut().zip(saturated) {
         *h |= s
     }
+    dilate(&mut hot, w, h, grow);
+    for (v, state) in z.iter_mut().zip(&mut hot) {
+        let good = *state == 0 && v.is_finite();
+        *state = u8::from(good);
+        if !good {
+            *v = 0.;
+        }
+    }
+    hot
+}
+
+pub(super) fn remove_saturation(p: &mut [f32], w: usize, h: usize, limit: f32, grow: usize) -> usize {
+    if !p.iter().any(|&v| v >= limit) {
+        return 0;
+    }
+    let mut hot = p.iter().map(|&v| u8::from(v >= limit)).collect::<Vec<_>>();
+    dilate(&mut hot, w, h, grow);
+    let mut n = 0;
+    for (v, state) in p.iter_mut().zip(hot) {
+        if state > 0 {
+            *v = f32::NAN;
+            n += 1;
+        }
+    }
+    n
+}
+
+fn dilate(hot: &mut [u8], w: usize, h: usize, grow: usize) {
     // Two sliding counts dilate a square without a loop per bright pixel.
-    let mut pass = vec![0u8; z.len()];
+    let mut pass = vec![0u8; hot.len()];
     let mut columns = vec![0i32; w];
     for y in 0..h {
         let mut count = 0i32;
@@ -177,14 +205,9 @@ pub fn mask(z: &mut [f32], w: usize, h: usize, clip: f32, grow: usize, saturated
         }
         for (x, &c) in columns.iter().enumerate() {
             let i = y * w + x;
-            let good = c == 0 && z[i].is_finite();
-            hot[i] = u8::from(good);
-            if !good {
-                z[i] = 0.
-            }
+            hot[i] = u8::from(c > 0);
         }
     }
-    hot
 }
 
 #[cfg(test)]

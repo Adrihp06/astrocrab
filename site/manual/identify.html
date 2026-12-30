@@ -9,7 +9,7 @@
 <nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
 <a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
 <a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
-<div class="layout"><aside><strong>On this page</strong><a href="#the-pixel">The pixel</a><a href="#what-is-measured">What is measured</a><a href="#header-date-and-observatory">Header, date and observatory</a><a href="#the-sky">The sky</a><a href="#the-report">The report</a><a href="#limits">Limits</a><a href="#measures">Measures</a></aside><main id="content"><p class="edition">Astrocrab 0.7.0</p><h1>Identify a pixel</h1>
+<div class="layout"><aside><strong>On this page</strong><a href="#look-beyond-the-primary-catalogues">Look beyond the primary catalogues</a><a href="#the-pixel">The pixel</a><a href="#what-is-measured">What is measured</a><a href="#header-date-and-observatory">Header, date and observatory</a><a href="#the-sky">The sky</a><a href="#the-report">The report</a><a href="#limits">Limits</a><a href="#measures">Measures</a></aside><main id="content"><p class="edition">Astrocrab 0.7.12</p><h1>Identify a pixel</h1>
 <p>Say what is at one pixel of a FITS image: measure the source there, ask the services about its position, and write a
 report. <code>look --report</code> writes the same report from a position.</p>
 <pre><code class="language-sh">astrocrab identify sky.fits <span class="flag">--pixel</span> 50 35 <span class="flag">--report</span> sky.html <span class="flag">--report</span> sky.md <span class="flag">--report</span> sky.json
@@ -22,6 +22,12 @@ astrocrab look 150.1056981 2.1931705 <span class="flag">--report</span> look.htm
 0.7.0, use <code>astrocrab identify sky.fits --pixel 50 35 --threads 1 --offline</code>.
 The thread budget applies to FITS reading and source measurement. The native
 viewer passes its budget to the local <code>identify</code> command when you press Query.</p>
+<h2 id="look-beyond-the-primary-catalogues">Look beyond the primary catalogues</h2>
+<p>Use <code>astrocrab identify sky.fits --pixel 50 35 --all --report point.json</code> for a wider search, or choose <strong>More catalogues</strong> → <strong>Search VizieR and VO</strong> in the <a href="desktop.html">native viewer</a>. This explicitly asks many additional servers about the selected position. It can be slow. The normal identification and its evidence remain separate. The extended results give at most the closest candidate from each additional table and report missing replies. An additional neighbour by itself cannot establish identity.</p>
+<p><code>--all</code> conflicts with <code>--offline</code> and <code>--replay</code>. Open a saved identification with <code>astrocrab view sky.fits --identify point.json --offline</code>. For measurements of every detection and all retained nearby rows, use <a href="field.html">field</a>.</p>
+<h3 id="catalogue-values">Catalogue values</h3>
+<p>In the native window, expand <strong>Details</strong> for a record. If the service supplied these values, its JSON match has an optional <code>published</code> object. It keeps the original position, position error in arcseconds, proper motion in mas/yr (RA includes cos Dec), the year used for propagation, the magnitude with its band, the redshift and the reported outline. The outer <code>position</code> is the one used for matching. The outer <code>error_arcsec</code> combines uncertainty terms. Missing quantities remain unknown. Records from different services can describe different objects even at very small offsets.</p>
+<p><strong>Save answer</strong> writes the full JSON for <a href="desktop.html#reopen-results">later use in the viewer</a>. <strong>HTML</strong> and <strong>Markdown</strong> export readable reports from the same answer without another query.</p>
 <h2 id="the-pixel">The pixel</h2>
 <p><code>--pixel X Y</code> takes the centre of the first pixel as 1,1, as the FITS standard does, with decimals allowed. <code>--origin 0</code>
 reads zero-based array indices instead (NumPy). Other programs differ in their convention: check the one that gave you

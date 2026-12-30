@@ -4,6 +4,10 @@ Can you find the star missing from a reference list and tell when it faded? This
 
 [Download night.zip](../examples/night.zip) and extract it. Open a terminal in the extracted `practice` directory. Keep `catalogue.csv` and `comparison.csv` next to the `night` folder. All steps run offline. The coordinates and dates are invented.
 
+## Review the five exposures in one window
+
+With the development desktop build, run `astrocrab view night/ --window --offline --catalogue catalogue.csv`. Press **O** and choose **Scan exposures**. Open **Light curve**, enter `comparison.csv` and choose **Measure**. Click the fourth point to inspect the dimmer source. Press **M** to see the moving object. The [Observatory walkthrough](observatory.html#reproduce-the-practice-run) shows how to compare an earlier exposure, record a decision and save a report.
+
 ## 1. Follow the same sky position
 
 ```sh

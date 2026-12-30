@@ -9,10 +9,14 @@
 <nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
 <a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
 <a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
-<div class="layout"><aside><strong>Commands</strong><a href="cli-look.html">look</a> <a href="cli-find.html">find</a> <a href="cli-batch.html">batch</a> <a href="cli-unknown.html">unknown</a> <a href="cli-investigate.html">investigate</a> <a href="cli-image.html">image</a> <a href="cli-detect.html">detect</a> <a href="cli-deep.html">deep</a> <a href="cli-cutout.html">cutout</a> <a href="cli-identify.html">identify</a> <a href="cli-annotate.html">annotate</a> <a href="cli-view.html">view</a> <a href="cli-doctor.html">doctor</a> <a href="cli-moving.html">moving</a> <a href="cli-compare.html">compare</a> <a href="cli-photometry.html">photometry</a> <a href="cli-samp.html">samp</a> <a href="cli-region.html">region</a> <a href="cli-check.html">check</a> <a href="cli-log.html">log</a> <a href="cli-local.html">local</a> <a href="cli-local-match.html">local match</a> <a href="cli-local-load-tns.html">local load-tns</a> <a href="cli-local-transits.html">local transits</a> <a href="cli-local-help.html">local help</a> <a href="cli-local-update.html">local update</a> <a href="cli-sources.html">sources</a> <a href="cli-help.html">help</a> <a href="cli-samp-clients.html">samp clients</a> <a href="cli-samp-table.html">samp table</a> <a href="cli-samp-image.html">samp image</a> <a href="cli-samp-point.html">samp point</a></aside><main id="content"><p class="edition">Astrocrab 0.7.0</p><h1>astrocrab view</h1>
-<p>With the <code>desktop</code> feature, <code>view sky.fits</code> opens a <a href="desktop.html">native viewer</a> and <code>view night --offline</code> opens a <a href="series.html">folder</a>. Use <code>--window</code> to require the window. <code>--html</code>, <code>-o</code> or <code>--no-open</code> create an <a href="view.html">interactive page</a> for one image. <code>--offline</code> prevents queries. <code>--deep</code> overlays saved diffuse regions.</p><pre><code class="language-sh">astrocrab view sky.fits <span class="flag">--no-open</span> <span class="flag">-o</span> sky.view.html</code></pre><h2 id="help">Command help</h2><pre><code class="language-text">Look at a FITS image in a native window (this build) or as a local HTML page.
+<div class="layout"><aside><strong>Commands</strong><a href="cli-look.html">look</a> <a href="cli-host.html">host</a> <a href="cli-find.html">find</a> <a href="cli-batch.html">batch</a> <a href="cli-unknown.html">unknown</a> <a href="cli-investigate.html">investigate</a> <a href="cli-image.html">image</a> <a href="cli-detect.html">detect</a> <a href="cli-deep.html">deep</a> <a href="cli-cutout.html">cutout</a> <a href="cli-identify.html">identify</a> <a href="cli-annotate.html">annotate</a> <a href="cli-solve.html">solve</a> <a href="cli-field.html">field</a> <a href="cli-view.html">view</a> <a href="cli-calibrate.html">calibrate</a> <a href="cli-stack.html">stack</a> <a href="cli-restore.html">restore</a> <a href="cli-doctor.html">doctor</a> <a href="cli-moving.html">moving</a> <a href="cli-compare.html">compare</a> <a href="cli-photometry.html">photometry</a> <a href="cli-samp.html">samp</a> <a href="cli-region.html">region</a> <a href="cli-check.html">check</a> <a href="cli-log.html">log</a> <a href="cli-local.html">local</a> <a href="cli-local-match.html">local match</a> <a href="cli-local-load-tns.html">local load-tns</a> <a href="cli-local-transits.html">local transits</a> <a href="cli-local-help.html">local help</a> <a href="cli-local-update.html">local update</a> <a href="cli-sources.html">sources</a> <a href="cli-help.html">help</a> <a href="cli-samp-clients.html">samp clients</a> <a href="cli-samp-table.html">samp table</a> <a href="cli-samp-image.html">samp image</a> <a href="cli-samp-point.html">samp point</a></aside><main id="content"><p class="edition">Astrocrab 0.7.12</p><h1>astrocrab view</h1>
+<p>With the <code>desktop</code> feature, <code>view sky.fits</code> opens a <a href="desktop.html">native viewer</a> and <code>view night --offline</code> opens a <a href="series.html">folder</a>. Press G for <a href="field-guide.html">Field</a> or A for <a href="view-actions.html">Tools</a>. <code>--analyse</code> starts Field with this image. <code>--field-report field.json</code> reopens a saved analysis in the window or in an HTML export. Use <code>--window</code> to require the window. <code>--html</code>, <code>-o</code> or <code>--no-open</code> create an <a href="view.html">interactive page</a> for one image. <code>--offline</code> prevents queries. <code>--deep</code> overlays saved diffuse regions. <code>--stretch zscale</code> fits a brightness interval. <code>--limits BLACK,WHITE</code> sets one directly. Use <code>--center X,Y --zoom 1</code> for the original pixel grid.</p><pre><code class="language-sh">astrocrab view sky.fits <span class="flag">--no-open</span> <span class="flag">-o</span> sky.view.html</code></pre><h2 id="help">Command help</h2><pre><code class="language-text">Look at a FITS image in a native window (this build) or as a local HTML page.
 
-Window: wheel zoom, drag pan, click a source or any pixel for its measures and sky position, then press Query (Q) to ask the catalogue services about that selection. Nothing is asked when it opens or while you move, and <span class="flag">--offline</span> forbids any query. With --html, <span class="flag">-o</span> or --no-open, or when there is no screen (or CI), it writes the HTML page instead; <span class="flag">--window</span> asks for the window and fails with the reason if it cannot open. See docs/view-native.md
+Window: wheel zoom, drag pan, click a source or any pixel for its measures and sky position, then press Query (Q) to ask about that selection. Field (G) fits a sky solution from local stars, a reference image or indexes and cross-matches the whole field. Tools (A) runs image commands. Requests require an explicit action or --online. Use <span class="flag">--offline</span> to block them.
+
+Open a local folder and press O for Observatory to scan exposures, inspect light curves and motion, and record decisions. Planes from 32 million pixels use region reads automatically and need a screen. Select <span class="flag">--tiles</span> to force region reads or <span class="flag">--full</span> for full analysis.
+
+Use <span class="flag">--window</span> to require a display. Use --html, <span class="flag">-o</span> or <span class="flag">--no-open</span> to export the full HTML page. Without a display or in CI only smaller planes fall back to HTML automatically. See docs/view-native.md
 
 Usage: astrocrab view [OPTIONS] &lt;IMAGE&gt;
 
@@ -21,11 +25,23 @@ Arguments:
           FITS file, or a folder of FITS files in the desktop viewer. Original images are read only
 
 Options:
-      <span class="flag">--session</span> &lt;JSON&gt;
-          Restore a saved desktop session against this file or folder, checking file identity and sky position
+      <span class="flag">--overlay</span> &lt;FITS&gt;
+          Compare a local FITS layer on this WCS. Inspect forced flux, local 5σ limits and evidence at detections. Repeatable
 
   -v, <span class="flag">--verbose</span>
           Tell every request on the standard error as it ends: server, result, size and time
+
+      <span class="flag">--survey</span> &lt;NAME:BAND&gt;
+          Fetch a comparison layer, e.g. legacy:g, ps1:y or decaps:z. Sends the field centre and size. Repeatable
+
+      <span class="flag">--tiles</span>
+          Read visible FITS regions on demand in the desktop window (automatic from 32 million pixels per plane). Skips whole-field detection, catalogue overlays and processing
+
+      <span class="flag">--full</span>
+          Load the complete plane for desktop analysis, even on large images. Can require several GB of RAM
+
+      <span class="flag">--session</span> &lt;JSON&gt;
+          Restore a saved desktop session against this file or folder, checking file identity and sky position
 
       <span class="flag">--part</span> &lt;PART&gt;
           FITS part (HDU), starting at 0. By default, use the first suitable image
@@ -48,10 +64,25 @@ Options:
           Write the page and do not open it. Without this option it is opened in your browser, unless this is a server without a display or CI, where it never is. The path is always printed
 
       <span class="flag">--catalogue</span> &lt;FILE&gt;
-          A catalogue saved before, to use instead of the services: the JSON of `astrocrab region --json` or of `annotate --report`, or a CSV with the columns ra and dec in degrees and, if there are, name, kind or type, class, mag, band, z, diameter (arcmin), axis_ratio, angle, error_arcsec and source
+          A catalogue saved before, to use instead of the services: the JSON of `astrocrab region --json` or of `annotate --report`, or a CSV with the columns ra and dec in degrees and, if there are, name, kind or type, class, mag, band, z, diameter (arcmin), axis_ratio, angle, error_arcsec and source. Repeat in the desktop window to start Field with multiple lists (implies --analyse)
+
+      <span class="flag">--field-report</span> &lt;JSON&gt;
+          Show the matches and per-service coverage of a saved field report. Rechecks the original file, slice, measured positions and catalogue associations. Works in the window and in offline HTML
+
+      <span class="flag">--analyse</span>
+          Start the desktop Field workflow immediately. Use <span class="flag">--catalogue</span> for a local list and <span class="flag">--online</span> only to request public catalogues. No internet access by default
+
+      <span class="flag">--reference</span> &lt;FITS&gt;
+          Fit to an overlapping FITS in the desktop viewer. Repeat for up to eight references with a trusted WCS in one coordinate frame. Implies <span class="flag">--analyse</span>
+
+      <span class="flag">--index-dir</span> &lt;DIR&gt;
+          Solve in the desktop viewer with local Astrometry.net indexes. Implies <span class="flag">--analyse</span>
 
       <span class="flag">--online</span>
           Ask catalogue services once for the whole field during analysis. By default the window asks only when you press Query, and the HTML page never makes requests. Missing replies are shown and can leave an object unexplained
+
+      <span class="flag">--all</span>
+          Extend <span class="flag">--online</span> to VizieR tables covering the field centre and registered VO cone services. May contact many additional servers. Implies desktop <span class="flag">--analyse</span>
 
       <span class="flag">--offline</span>
           Disable catalogue queries. Copied and saved identify commands also use --offline. Conflicts with <span class="flag">--online</span>
@@ -75,7 +106,24 @@ Options:
           Systematic error of the image's position in the sky, in arcseconds (1 sigma): an assumption [default: 0.5]
 
       <span class="flag">--bin</span> &lt;N&gt;
-          Show the picture in blocks of this many pixels each way, to make a smaller page [default: none, or the least that keeps the picture under 16 megapixels]. Positions are always those of the pixels of the file
+          Average N by N pixels for display only. By default, zoom reaches every original pixel
+
+      <span class="flag">--stretch</span> &lt;STRETCH&gt;
+          Display only. Auto protects bright extended surfaces. ZScale fits the background, minmax spans all finite pixels
+
+          [possible values: auto, zscale, minmax, linear, log, asinh]
+
+      <span class="flag">--contrast</span> &lt;CONTRAST&gt;
+          ZScale contrast from 0.01 to 10 [default: 0.25]. Larger values narrow the interval
+
+      <span class="flag">--limits</span> &lt;BLACK,WHITE&gt;
+          Display black and white levels in image units. Implies linear unless log or asinh was requested
+
+      <span class="flag">--center</span> &lt;X,Y&gt;
+          Open on a one-based FITS position, X from the left and Y from the bottom. Defaults to 1:1 here
+
+      <span class="flag">--zoom</span> &lt;ZOOM&gt;
+          Initial physical screen pixels per image pixel, 0.001 to 128. Defaults to fitting the field
 
       <span class="flag">--threads</span> &lt;THREADS&gt;
           Threads for FITS reading and source measurement, including Query. By default, all available CPUs
@@ -90,16 +138,25 @@ Arguments:
   &lt;IMAGE&gt;  FITS file, or a folder of FITS files in the desktop viewer. Original images are read only
 
 Options:
-      <span class="flag">--session</span> &lt;JSON&gt;         Restore a saved desktop session against this file or folder, checking file identity and sky position
+      <span class="flag">--overlay</span> &lt;FITS&gt;         Compare a local FITS layer on this WCS. Inspect forced flux, local 5σ limits and evidence at detections. Repeatable
   -v, <span class="flag">--verbose</span>                Tell every request on the standard error as it ends: server, result, size and time
+      <span class="flag">--survey</span> &lt;NAME:BAND&gt;     Fetch a comparison layer, e.g. legacy:g, ps1:y or decaps:z. Sends the field centre and size. Repeatable
+      <span class="flag">--tiles</span>                  Read visible FITS regions on demand in the desktop window (automatic from 32 million pixels per plane). Skips whole-field detection, catalogue overlays and processing
+      <span class="flag">--full</span>                   Load the complete plane for desktop analysis, even on large images. Can require several GB of RAM
+      <span class="flag">--session</span> &lt;JSON&gt;         Restore a saved desktop session against this file or folder, checking file identity and sky position
       <span class="flag">--part</span> &lt;PART&gt;            FITS part (HDU), starting at 0. By default, use the first suitable image
       <span class="flag">--plane</span> &lt;PLANE&gt;          One-based plane in a cube, axis 3 varying fastest. A two-dimensional image has plane 1 [default: 1]
   -o, <span class="flag">--output</span> &lt;HTML&gt;          Where to write the page [default: NAME.view.html in the current folder]. The file is replaced if it is one of this command's pages; any other existing file, and any FITS image, is refused
       <span class="flag">--html</span>                   Write the HTML page instead of opening the native window. This is the way to make a page to keep or share, and the way on a server without a screen. Implied by <span class="flag">--output</span> and <span class="flag">--no-open</span>
       <span class="flag">--window</span>                 Open the native window or fail: no HTML page is written instead if there is no window (needs a build with the `desktop` feature and a screen). Without it, the window is the default of a desktop build with a screen
       <span class="flag">--no-open</span>                Write the page and do not open it. Without this option it is opened in your browser, unless this is a server without a display or CI, where it never is. The path is always printed
-      <span class="flag">--catalogue</span> &lt;FILE&gt;       A catalogue saved before, to use instead of the services: the JSON of `astrocrab region --json` or of `annotate --report`, or a CSV with the columns ra and dec in degrees and, if there are, name, kind or type, class, mag, band, z, diameter (arcmin), axis_ratio, angle, error_arcsec and source
+      <span class="flag">--catalogue</span> &lt;FILE&gt;       A catalogue saved before, to use instead of the services: the JSON of `astrocrab region --json` or of `annotate --report`, or a CSV with the columns ra and dec in degrees and, if there are, name, kind or type, class, mag, band, z, diameter (arcmin), axis_ratio, angle, error_arcsec and source. Repeat in the desktop window to start Field with multiple lists (implies --analyse)
+      <span class="flag">--field-report</span> &lt;JSON&gt;    Show the matches and per-service coverage of a saved field report. Rechecks the original file, slice, measured positions and catalogue associations. Works in the window and in offline HTML
+      <span class="flag">--analyse</span>                Start the desktop Field workflow immediately. Use <span class="flag">--catalogue</span> for a local list and <span class="flag">--online</span> only to request public catalogues. No internet access by default
+      <span class="flag">--reference</span> &lt;FITS&gt;       Fit to an overlapping FITS in the desktop viewer. Repeat for up to eight references with a trusted WCS in one coordinate frame. Implies <span class="flag">--analyse</span>
+      <span class="flag">--index-dir</span> &lt;DIR&gt;        Solve in the desktop viewer with local Astrometry.net indexes. Implies <span class="flag">--analyse</span>
       <span class="flag">--online</span>                 Ask catalogue services once for the whole field during analysis. By default the window asks only when you press Query, and the HTML page never makes requests. Missing replies are shown and can leave an object unexplained
+      <span class="flag">--all</span>                    Extend <span class="flag">--online</span> to VizieR tables covering the field centre and registered VO cone services. May contact many additional servers. Implies desktop <span class="flag">--analyse</span>
       <span class="flag">--offline</span>                Disable catalogue queries. Copied and saved identify commands also use --offline. Conflicts with <span class="flag">--online</span>
       <span class="flag">--identify</span> &lt;JSON&gt;        Join a point report saved by `astrocrab identify <span class="flag">--report</span> FILE.json` to this field: its records and what each service answered go to the source it was made for, or to its pixel. It is checked first to be of this same image and of a source or pixel found here; otherwise it is refused with the reason. Can be repeated
       <span class="flag">--deep</span> &lt;JSON&gt;            Overlay positive and negative footprints from deep <span class="flag">--report</span> on the matching file, HDU and plane
@@ -107,7 +164,12 @@ Options:
       <span class="flag">--min-size</span> &lt;PIXELS&gt;      Fewest connected pixels of a detection [default: 3]
       <span class="flag">--match-radius</span> &lt;ARCSEC&gt;  A detection and a catalogue object closer than this are a match, in arcseconds [default: as in annotate]
       <span class="flag">--wcs-error</span> &lt;ARCSEC&gt;     Systematic error of the image's position in the sky, in arcseconds (1 sigma): an assumption [default: 0.5]
-      <span class="flag">--bin</span> &lt;N&gt;                Show the picture in blocks of this many pixels each way, to make a smaller page [default: none, or the least that keeps the picture under 16 megapixels]. Positions are always those of the pixels of the file
+      <span class="flag">--bin</span> &lt;N&gt;                Average N by N pixels for display only. By default, zoom reaches every original pixel
+      <span class="flag">--stretch</span> &lt;STRETCH&gt;      Display only. Auto protects bright extended surfaces. ZScale fits the background, minmax spans all finite pixels [possible values: auto, zscale, minmax, linear, log, asinh]
+      <span class="flag">--contrast</span> &lt;CONTRAST&gt;    ZScale contrast from 0.01 to 10 [default: 0.25]. Larger values narrow the interval
+      <span class="flag">--limits</span> &lt;BLACK,WHITE&gt;   Display black and white levels in image units. Implies linear unless log or asinh was requested
+      <span class="flag">--center</span> &lt;X,Y&gt;           Open on a one-based FITS position, X from the left and Y from the bottom. Defaults to 1:1 here
+      <span class="flag">--zoom</span> &lt;ZOOM&gt;            Initial physical screen pixels per image pixel, 0.001 to 128. Defaults to fitting the field
       <span class="flag">--threads</span> &lt;THREADS&gt;      Threads for FITS reading and source measurement, including Query. By default, all available CPUs
   -h, <span class="flag">--help</span>                   Print help
 </code></pre></details>

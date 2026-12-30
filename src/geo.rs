@@ -1,5 +1,38 @@
 //! Positions, separations and proper motion. Angles in degrees unless stated.
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
+use std::collections::HashMap;
+
+/// Cartesian candidate filter on the unit sphere. Check the actual separation before accepting any pair.
+pub(crate) struct SkyGrid {
+    width: f64,
+    cells: HashMap<[i64; 3], Vec<usize>>,
+}
+
+impl SkyGrid {
+    pub fn new(radius: f64) -> Self {
+        let angle = (radius / 3600.).to_radians().min(std::f64::consts::PI);
+        Self { width: 2. * (angle / 2.).sin() + 1e-14, cells: HashMap::new() }
+    }
+
+    fn key(&self, p: Position) -> [i64; 3] {
+        let (s, c) = p.ra.to_radians().sin_cos();
+        let (z, r) = p.dec.to_radians().sin_cos();
+        [c * r, s * r, z].map(|v| (v / self.width).floor() as i64)
+    }
+
+    pub fn add(&mut self, p: Position, i: usize) {
+        self.cells.entry(self.key(p)).or_default().push(i);
+    }
+
+    pub fn nearby(&self, p: Position) -> impl Iterator<Item = usize> + '_ {
+        let [a, b, c] = self.key(p);
+        (a - 1..=a + 1).flat_map(move |x| {
+            (b - 1..=b + 1).flat_map(move |y| {
+                (c - 1..=c + 1).flat_map(move |z| self.cells.get(&[x, y, z]).into_iter().flatten().copied())
+            })
+        })
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
 pub struct Position {

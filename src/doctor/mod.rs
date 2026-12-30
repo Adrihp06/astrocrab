@@ -1,6 +1,6 @@
 //! `astrocrab doctor`: is this image fit to be used, and does its WCS put the stars where they are? The method and its
 //! limits are in docs/doctor.md. The image is only read.
-mod astrometry;
+pub(crate) mod astrometry;
 mod headers;
 mod pixels;
 mod report;
@@ -12,7 +12,8 @@ use crate::model::{Kind, clean};
 use astrometry::{Input, Outcome, RefStar, Star};
 use chrono::Utc;
 use crabfits::Content;
-use report::{Check, Status, n};
+pub(crate) use report::Status;
+use report::{Check, n};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -87,15 +88,16 @@ struct Reference {
     incomplete: Vec<String>,
 }
 
-fn stars_of(objects: Vec<Cat>) -> (Vec<RefStar>, usize) {
-    let total = objects.len();
-    let stars: Vec<RefStar> = objects
+fn stars_of(objects: Vec<Cat>) -> Vec<RefStar> {
+    objects
         .into_iter()
-        .filter(|c| matches!(c.kind, None | Some(Kind::Star) | Some(Kind::Variable)))
-        .map(|c| RefStar { pos: c.pos, error_arcsec: c.error_arcsec, magnitude: c.magnitude })
-        .collect();
-    let left_out = total - stars.len();
-    (stars, left_out)
+        .map(|c| RefStar {
+            pos: c.pos,
+            error_arcsec: c.error_arcsec,
+            magnitude: c.magnitude,
+            position_only: matches!(c.kind, None | Some(Kind::Unknown)),
+        })
+        .collect()
 }
 
 fn reference(
@@ -110,20 +112,27 @@ fn reference(
     let mut j = json!({"mode": "none"});
     let (mut incomplete, mut missing) = (vec![], None);
     if let Some(file) = &o.catalogue {
-        let mut l = annotate::load_catalogue(file, threads)?;
-        let read = l.objects.len();
+        let (mut l, read) = annotate::catalogue::load_references(file, threads)?;
+        let left = read - l.objects.len();
         if let Some(stats) = annotate::at_epoch(&mut l.objects, year) {
             shifts.push(stats)
         }
-        let (s, left) = stars_of(l.objects);
+        let s = stars_of(l.objects);
+        let position_only = s.iter().filter(|r| r.position_only).count();
         parts.push(format!(
             "file {} ({} of {})",
             clean(&file.display().to_string()),
-            n(s.len(), "catalogued star"),
+            n(s.len(), if position_only > 0 { "reference position" } else { "catalogued star" }),
             n(read, "object")
         ));
+        if position_only > 0 {
+            parts.push(format!(
+                "{} without a stellar classification, used for position only",
+                n(position_only, "candidate")
+            ));
+        }
         j = json!({"mode": "file", "file": clean(&file.display().to_string()), "format": l.format, "objects_read": read,
-            "stars_used": s.len(), "left_out_not_stars": left, "rows_rejected": l.rejected.len()});
+            "stars_used": s.len(), "position_only":position_only, "left_out_not_stars": left, "rows_rejected": l.rejected.len()});
         stars = s;
     }
     if o.online {
@@ -140,7 +149,10 @@ fn reference(
                     if let Some(stats) = annotate::at_epoch(&mut a.objects, year) {
                         shifts.push(stats)
                     }
-                    let (s, left) = stars_of(a.objects);
+                    let total = a.objects.len();
+                    a.objects.retain(|c| matches!(c.kind, None | Some(Kind::Star) | Some(Kind::Variable)));
+                    let s = stars_of(a.objects);
+                    let left = total - s.len();
                     parts.push(format!(
                         "services ({} of {}; {} of {} did not answer)",
                         n(s.len(), "catalogued star"),
@@ -227,7 +239,7 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
                 ("stars", "Compact sources (star candidates)"),
                 ("saturation", "Saturation"),
                 ("nodata", "Pixels without data"),
-                ("astrometry", "Astrometry against stars"),
+                ("astrometry", "Astrometry against catalogue positions"),
             ] {
                 all.push(Check::cannot(id, title, "the file could not be opened"));
             }
@@ -263,7 +275,7 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
             ("stars", "Compact sources (star candidates)"),
             ("saturation", "Saturation"),
             ("nodata", "Pixels without data"),
-            ("astrometry", "Astrometry against stars"),
+            ("astrometry", "Astrometry against catalogue positions"),
         ] {
             all.push(Check::cannot(id, title, "there is no image to check"));
         }
@@ -444,7 +456,7 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
     let outcome = match (&wcs, data.is_some(), &reference.missing) {
         (None, ..) => Outcome::NotEvaluable(
             if wcs_status == Status::Fail {
-                "there is no usable WCS to compare with catalogued stars".to_string()
+                "there is no usable WCS to compare with catalogue positions".to_string()
             } else {
                 "the WCS could not be read here".to_string()
             },

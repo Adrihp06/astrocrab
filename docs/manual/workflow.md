@@ -29,6 +29,8 @@ These send requests. Compare the [host and matches](answers.html) with the surro
 
 ## Review a single exposure
 
+If you have another epoch, use `astrocrab view first.fits --overlay second.fits --offline`. Select a detection. Compare its flux in A with the [local limits and evidence](view.html#local-depth-and-evidence) in each reference before deciding whether to subtract the images.
+
 For your own solved ZTF exposure named ztf.fits with valid timing at I41, run the following in a fresh working directory. Substitute your own site. Check coordinate and date diagnostics before the online step. Choose batch for a verdict per detection or unknown for a shorter candidate list. Both send positions online. After detection, run only the query you need.
 
 ```sh

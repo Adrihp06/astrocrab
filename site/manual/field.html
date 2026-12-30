@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Whole-field matches — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><aside><strong>On this page</strong><a href="#try-it-offline">Try it offline</a><a href="#query-once-and-reuse">Query once and reuse</a><a href="#reading-an-association">Reading an association</a><a href="#check-the-plate-against-catalogues">Check the plate against catalogues</a><a href="#discover">Discover</a><a href="#local-catalogues-and-exports">Local catalogues and exports</a><a href="#return-to-a-result">Return to a result</a><a href="#repeat-the-offline-checks">Repeat the offline checks</a></aside><main id="content"><p class="edition">Astrocrab 0.7.12</p><h1>Whole-field matches</h1>
+<p><code>astrocrab field</code> measures a science image and lists every catalogue row within a search radius of each measured position. It keeps records from different services separate, including different names and photometry at nearly the same coordinates.</p>
+<p>For the same workflow in a window, open <a href="desktop.html">Field</a> with <strong>G</strong>. For a missing or unreliable WCS, first <a href="solve.html">solve the plate</a>. When a new solution is available, pass <code>--solution solution.json</code> with its newly written FITS. The command checks the calibration against that plane and flags extrapolated detections.</p>
+<h2 id="try-it-offline">Try it offline</h2>
+<p>From the repository root, with the bundled FITS and control catalogue, run</p>
+<pre><code class="language-sh">astrocrab field site/sky.fits <span class="flag">--threads</span> 1 <span class="flag">--offline</span> \
+  <span class="flag">--catalogue</span> tests/samples/annotate_controls.csv \
+  <span class="flag">--report</span> field.json <span class="flag">--save-catalogue</span> rows.json <span class="flag">--csv</span> pairs.csv
+</code></pre>
+<p>This example has 72 detections. Two have a control record nearby, 70 lack a match in the supplied file, and one control record falls on the frame without a detection. The control file is synthetic. Omitting <code>--catalogue</code> here gives zero responses and 72 unobserved detections. <strong>A missing match never establishes a discovery.</strong></p>
+<p>The image needs an invertible WCS. Set <code>--part</code> to an HDU number from zero and <code>--plane</code> to a plane from one, with axis 3 changing fastest. Detection reads the complete science plane into memory. For a very large mosaic allow room for the original plane and the detection buffers. The desktop viewer's region preview does not supply these measurements.</p>
+<p>The default detection threshold is 5 with a minimum of 3 connected pixels. Adjust them with <code>--threshold</code> and <code>--min-size</code>. The match radius defaults to the larger of three central pixel pitches and twice <code>--wcs-error</code> (0.5 arcsec by default). Override it with <code>--match-radius</code> in arcseconds, from 0.01 to 600. Changing the assumed WCS uncertainty is not an astrometric correction.</p>
+<h2 id="query-once-and-reuse">Query once and reuse</h2>
+<p>By default no service is contacted. Only <code>--online</code> starts the service batch. The position and size of the field are sent to the configured catalogues. Images and detection lists stay local. The command uses one cone per primary stationary catalogue, with no follow-up query per detection. The cone contains the measured positions and samples of the WCS perimeter, plus the matching margin. The online radius limit is 7200 arcseconds (2 degrees). Larger areas need local data or a smaller field. Solar System searches depend on observation time and lie outside this command.</p>
+<pre><code class="language-sh">astrocrab field image.fits <span class="flag">--online</span> <span class="flag">--report</span> first.json \
+  <span class="flag">--save-catalogue</span> survey.json <span class="flag">--save-stars</span> references.json
+astrocrab field solved.fits <span class="flag">--offline</span> <span class="flag">--catalogue</span> survey.json \
+  <span class="flag">--report</span> checked.json <span class="flag">--csv</span> checked.csv
+</code></pre>
+<p>For an unsolved image, obtain a catalogue using approximate coordinates and a radius in arcseconds. Allow for pointing error and the distance to the corners. This form takes no FITS file. It makes no detections and does not assert a solution.</p>
+<pre><code class="language-sh">astrocrab field <span class="flag">--online</span> <span class="flag">--centre</span> 150.1,2.2 <span class="flag">--radius</span> 300 \
+  <span class="flag">--save-catalogue</span> cone.json <span class="flag">--save-stars</span> reference-stars.json
+</code></pre>
+<p>Every output path must be new. A successful command returns 0. A usable report with failed or truncated services, rejected records, known gaps in the requested area or a measured plate conflict returns 3. Read the report in that case. An input or processing failure returns 1 and command-line syntax errors return 2. A successful exit carries no guarantee about survey depth or coverage.</p>
+<h3 id="search-additional-tables">Search additional tables</h3>
+<pre><code class="language-sh">astrocrab field image.fits <span class="flag">--online</span> <span class="flag">--all</span> <span class="flag">--report</span> extended.json
+astrocrab view image.fits <span class="flag">--online</span> <span class="flag">--all</span>
+</code></pre>
+<p>Use this option after inspecting the ordinary results. It can contact many servers and take substantially longer. The additional search uses VizieR tables selected by coverage at the <strong>field centre</strong> and positional services discovered through the Virtual Observatory registry. It can miss tables that cover only the edge, private holdings, services missing from the registry or catalogues that require a different protocol. A request to an additional table asks for a cone over the field. For VizieR the <a href="https://vizier.astro.unistra.fr/vizier/vizHelp/args.htx">query parameters</a> request columns and computed J2000 coordinates. Position, radius and query parameters can be visible to these services.</p>
+<p>For each additional table the report retains usable positional candidates, the original returned fields and the service outcome. Coordinates must pass the supported unit and cone checks. These positions have no epoch correction and an assumed error floor of 1 arcsecond. They cannot supply calibration stars. Treat the extra entries as leads and verify the original publication before using its classifications or photometry.</p>
+<p>Up to six additional requests can run at once. The limit is 5,000 rows per table and 65,536 extra rows in total, with an additional 48 MiB estimated table data budget. Check for skipped or truncated data, failed discovery and partial responses even when some tables return objects. A service can also impose a lower limit. The <a href="identify.html">extended point query</a> keeps at most the nearest candidate from each additional table.</p>
+<h3 id="what-the-services-returned">What the services returned</h3>
+<ul>
+<li>The field request uses the configured catalogue definitions and normal HTTP safeguards. It uses a single route per remote source. Local TNS and exoplanet indexes follow their usual refresh policies. The command does not query mirrors or point services for each object.</li>
+<li>Each service retains at most 5,000 rows. Requests for an extra row reveal silent limits where supported. When a VOTable reports overflow, the command retains validated rows and records the truncation. An unreadable, malformed or oversized response can yield no usable rows. The transport limit for remote cone responses is 8,000,000 bytes.</li>
+<li><code>catalogue.services[]</code> identifies each stream by a one-based <code>id</code>, a source code and a display title. It gives the query, input files, timestamps where known, record counts, limitations and a status of <code>ok</code>, <code>empty</code>, <code>partial</code>, <code>truncated</code>, <code>failed</code> or <code>not_asked</code>. A successful empty answer differs from a failure. <code>counts.requests</code> counts newly scheduled service searches and <code>counts.responses</code> counts usable streams, including loaded files and valid empty answers.</li>
+<li><code>coverage</code> compares the original query cone to the cone needed now. It can be <code>full</code>, <code>partial</code>, <code>outside</code> or <code>unknown</code>. Reusing a search after a WCS correction can leave part of the frame uncovered. CSV files without a declared cone have unknown coverage. Saved annotation rows may be clipped to the old image. Their coverage remains unknown even when their selection cone contains the new field. Version 1 of the annotation format rounds query radii to tenths of an arcsecond. A difference within that rounding interval alone cannot prove a coverage gap.</li>
+<li><code>catalogue.complete</code> requires a usable response, full geometric coverage by the available streams, and no known failures, truncation, rejections or rows withheld for missing dates. Even a full cone does not establish survey coverage. Magnitude limits, masks, crowding, classification cuts, proper motion into the field from outside the cone and catalogue selection all affect what can be found.</li>
+</ul>
+<h2 id="reading-an-association">Reading an association</h2>
+<p>The report has schema <code>astrocrab.field</code>, version 1. <code>detections[]</code> keeps the detector's names (<code>d1</code>, <code>d2</code>, …), fluxes and uncertainties in image units, S/N, FWHM, flags, full-precision FITS positions and WCS coordinates. The centre of the first FITS pixel is (1, 1). Sky coordinates are in degrees. The projected coordinates of a catalogue record are independent of the measured centroid.</p>
+<p>Each entry in <code>detections[].matches</code> points to <code>catalogue.objects[record_id - 1]</code>. Read its service at <code>catalogue.services[service_id - 1]</code>. A record stores its source, name, class, position, photometry, redshift, motion and uncertainties as available. Missing values may be absent or null. For CSV and remote VOTable entries, <code>data</code> holds the input cells in the order described by the service's <code>columns</code>. The normalized fields follow the source contract. <code>row</code> counts input data rows from one. <code>url_kind=object</code> identifies a checked object link. <code>entry_position</code> opens a sky position. Link templates use the project's fixed patterns.</p>
+<p>Matching filters candidates with a spatial index on the unit sphere, then calculates the great-circle offset of each pair. The index handles RA wrap and both poles. <code>offset_arcsec</code> determines inclusion. <code>sigma</code> divides the offset by the quadratic sum of the centroid error, assumed WCS error and the larger of the published catalogue error and configured floor. Missing catalogue uncertainties may lead to understated errors. This ratio is descriptive. It is not a probability.</p>
+<div aria-label="Whole-field matches table 1" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Indicator</th>
+<th>Interpretation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>nearest</code></td>
+<td>Unique closest row from this source to the detection. Ties within a billionth of an arcsecond do not select a winner.</td>
+</tr>
+<tr>
+<td><code>mutual</code></td>
+<td>The detection is also the unique closest detection to this row.</td>
+</tr>
+<tr>
+<td><code>shared</code></td>
+<td>More than one detection lies within the search radius of this record. All remain in <code>detection_ids</code>.</td>
+</tr>
+<tr>
+<td><code>group</code></td>
+<td>A local set of positionally compatible rows from distinct sources. No row is merged or deleted.</td>
+</tr>
+<tr>
+<td><code>matched</code></td>
+<td>A single compatible group with no shared record. This may involve several catalogues.</td>
+</tr>
+<tr>
+<td><code>ambiguous</code></td>
+<td>Competing groups, shared records or a crowded search.</td>
+</tr>
+<tr>
+<td><code>unmatched</code></td>
+<td>A search was possible but no supplied row met the radius.</td>
+</tr>
+<tr>
+<td><code>unobserved</code></td>
+<td>No usable supplied stream covered the search disk for this detection.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Groups are built in increasing offset order. A candidate must agree with every member of its group, with no repeated source code or incompatible known kind. The grouping tolerance is one third of the match radius, bounded between 0.1 and 1 arcsecond and capped at the match radius. This is a review aid. Distinct objects may still coincide. With more than 256 candidates at one detection the command retains the pairs, sets group zero and flags ambiguity. Above two million total pairs the command stops and asks for a smaller radius or catalogue.</p>
+<p>For a dated image, proper motions use a linear tangent-plane correction in mas per year, with the east component already multiplied by cos(dec). The catalogue position and reference epoch remain intact. <code>match_ra</code> and <code>match_dec</code> hold the coordinates used to associate the row. When the epoch cannot be established, moving rows remain in the report with <code>missing_image_epoch</code>. Their coordinates are withheld from matching. Replaying a report starts from the original position.</p>
+<h2 id="check-the-plate-against-catalogues">Check the plate against catalogues</h2>
+<p>For a raw image, <code>field</code> checks the header WCS against available reference stars. For a solved image pass <code>--solution solution.json</code> with the new FITS. Astrocrab binds the reference information to the solution and the FITS. A missing solution on a calibrated image, or a catalogue fit without named sources, leaves the plate unverified. Older reports still open.</p>
+<p>For catalogue fits the check excludes the fitting sources, known mirrors, the same input digest and lists with positions repeating the solution within one milliarcsecond. The report lists excluded service IDs. Use meaningful source names. These checks cannot identify all derived catalogues or shared calibration errors. The scatter on withheld stars measures the fit within its own reference system.</p>
+<p>With <code>--save-stars</code>, add <code>--reserve-check</code> to prefer one named source with at least 24 eligible stars, favouring Gaia. If none qualifies, the usual combined selection applies. Keep the full catalogue for the subsequent comparison. The desktop field query uses this option and, when querying from an image, allows an extra pointing margin of a quarter of the shorter dimension, clamped to 10–100 pixels and subject to the 7200 arcsecond query limit. Review coverage again after solving.</p>
+<p>The check uses clean detections with S/N at least 6, ellipticity at most 0.4 and FWHM of at least one pixel. Each stream needs six eligible <a href="#astrometric-reference-candidates">reference positions</a>. Up to eight streams are checked separately, preferring Gaia and then larger reference samples. The <a href="doctor.html">doctor</a> comparison searches a quarter of the shorter image dimension, limited to 10–100 pixels, and evaluates the correction with a tolerance of one pixel. The test uses the rectangular image extent. Masks, incomplete footprints, large shifts and missing epochs can limit the result.</p>
+<ul>
+<li><strong>consistent</strong> means at least one clean response supports an affine check with 12 or more associations spanning at least 18% of the image, RMS at most 0.65 pixel and maximum displacement plus three estimated errors within one pixel. Any measured conflict overrides this result. An image and catalogue can still share a bias.</li>
+<li><strong>conflict</strong> flags a measured offset or excessive scatter. Check plate coordinates, centroid quality, star selection and epoch. The WCS is left unchanged. Retain the angular offsets and review each possible association. All pairs have <code>sigma: null</code>.</li>
+<li><strong>unverified</strong> means the available positions could not establish a comparison. The field may be far from the expected sky region.</li>
+</ul>
+<p>The report records <code>plate_check.status</code>, <code>checks</code> by service and the number of eligible streams. The CSV column <code>plate_check</code> carries the overall result or stays empty when there was no check. The viewer recomputes the check when opening saved data.</p>
+<h2 id="discover">Discover</h2>
+<p>The <a href="view.html#local-depth-and-evidence">comparison viewer</a> adds an evidence grade beside a candidate when references are loaded. The field report still records catalogue coverage, astrometry and eligibility. Review the layer measurements separately. A measured peak can repeat across epochs even when it has no catalogue match.</p>
+<p>Open <strong>Discover</strong> in the <a href="desktop.html">desktop viewer</a> or review a saved field in HTML. For the <a href="../examples/field.zip">practice field</a>, unzip the archive and run these commands inside its field directory.</p>
+<pre><code class="language-sh">astrocrab solve target.fits <span class="flag">--catalogue</span> atlas.csv <span class="flag">--offline</span> \
+  <span class="flag">--output</span> solved.fits <span class="flag">--report</span> solution.json
+astrocrab field solved.fits <span class="flag">--solution</span> solution.json <span class="flag">--offline</span> \
+  <span class="flag">--catalogue</span> atlas.csv <span class="flag">--catalogue</span> infrared.csv <span class="flag">--catalogue</span> blue.csv \
+  <span class="flag">--discover</span> <span class="flag">--report</span> field.json <span class="flag">--csv</span> pairs.csv
+astrocrab view solved.fits <span class="flag">--field-report</span> field.json <span class="flag">--offline</span> <span class="flag">--no-open</span> <span class="flag">-o</span> review.html
+</code></pre>
+<p>The synthetic field has 169 detections. Five of six unmatched sources pass the review cuts. The sixth, d163, lies outside the area checked against catalogue stars. Inspect each candidate in another exposure, check detector artefacts, catalogue depth, epoch and possible motion. A missing counterpart cannot prove novelty. These cuts target compact objects and can miss diffuse emission or extended galaxies.</p>
+<ul>
+<li>The plate must be consistent. A usable search requires full geometric coverage, no known gaps or withheld records and at least two named catalogue families, each contributing a distinct matched position on this frame. Duplicate coordinates and known mirrors do not establish independent coverage.</li>
+<li>Review requires an unmatched detection within the checked star footprint and within the fitted area when applicable. It must have no flags, S/N at least 8, ellipticity at most 0.4 and FWHM of at least one pixel and within a factor of two of the field estimate when available.</li>
+<li>The edge margin is at least three pixels or twice the FWHM, whichever is larger. The match radius must cover twice the pixel pitch and twice the larger of the centroid and assumed WCS errors. A catalogue neighbour within twice the match radius holds the detection for inspection.</li>
+</ul>
+<p><code>--discover</code> shortens the terminal table. JSON and CSV keep all detections. Read <code>discover.blocked_by</code> before interpreting an empty list, even after exit 0. <code>discover.review_ids</code> orders detections by decreasing S/N. Each detection has a <code>discovery</code> state, reasons and optional rank. Opening a field report against a FITS recomputes these decisions. An exported HTML page is a snapshot.</p>
+<h2 id="local-catalogues-and-exports">Local catalogues and exports</h2>
+<p>Repeat <code>--catalogue FILE</code> for several CSV or JSON files. Adding <code>--online</code> includes the service batch as well. Files may contain up to 400 MiB of UTF-8 data each.</p>
+<ul>
+<li>An optional first line such as <code># astrocrab-cone 359.979 36.85 2000</code> records the original query centre in degrees and radius in arcseconds. Use it only for a complete export of that cone. Positions must fall inside the declared cone. The file alone cannot prove completeness. Ordinary CSV files can still contribute matches and reference stars.</li>
+<li>CSV requires <code>ra,dec</code> in degrees. Optional columns include <code>name,source,title,kind,class,mag,band,z,error_arcsec,diameter_arcmin,axis_ratio,angle_deg,ref_epoch,pmra,pmdec</code>. Supply epoch and both motion components together. CSV rows outside the selected cone are counted separately. Unusable rows are counted with up to 100 example reasons.</li>
+<li><code>--save-catalogue</code> writes <code>astrocrab.field.catalogue</code> version 1. The separate records preserve original coordinates and service status. Both this JSON and a complete field report work with <code>--catalogue</code>. Previously measured detections and pairings are discarded on replay.</li>
+<li>JSON from <code>annotate --report</code> or <code>region --json</code> may already have combined entries. An imported combined row retains its cited sources and is flagged <code>combined_input</code>. The original individual positions cannot be reconstructed. A service marked <code>summary_only</code> has no independent raw table in that report.</li>
+<li><code>--save-stars</code> writes a separate reference sample for <code>doctor</code> and <code>solve</code>. Within 1 arcsecond the selection prefers Gaia, then smaller published error and brighter magnitude. The complete catalogue still contains every supplied candidate.</li>
+<li><code>--csv</code> is a long association table with one row per pair, unmatched detections and unused records. It includes a status row for each service with no records. Use the catalogue JSON for reuse. <code>--format table|csv|json</code> controls standard output and <code>--limit</code> limits the terminal table.</li>
+</ul>
+<h3 id="astrometric-reference-candidates">Astrometric reference candidates</h3>
+<p><code>field --save-stars</code>, <code>doctor --catalogue</code> and <code>solve --catalogue</code> apply the same row eligibility checks. A stellar classification is distinct from a position used for a fit.</p>
+<ul>
+<li>Classified or locally declared stars and variables qualify unless their classification is flagged as unreliable.</li>
+<li>Unclassified <code>gaia</code> and <code>gaia_vizier</code> positions need a magnitude from the same source and a published positional error of at most 0.2 arcsec. A different class label, such as <code>G</code> or <code>QSO</code>, rules out this exception. The sample flags them as <code>gaia_position_only</code>.</li>
+<li>A CSV with missing or empty type and no class can provide positions for a fit. The same applies to untyped local annotation lists. These candidates retain their missing type and receive the <code>local_position_only</code> flag. Supply a curated list or set <code>kind</code> explicitly in a mixed file. A blank entry alone cannot establish that an object is stellar. Use <code>unknown</code> to withhold an unclassified non-Gaia row.</li>
+<li>The checks exclude known galaxies, extended diameters, reported errors above 1 arcsecond and merged multi-service rows whose position cannot be attributed independently. The matching catalogue still keeps those rows.</li>
+</ul>
+<p>Check <code>catalogue.selection</code> for counts and limitations. <code>reference.position_only</code> in the local doctor and solve reports counts candidates without a stellar classification after epoch filtering. The doctor astrometry measurements count actual associations of this kind in <code>position_only_associations</code> and mark each listed pair with <code>position_only</code>. Counts can differ because the exported sample also cuts to the cone and removes nearby duplicates. Moving positions require a reliable image date for a fit. Prefer at least 25 candidates spread across the image. The local solver requires at least 12. Validate the residuals independently.</p>
+<h3 id="checking-provenance">Checking provenance</h3>
+<p>Compare <code>image.sha256</code> to <code>sha256sum image.fits</code> before using a report on a frame. The hash is over the original file bytes, including any external gzip wrapper. Also verify the selected HDU and plane. A solved copy with a changed header has a different hash. Recompute the associations on that copy using the saved catalogue. Each service retains the sequence of input file names and SHA-256 digests in <code>inputs</code>. When available, <code>response_sha256</code> covers the decoded HTTP response body used by the VOTable reader. Digests permit comparison with retained originals. They do not authenticate an edited report.</p>
+<h2 id="return-to-a-result">Return to a result</h2>
+<pre><code class="language-sh">astrocrab view solved.fits <span class="flag">--field-report</span> field.json <span class="flag">--offline</span>
+astrocrab view solved.fits <span class="flag">--field-report</span> field.json <span class="flag">--no-open</span> <span class="flag">-o</span> review.html
+</code></pre>
+<p>Use the exact measured file. A new measurement on an edited header or another plane needs a fresh report. The viewer rechecks the digest and frame, repeats the measurement with the saved settings and rebuilds the associations from the saved rows. It refuses incompatible reports. The tests validate internal consistency. Keep the original catalogue files and service metadata to audit the provenance.</p>
+<h2 id="repeat-the-offline-checks">Repeat the offline checks</h2>
+<pre><code class="language-sh">cargo test <span class="flag">--locked</span> <span class="flag">--lib</span> field::
+cargo test <span class="flag">--locked</span> <span class="flag">--test</span> field <span class="flag">--test</span> annotate
+cargo build <span class="flag">--locked</span>
+python3 scripts/check-field.py target/debug/astrocrab <span class="flag">--records</span> 10000
+</code></pre>
+<p>The Python check uses NumPy and Astropy. It compares all associations against a brute-force sky search and checks the WCS, image digest, reverse record references and replay. The Rust tests include mock service overflow, missing answers, cached data, proper motion, ties, shared neighbours, RA wrap and the poles. No remote service is required.</p>
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

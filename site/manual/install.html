@@ -9,9 +9,9 @@
 <nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
 <a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
 <a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
-<div class="layout"><aside><strong>On this page</strong><a href="#choose-a-build">Choose a build</a><a href="#linux-and-macos">Linux and macOS</a><a href="#windows-x86_64">Windows x86_64</a><a href="#install-with-cargo">Install with Cargo</a><a href="#update-or-remove">Update or remove</a><a href="#build-a-checkout">Build a checkout</a></aside><main id="content"><p class="edition">Astrocrab 0.7.0</p><h1>Install &amp; update</h1>
+<div class="layout"><aside><strong>On this page</strong><a href="#choose-a-build">Choose a build</a><a href="#linux-and-macos">Linux and macOS</a><a href="#windows-x86_64">Windows x86_64</a><a href="#install-with-cargo">Install with Cargo</a><a href="#update-or-remove">Update or remove</a><a href="#build-a-checkout">Build a checkout</a></aside><main id="content"><p class="edition">Astrocrab 0.7.12</p><h1>Install &amp; update</h1>
 <h2 id="choose-a-build">Choose a build</h2>
-<p>The fastest route is a <a href="../index.html#start">prebuilt archive</a>. No compiler or Python is needed. There are seven archives for tag <code>v0.7.0</code>.
+<p>The fastest route is a <a href="../index.html#start">prebuilt archive</a>. No compiler or Python is needed. There are seven archives for tag <code>v0.7.12</code>.
 They hold the executable, README and licence in a named directory.</p>
 <div aria-label="Install &amp; update table 1" class="scroll" role="region" tabindex="0"><table>
 <thead>
@@ -44,7 +44,7 @@ They hold the executable, README and licence in a named directory.</p>
 </tr>
 </tbody>
 </table></div>
-<p>The executables are not signed. Downloaded with <code>curl</code> as below they run directly. Downloaded in a browser, macOS Gatekeeper and Windows SmartScreen may ask you to confirm the first run; check the SHA256 sum first.</p>
+<p>These executables are unsigned. Check the SHA256 sum before opening them. macOS Gatekeeper and Windows SmartScreen may ask for confirmation on first use.</p>
 <p>A build without a window still has every command, and <code>astrocrab view</code> writes a local HTML page. On Linux the window loads libX11, xkbcommon and OpenGL (or EGL) when it runs, so the static musl build cannot show one. See <a href="desktop.html">the desktop viewer</a>.</p>
 <h2 id="linux-and-macos">Linux and macOS</h2>
 <p>Use Bash in an empty download directory with curl, tar and sha256sum (Linux) or shasum (macOS). This selects the archive for the current shell
@@ -61,7 +61,7 @@ build without a window. Review any existing executable at the destination before
     Darwin-arm64-*) target=aarch64-apple-darwin ;;
     *) echo "No archive for this platform" &gt;&amp;2; exit 1 ;;
   esac
-  base=https://github.com/Adrihp06/astrocrab/releases/download/v0.7.0
+  base=https://github.com/Adrihp06/astrocrab/releases/download/v0.7.12
   file=astrocrab-$target.tar.gz
   curl -fLO "$base/$file"
   curl -fLO "$base/SHA256SUMS"
@@ -83,7 +83,7 @@ astrocrab <span class="flag">--version</span>
 <h2 id="windows-x86_64">Windows x86_64</h2>
 <p>Use PowerShell in a new directory. This keeps the program in the extracted folder. Add that folder to your user Path in Environment Variables for future terminals.</p>
 <pre><code class="language-powershell">$ErrorActionPreference = 'Stop'
-$base = 'https://github.com/Adrihp06/astrocrab/releases/download/v0.7.0'
+$base = 'https://github.com/Adrihp06/astrocrab/releases/download/v0.7.12'
 $folder = 'astrocrab-x86_64-pc-windows-msvc'
 $file = "$folder.zip"
 Invoke-WebRequest "$base/$file" <span class="flag">-OutFile</span> $file
@@ -97,23 +97,24 @@ astrocrab <span class="flag">--version</span>
 </code></pre>
 <h2 id="install-with-cargo">Install with Cargo</h2>
 <p>With current stable Rust and Cargo, Git, a C/C++ toolchain and a working linker, run the pinned command below. Use build-essential on Debian, Xcode Command Line Tools on macOS or MSVC Build Tools and Windows SDK on Windows. Some native dependency builds may need CMake. SQLite is bundled. The first compilation downloads dependencies and takes longer than extracting an archive.</p>
-<pre><code class="language-sh">cargo install <span class="flag">--git</span> https://github.com/Adrihp06/astrocrab <span class="flag">--tag</span> v0.7.0 <span class="flag">--locked</span> <span class="flag">--features</span> desktop astrocrab
+<pre><code class="language-sh">cargo install <span class="flag">--git</span> https://github.com/Adrihp06/astrocrab <span class="flag">--tag</span> v0.7.12 <span class="flag">--locked</span> <span class="flag">--features</span> desktop astrocrab
 </code></pre>
 <p>That builds the desktop version, with the window of <code>astrocrab view</code>. On Debian and Ubuntu it needs <code>pkg-config</code>, <code>libxkbcommon-dev</code>, <code>libwayland-dev</code>, <code>libx11-dev</code>, <code>libxcursor-dev</code>, <code>libxi-dev</code>, <code>libxrandr-dev</code>, <code>libgl1-mesa-dev</code> and <code>libegl1-mesa-dev</code>. For terminals and servers, leave the feature out. Do not mix the two commands.</p>
-<pre><code class="language-sh">cargo install <span class="flag">--git</span> https://github.com/Adrihp06/astrocrab <span class="flag">--tag</span> v0.7.0 <span class="flag">--locked</span> astrocrab
+<pre><code class="language-sh">cargo install <span class="flag">--git</span> https://github.com/Adrihp06/astrocrab <span class="flag">--tag</span> v0.7.12 <span class="flag">--locked</span> astrocrab
 </code></pre>
 <p>Cargo normally puts the binary in <code>~/.cargo/bin</code>. No package named astrocrab was available from the crates.io sparse index, npm or PyPI in the 25 December 2026 check. Use the linked repository and verify the tag.</p>
 <h2 id="update-or-remove">Update or remove</h2>
 <p>Check the <a href="https://github.com/Adrihp06/astrocrab/releases">release notes</a> for changes. Back up your data directory with all processes closed. Repeat the archive procedure in a fresh folder with the new tag and matching sums, or change the Cargo tag and add <code>--force</code> when replacing the previous install. Verify the executable path and help. <code>local update</code> refreshes catalogues only.</p>
 <p>Remove the extracted binary or run <code>cargo uninstall astrocrab</code> for a Cargo installation. Data and source overrides are separate. See <a href="operations.html#files-and-freshness">storage and backups</a>.</p>
 <h2 id="build-a-checkout">Build a checkout</h2>
-<p>From the repository root, confirm the revision you intend to run, then build. Add <code>--features desktop</code> for the viewer window.</p>
-<pre><code class="language-sh">git rev-parse <span class="flag">--short</span> HEAD
-cargo build <span class="flag">--release</span> <span class="flag">--locked</span> <span class="flag">-p</span> astrocrab                      # terminal and server
+<p>Both builds can create a <a href="view.html#reproduce-a-two-night-example">two-night comparison page</a>. Select the desktop build for interactive layer loading and selection export.</p>
+<p>Start at the root of the source tree and build without replacing your installed CLI. In a Git checkout you can confirm the revision with <code>git rev-parse --short HEAD</code>. On a Mac, install the Rust toolchain and Xcode Command Line Tools first. The initial build needs any dependencies that are missing from the Cargo cache.</p>
+<pre><code class="language-sh">cargo build <span class="flag">--release</span> <span class="flag">--locked</span> <span class="flag">-p</span> astrocrab                      # terminal and server
 cargo build <span class="flag">--release</span> <span class="flag">--locked</span> <span class="flag">-p</span> astrocrab <span class="flag">--features</span> desktop   # with the window
-./target/release/astrocrab <span class="flag">--help</span>
+./target/release/astrocrab <span class="flag">--version</span>
+./target/release/astrocrab view site/sky.fits <span class="flag">--window</span> <span class="flag">--offline</span>
 </code></pre>
-<p>On Windows use <code>.\target\release\astrocrab.exe</code>. See <a href="engineering.html">development</a> for the test matrix.</p>
+<p>The last command requires the desktop build. On Windows use <code>.\target\release\astrocrab.exe</code>. See <a href="engineering.html">development</a> for the test matrix.</p>
 </main></div>
 <footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
 </body></html>

@@ -1,0 +1,75 @@
+// Run with the HTML produced by check-counterparts.py and a different comparison page.
+// CHROME, PLAYWRIGHT_CORE and WORK must point to local tools and a scratch folder.
+"use strict";
+const {chromium}=require(process.env.PLAYWRIGHT_CORE);
+const assert=require("node:assert/strict"), path=require("node:path"), fs=require("node:fs");
+const {pathToFileURL}=require("node:url");
+(async()=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROME,args:["--no-sandbox","--disable-dev-shm-usage"]});
+  try {
+    const p=await browser.newPage({viewport:{width:1290,height:800}});
+    const errors=[];
+    p.on("pageerror",e=>errors.push(e.message));
+    p.on("console",m=>{if(m.type()==="error")errors.push(m.text().slice(0,160));});
+    p.setDefaultTimeout(6000);
+    await p.route(/^https?:/,r=>{errors.push(r.request().url());return r.abort();});
+    const main=pathToFileURL(process.argv[2]).href;
+    const ready=async()=>{await p.waitForSelector("#other-frame:visible");await p.waitForTimeout(300);};
+    await p.goto(main);
+    await ready();
+    await p.click("#b-discover");
+    await p.locator('#listbox [role="option"]').first().click();
+    const rows=p.locator(".check-row");
+    assert.equal(await rows.count(),2);
+    assert.match(await rows.nth(0).textContent(),/Nearby detection/);
+    assert.match(await rows.nth(1).textContent(),/No detection/);
+    assert.match(await rows.nth(1).textContent(),/5σ/);
+    assert.match(await rows.nth(1).textContent(),/S\/N/);
+    await rows.nth(1).click();
+    await p.selectOption("#compare-mode","Blend");
+    await p.locator("#compare-range").fill("72");
+    await p.click("#b-in");
+    await p.click("#b-inv");
+    await ready();
+    const signature=()=>p.evaluate(()=>["cimg","other"].map(id=>document.getElementById(id).toDataURL()));
+    const raster=await signature();
+    const downloading=p.waitForEvent("download");
+    await p.click("#session-save");
+    const file=path.join(process.env.WORK,"Astrocrab-comparison.json");
+    await (await downloading).saveAs(file);
+    const state=JSON.parse(fs.readFileSync(file,"utf8"));
+    assert.equal(state.index,1);
+    assert.equal(state.fraction,72);
+    assert.equal(state.discovery,"review");
+    await p.reload();
+    await ready();
+    await p.setInputFiles("#session-file",file);
+    await p.waitForSelector(".check-row");
+    await ready();
+    assert.equal(await p.textContent("#detail h1"),"d23");
+    assert.equal(await p.inputValue("#compare-mode"),"Blend");
+    assert.equal(await p.inputValue("#compare-range"),"72");
+    assert.equal(await p.locator("#compare-pick").evaluate(e=>e.selectedIndex),1);
+    assert.equal(await p.getAttribute("#b-inv","aria-pressed"),"true");
+    assert.deepEqual(await signature(),raster);
+    await p.screenshot({path:path.join(process.env.WORK,"Resume.png")});
+    await p.setInputFiles("#session-file",{name:"bad.json",mimeType:"application/json",
+      buffer:Buffer.from(JSON.stringify({...state,index:999}))});
+    await p.waitForSelector("#session-status:visible");
+    assert.equal(await p.inputValue("#compare-range"),"72");
+    await p.setInputFiles("#session-file",file);
+    await p.waitForSelector("#session-status",{state:"hidden"});
+    await p.setViewportSize({width:390,height:844});
+    await p.waitForTimeout(200);
+    assert(await p.evaluate(()=>document.body.scrollWidth <= document.body.clientWidth+1));
+    await p.screenshot({path:path.join(process.env.WORK,"Phone.png")});
+    await p.goto(pathToFileURL(process.argv[3]).href);
+    await ready();
+    await p.setInputFiles("#session-file",file);
+    await p.waitForSelector("#session-status:visible");
+    assert.match(await p.textContent("#session-status"),/another page/);
+    assert.equal(await p.inputValue("#compare-range"),"50");
+    assert.deepEqual(errors,[]);
+    console.log("PASS. Candidate, two images, filters, blend and selection restored. Bad and unrelated sessions rejected. No requests.");
+  } finally {await browser.close();}
+})().catch(err=>{console.error(err.message.slice(0,300),err.stack.split("\n").slice(-3));process.exitCode=1;});

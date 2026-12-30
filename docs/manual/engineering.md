@@ -11,7 +11,7 @@ Start in `src/main.rs`. Clap parses the command and dispatches local streams, TN
 | Persistence | store manages SQLite and check history. local and archive refresh copies. bulk and transits read snapshots. past handles TNS history and ephemeris compares signals. |
 | Pixels | detect separates background, filtering, segmentation and measurement. Development cutout separates panel projection, survey requests and PNG drawing. |
 
-Read [design decisions](design.html) and the [FITS reader](crabfits.html) before changing contracts. The code is [MIT licensed](https://github.com/Adrihp06/astrocrab/blob/v0.7.0/LICENSE). Credit catalogue authors separately.
+Read [design decisions](design.html) and the [FITS reader](crabfits.html) before changing contracts. The code is [MIT licensed](https://github.com/Adrihp06/astrocrab/blob/v0.7.12/LICENSE). Credit catalogue authors separately.
 
 ## Test a change
 
@@ -27,6 +27,8 @@ cargo test --locked -p crabfits
 The last command also runs on Windows and macOS in CI. For a smaller loop use `cargo test --locked --test tables`, or target failures, known_at, local_match, local_transits, detect, unknown or development cutout. Document fixture provenance under tests/samples. Include malformed, empty and successful answers. Keep live requests separate from regression tests.
 
 ## Reproduce measurements
+
+For the [viewer comparison](view.html#reproduce-a-two-night-example), run `python3 scripts/check-view-photometry.py ./target/release/astrocrab exercise` with NumPy and Astropy. Supply a new directory. This exercises solve, field and view offline, checks flux with a finer aperture grid, compares one and four threads, and verifies that the input FITS files are unchanged. The browser test `scripts/check-comparison-session.cjs` takes the resulting HTML and a second comparison as inputs.
 
 For the [catalogue study](benchmark.html), use Python 3 and the intended release executable on PATH. This obtains reference data and sends positions online. Keep inputs, seed, binary revision, time and failed sources with the score.
 

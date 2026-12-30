@@ -20,7 +20,10 @@ snapshot = src / "help.json"
 server_snapshot = src / "help-server.json"
 repo = "https://github.com/Adrihp06/astrocrab"
 VERSION = tomllib.loads((root / "Cargo.toml").read_text())["package"]["version"]
-TAG = "v" + VERSION
+# Existing download and repository links must resolve on a public tag.
+DEVELOPMENT = "-" in VERSION
+PUBLISHED = "0.7.12" if DEVELOPMENT else VERSION
+TAG = "v" + PUBLISHED
 
 
 def capture(binary, release=False):
@@ -73,6 +76,8 @@ groups = {
         "release-notes": f"Release notes {VERSION}",
         "guide": "Guided tutorial",
         "desktop": "Desktop viewer",
+        "field-guide": "Solve and explore a field",
+        "view-actions": "Tools in the viewer",
         "night": "Practice with five frames",
         "view-example": "Offline view example",
         "workflow": "Observing workflows",
@@ -86,17 +91,26 @@ groups = {
         "operations": "Configuration & errors",
         "catalogues": "Catalogue coverage",
         "answers": "Verdicts & hosts",
+        "host": "Field depth & host evidence",
     },
     "Observing runs": {
         "series": "Blink, measure and save",
+        "observatory": "Review a night",
+        "large-images": "Large images",
+        "stack": "Align and stack exposures",
+        "imaging-checks": "Image processing controls",
+        "restore": "Inspect fine detail",
         "investigate": "Check a candidate",
         "epochs": "Positions at image time",
         "photometry": "Differential photometry",
         "deep": "Low surface brightness",
+        "deep-controls": "Joint search controls",
         "science-validation": "Recovery and false alarms",
         "science-controls": "Test protocol",
     },
     "Images & tables": {
+        "solve": "Astrometric solution",
+        "field": "Whole-field matches",
         "detect": "Source detection",
         "tables": "Input tables",
         "unknown": "Unexplained detections",
@@ -107,6 +121,7 @@ groups = {
         "doctor": "Image doctor",
         "moving": "Moving objects",
         "compare": "Compare with a reference",
+        "stamps": "Read residual cutouts",
         "interchange": "Other programs",
         "examples": "Synthetic examples",
     },
@@ -277,6 +292,16 @@ def render(key, title, help_data):
         url = a["href"]
         if url == "https://crates.io/crates/fits-well":
             a["href"] = "https://docs.rs/fits-well"
+        elif key in {"imaging-checks", "large-images", "deep-controls"} and url.startswith("imaging-data/"):
+            assert re.fullmatch(r"imaging-data/[a-z0-9-]+\.json", url), url
+            target = out / url
+            target.parent.mkdir(exist_ok=True)
+            target.write_bytes((docs / url).read_bytes())
+            a["download"] = target.name
+        elif key in ("solve", "field") and url == "../site/examples/field.zip":
+            a["href"] = "../examples/field.zip"
+        elif key in {"imaging-checks", "solve"} and url.startswith("../scripts/") and (key != "solve" or url.endswith(("solve_wise.py", "solve_many_wise.py"))):
+            a.replace_with(a.get_text() + " (" + url[3:] + ")")
         elif key == "reader-latency" and url.startswith("reader-latency-data/"):
             assert re.fullmatch(r"reader-latency-data/[a-z_]+\.(csv|json)", url), url
             target = out / url
@@ -289,9 +314,12 @@ def render(key, title, help_data):
             code.string = "docs/next-steps.md" if url == "next-steps.md" else "scripts/readers/"
             a.replace_with(a.get_text() + " in ", code)
         elif not url.startswith("http"):
+            url, marker, fragment = url.partition("#")
             a["href"] = {
                 "../crabfits": "crabfits.html",
                 "view-native.md": "desktop.html",
+                "manual/night.md": "night.html",
+                "../site/examples/night.zip": "../examples/night.zip",
                 "../scripts/science/": f"{repo}/tree/{TAG}/scripts/science",
                 "science-data/": f"{repo}/tree/{TAG}/docs/science-data",
                 "series-data/": f"{repo}/tree/{TAG}/docs/series-data",
@@ -305,7 +333,7 @@ def render(key, title, help_data):
                 "hosts": "hosts.html",
                 "../scripts/transits_exact.py": repo
                 + f"/blob/{TAG}/scripts/transits_exact.py",
-            }.get(url, url.replace(".md", ".html"))
+            }.get(url, url.replace(".md", ".html")) + marker + fragment
     for i, t in enumerate(content.select("table")):
         for j, th in enumerate(t.select("thead th")):
             if not th.get_text(strip=True):
@@ -351,6 +379,10 @@ def render(key, title, help_data):
         )
     brand = f"Astrocrab {VERSION}"
     extra = "" if key == "index" else f'<p class="edition">{brand}</p>'
+    if DEVELOPMENT:
+        extra = (f'<p class="edition">Astrocrab {VERSION} · '
+                 '<a href="install.html#build-a-checkout">Build this checkout</a> · '
+                 f'<a href="../index.html#start">Public downloads {PUBLISHED}</a></p>')
     title = escape(title)
     output = f"""<!doctype html>
 <html lang="en"><head>

@@ -9,8 +9,8 @@ use astrocrab::table::{self, Given, List};
 use astrocrab::trace::{self, Attempt, Failure};
 use astrocrab::unknown::{self, Writer};
 use astrocrab::{
-    annotate, archive, bulk, check, compare, cutout, detect, doctor, identify, local, moving, past, registry, report,
-    samp, store, transits, view,
+    annotate, archive, bulk, check, compare, cutout, detect, doctor, identify, imaging, local, moving, past, registry,
+    report, samp, store, transits, view,
 };
 use chrono::{DateTime, Utc};
 use clap::{Args, Parser, Subcommand};
@@ -157,6 +157,9 @@ enum Command {
     /// PNG, SVG, CSV for Siril and regions for DS9. Exits with 3 if some catalogue did not answer. See docs/annotate.md
     #[command(allow_negative_numbers = true)]
     Annotate(annotate::Options),
+    /// Measure the field and list each catalogue record near each detection. Offline unless --online.
+    /// See docs/field.md. Status 3 means the report has gaps
+    Field(astrocrab::field::Options),
     /// Look at a FITS image: pick a source or click a pixel, and see its place in the sky, what is measured there and what saved
     /// catalogues list near it. This build has no window: it writes one local HTML page and opens it in your browser (it is
     /// only written on a server or in CI). Nothing is asked when it is made unless you give --online. See docs/view.md
@@ -164,11 +167,21 @@ enum Command {
         feature = "desktop",
         command(
             about = "Look at a FITS image in a native window, or as an HTML page: zoom, pan, click a source or a pixel and press Query (Q) to ask the catalogues",
-            long_about = "Look at a FITS image in a native window (this build) or as a local HTML page.\n\nWindow: wheel zoom, drag pan, click a source or any pixel for its measures and sky position, then press Query (Q) to ask the catalogue services about that selection. Nothing is asked when it opens or while you move, and --offline forbids any query. With --html, -o or --no-open, or when there is no screen (or CI), it writes the HTML page instead; --window asks for the window and fails with the reason if it cannot open. See docs/view-native.md"
+            long_about = "Look at a FITS image in a native window (this build) or as a local HTML page.\n\nWindow: wheel zoom, drag pan, click a source or any pixel for its measures and sky position, then press Query (Q) to ask about that selection. Field (G) fits a sky solution from local stars, a reference image or indexes and cross-matches the whole field. Tools (A) runs image commands. Requests require an explicit action or --online. Use --offline to block them.\n\nOpen a local folder and press O for Observatory to scan exposures, inspect light curves and motion, and record decisions. Planes from 32 million pixels use region reads automatically and need a screen. Select --tiles to force region reads or --full for full analysis.\n\nUse --window to require a display. Use --html, -o or --no-open to export the full HTML page. Without a display or in CI only smaller planes fall back to HTML automatically. See docs/view-native.md"
         )
     )]
     #[command(allow_negative_numbers = true)]
     View(view::Options),
+    /// Solve or replace the WCS of one FITS plane from a local star catalogue, reference image or index. See docs/solve.md
+    Solve(astrocrab::solve::Options),
+    /// Review host geometry, catalogue depth and optional spectroscopic evidence offline
+    Host(astrocrab::host::evidence::Options),
+    /// Calibrate one detector image with master files before measuring it
+    Calibrate(imaging::stack::calibration::Single),
+    /// Align FITS exposures on the first frame and combine them. The second HDU records support per pixel
+    Stack(imaging::stack::Options),
+    /// Make a separate display FITS with noise-limited sharpening or Richardson-Lucy deconvolution
+    Restore(imaging::restore::Options),
     /// Check an image before trusting it: the FITS file, date, scale, WCS, stars, saturation and empty zones, and whether the
     /// WCS puts the stars where a reference catalogue does. Nothing is written and, without --online, nothing is asked.
     /// Exits with 0 if every check is ok, 2 for warnings, 3 if nothing is wrong but a check could not be evaluated, 4 for
@@ -339,7 +352,13 @@ fn main() -> ExitCode {
         // Same: it asks the services with a runtime of its own, or none at all with --offline.
         Command::Identify(options) => identify::run(&options, cli.verbose),
         Command::Annotate(options) => annotate::run(&options, cli.verbose),
+        Command::Field(options) => astrocrab::field::run(&options, cli.verbose),
         Command::View(options) => view::run(&options, cli.verbose),
+        Command::Solve(options) => astrocrab::solve::run(&options),
+        Command::Host(options) => astrocrab::host::evidence::run(&options),
+        Command::Calibrate(options) => imaging::stack::calibration::run(&options),
+        Command::Stack(options) => imaging::stack::run(&options, cli.verbose),
+        Command::Restore(options) => imaging::restore::run(&options, cli.verbose),
         Command::Doctor(options) => doctor::run(&options, cli.verbose),
         Command::Deep(options) => astrocrab::deep::run(&options, cli.verbose),
         Command::Photometry(options) => astrocrab::photometry::run(&options, cli.verbose),
@@ -813,7 +832,13 @@ async fn run(command: Command, verbose: bool) -> Result<ExitCode, String> {
         Command::Detect(_)
         | Command::Cutout(_)
         | Command::Identify(_)
+        | Command::Field(_)
         | Command::Annotate(_)
+        | Command::Solve(_)
+        | Command::Host(_)
+        | Command::Calibrate(_)
+        | Command::Stack(_)
+        | Command::Restore(_)
         | Command::View(_)
         | Command::Doctor(_)
         | Command::Deep(_)
@@ -1006,9 +1031,10 @@ fn print_matches(title: &str, v: &[Match]) {
 fn print_hosts(r: &Outcome) {
     let Some(best) = &r.host else { return };
     match &best.doubt {
-        None => out!("\nHost galaxy"),
+        None => out!("\nHost candidate by geometry. Physical association unconfirmed."),
         Some(why) => out!("\nPossible host galaxies, none is clear: {why}"),
     }
+    out!("  {}", r.host_evidence.summary());
     for h in r.possible_hosts.iter().take(if best.sure { 1 } else { 5 }) {
         let z = h.redshift.map(|z| format!("  z={z:.4}")).unwrap_or_default();
         let kpc = h.separation_kpc.map(|k| format!("  {k:.1} kpc")).unwrap_or_default();
@@ -1019,6 +1045,13 @@ fn print_hosts(r: &Outcome) {
             h.radii,
             h.sources.join(", ")
         );
+        if h.redshift.is_none() {
+            for part in &h.merged_from {
+                if let Some(z) = part.redshift {
+                    out!("    {} {}  z = {z}", part.source, part.name);
+                }
+            }
+        }
     }
 }
 

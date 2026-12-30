@@ -17,6 +17,22 @@ Inspect a FITS image, check sources against public catalogues and follow changes
 
 [Manual](https://astrocrab.adrihp.dev/manual/) · [Downloads](https://astrocrab.adrihp.dev/) · [Five-frame exercise](https://astrocrab.adrihp.dev/manual/night) · [Build the manual](docs/site.md)
 
+[Astrocrab 0.7.12](https://github.com/Adrihp06/astrocrab/releases/tag/v0.7.12) includes field solving, survey comparisons, candidate review and two optional detection modes. Try [detect --sensitive](docs/detect.md) for faint stars and close pairs, or [deep --conservative](docs/deep.md) for a smaller diffuse-light mask. See the [release notes](docs/manual/release-notes.md).
+
+Build the CLI and [desktop viewer](docs/view-native.md) locally.
+
+```sh
+cargo build --release --locked --features desktop
+./target/release/astrocrab view site/sky.fits --window --offline
+```
+
+* [Solve the field](docs/solve.md) with a reference image, star list or local sky index. Press **G** to [match the entire image](docs/field.md) and **A** for [image tools](docs/view-actions.md). Use [Discover](docs/field.md#discover) to review unmatched compact sources after checking the plate and coverage. Try the [practice field](site/examples/field.zip) offline.
+* Compare epochs and filters on the same sky grid. Open **Compare** and drop a second FITS, or use `astrocrab view first.fits --overlay second.fits --offline`. [Save an interactive comparison](docs/view.md#compare-surveys-and-epochs) for the browser.
+* [Measure a candidate across exposures](docs/view.md#local-depth-and-evidence). Select a source in **Discover** to compare signed flux, local 5σ limits and possible counterparts. Each layer explains its evidence grade.
+* [Review a night](docs/observatory.md) with a local catalogue, reference images, light curves and tracks. For [large FITS images](docs/large-images.md), the window reads visible regions on demand.
+* [Calibrate and combine exposures](docs/stack.md), [inspect fine detail](docs/restore.md) and [test diffuse light](docs/deep.md) in separate groups of exposures.
+* [Review host evidence](docs/host.md), [read residual cutouts](docs/stamps.md) and [verify the source packages offline](docs/distribution-local.md).
+
 In 0.7.0 you can [blink a series](docs/series.md), [check a candidate](docs/investigate.md),
 [measure changes in brightness](docs/photometry.md) and [look for faint diffuse light](docs/deep.md).
 See [field tests and limits](docs/science-validation.md) and [one-thread FITS measurements](docs/reader-latency.md).
@@ -123,7 +139,44 @@ Use [cutout](docs/cutout.md) to compare a detection with the same place in a pub
 
 Use [identify](docs/identify.md) to go from a pixel of an image to a measured source and what the catalogues say about it, with a report in HTML, Markdown or JSON. `look --report` writes the same kind of report from a position.
 
-To look at an image and choose a source without installing anything, `astrocrab view photo.fits` writes one local HTML page and opens it in your browser: zoom, pan, click a pixel, find a source by name, see the saved catalogues around it and copy the exact `identify` command. It works offline and never makes a request from the page. See [view](docs/view.md).
+Open an image with `astrocrab view photo.fits`. A desktop build opens a [native window](docs/view-native.md).
+To share a field without installing a viewer, write a self-contained [browser page](docs/view.md).
+The page supports zoom, pan, source selection and inspection of saved catalogue entries offline.
+
+### Solve and match a field
+
+Open the desktop viewer and press **G**. Drop one or more overlapping reference exposures or a CSV star catalogue. If the image already has sky coordinates, **Query whole field** can retrieve reference stars and catalogue records. Clicking a detection shows the saved rows, separations and coverage. Use **Q** for a fresh point query. The original exposure stays intact.
+
+From the extracted `field` practice folder, run
+
+```sh
+astrocrab view target.fits --analyse --offline --catalogue atlas.csv --catalogue infrared.csv --catalogue blue.csv
+```
+
+For the CLI equivalent, run
+
+```sh
+astrocrab solve target.fits --catalogue atlas.csv --offline --output solved.fits --report solution.json
+astrocrab field solved.fits --solution solution.json --offline --catalogue atlas.csv --catalogue infrared.csv --catalogue blue.csv --report field.json --csv pairs.csv
+astrocrab view solved.fits --field-report field.json --no-open -o field.html
+```
+
+Inspect held-out errors and coverage before using the associations. A missing match gives no assurance that an object is new.
+
+### Inspect a bright object or a faint field
+
+```sh
+astrocrab view photo.fits --stretch zscale --offline
+astrocrab view photo.fits --limits 100,4000 --center 512,490 --zoom 3 --offline
+astrocrab view photo.fits --offline --no-open -o field.html
+astrocrab stack first.fits second.fits third.fits --align stars -o field.fits
+astrocrab restore field.fits --method unsharp --fwhm 3 -o detail.fits
+```
+
+Press `1` for one image pixel per physical display pixel. Choose **Display** to change the brightness range and **Process**
+to preview a filter or combine exposures in a folder. The filtered FITS has two images. HDU 0 is for display.
+HDU 1 contains unfiltered float32 values. Keep the original exposures for measurements.
+See the [pixel checks, processing controls and timing method](docs/imaging-checks.md).
 
 To take marks and tables to other programs (Siril, PixInsight, DS9, TOPCAT, Aladin, Gnuastro, Astropy, N.I.N.A.) or to click in DS9 and get a report, see [interchange](docs/interchange.md), which also says what was tested in the application and what only as a format.
 

@@ -145,6 +145,32 @@ impl Sky {
         Ok(Self { centre: [centre[0].rem_euclid(360.0), centre[1]], pixel, matrix, sip, tpv, orthographic })
     }
 
+    /// Square root of local sky area, in arcseconds per pixel. Estimate
+    /// the distortion Jacobian across one pixel, before celestial rotation.
+    /// This stays well defined when a pixel straddles either celestial pole.
+    /// Returns NaN on or beyond the limb of an orthographic projection.
+    pub fn arcsec_per_pixel(&self, x: f64, y: f64) -> f64 {
+        let (e, n) = self.plane(x, y);
+        let r2 = e.to_radians().powi(2) + n.to_radians().powi(2);
+        // d(solid angle) / d(projected area) = cos(c)^3 for TAN and
+        // 1 / cos(c) for SIN, where c is the angle from the reference.
+        let jacobian = if self.orthographic {
+            if r2 >= 1.0 {
+                return f64::NAN;
+            }
+            1.0 / (1.0 - r2).sqrt()
+        } else {
+            1.0 / ((1.0 + r2) * (1.0 + r2).sqrt())
+        };
+        let diff = |dx, dy| {
+            let a = self.plane(x + dx, y + dy);
+            let b = self.plane(x - dx, y - dy);
+            (a.0 - b.0, a.1 - b.1)
+        };
+        let ((ax, ay), (bx, by)) = (diff(0.5, 0.0), diff(0.0, 0.5));
+        3600.0 * ((ax * by - ay * bx).abs() * jacobian).sqrt()
+    }
+
     /// Right ascension and declination, in degrees, of a pixel.
     ///
     /// As in the standard and in DS9, the centre of the first pixel is (1, 1): add 1 to the place of a pixel
@@ -243,5 +269,46 @@ impl Sky {
             (e, n) = (polynomial(a, e, n), polynomial(b, n, e));
         }
         (e, n)
+    }
+}
+
+#[cfg(test)]
+mod area_tests {
+    use super::Sky;
+
+    #[test]
+    fn local_area_is_invariant_under_rotation_to_poles_and_reflection() {
+        let mut sky = Sky {
+            centre: [359.999, 89.9999],
+            pixel: [512.5, 400.5],
+            matrix: [[-1.2 / 3600., 0.9 / 3600.], [0.9 / 3600., 1.2 / 3600.]],
+            sip: [vec![], vec![]],
+            tpv: None,
+            orthographic: false,
+        };
+        for dec in [90., 89.9999, 0., -89.999, -90.] {
+            sky.centre[1] = dec;
+            for sin in [false, true] {
+                sky.orthographic = sin;
+                assert!((sky.arcsec_per_pixel(512.5, 400.5) - 1.5).abs() < 1e-10);
+                let (ra, dec) = sky.to_sky(512.5, 400.5);
+                assert!(ra.is_finite() && dec.is_finite());
+            }
+        }
+        sky.matrix = [[2.0 / 3600., 0.1 / 3600.], [0., 0.5 / 3600.]];
+        assert!((sky.arcsec_per_pixel(512.5, 400.5) - 1.0).abs() < 1e-10);
+        sky.matrix = [[1., 0.], [0., 1.]];
+        // An orthographic point 30 degrees from the centre, projected radius 0.5 radians.
+        let offset = 0.5_f64.to_degrees();
+        let k = sky.arcsec_per_pixel(512.5 + offset, 400.5);
+        assert!((k - 3600. / 0.75_f64.sqrt().sqrt()).abs() < 1e-7);
+        assert!(sky.arcsec_per_pixel(512.5 + 60., 400.5).is_nan());
+        sky.orthographic = false;
+        let k = sky.arcsec_per_pixel(512.5 + offset, 400.5);
+        assert!((k - 3600. / 1.25_f64.powf(0.75)).abs() < 1e-7);
+        sky.sip[0].push((2, 0, 0.01));
+        let k = sky.arcsec_per_pixel(517.5, 400.5);
+        let r2 = 5.25_f64.to_radians().powi(2);
+        assert!((k - 3600. * 1.1_f64.sqrt() / (1. + r2).powf(0.75)).abs() < 1e-7);
     }
 }

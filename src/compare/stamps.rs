@@ -104,7 +104,8 @@ pub fn write(dir: &Path, list: &[&Candidate], size: usize, s: &Source, overwrite
         common.push(float("CANDY", c.y - y0 as f64, "residual y in this stamp, FITS 1-based"));
         common.push(float("CANDFLUX", c.flux, "PSF flux of the residual, science units"));
         common.push(float("CANDERR", c.flux_error, "its error"));
-        common.push(float("CANDSIG", c.significance, "calibrated significance"));
+        common.push(float("CANDSIG", c.significance, "signed significance, see CALVER"));
+        common.push(card("CALVER", fitsout::Value::Bool(a.unverified.is_none()), "scale and PSF calibration verified"));
         if s.simulated {
             common.push(card("SIMULATD", fitsout::Value::Bool(true), "fake sources were added to the science pixels"));
         }
@@ -158,7 +159,7 @@ pub fn write(dir: &Path, list: &[&Candidate], size: usize, s: &Source, overwrite
                 name: "SIGNIFICANCE",
                 w: size,
                 h: size,
-                cards: with("SIGNIFICANCE", "sigma".into(), vec![text("SIGNOTE", "matched filter, calibrated", "")]),
+                cards: with("SIGNIFICANCE", "sigma".into(), vec![text("SIGNOTE", "matched filter, see CALVER", "")]),
                 data: Data::F32(&z),
             },
             Hdu {
@@ -185,9 +186,12 @@ pub fn write(dir: &Path, list: &[&Candidate], size: usize, s: &Source, overwrite
         "tool": {"name": "astrocrab", "version": env!("CARGO_PKG_VERSION")},
         "statement": "Cutouts made by astrocrab compare for a person to look at, and for other programs. They are not ZTF alert packages, are not equivalent to them, carry no real/bogus score or classification, and say nothing about what a residual is.",
         "size_pixels": size, "pixel_scale_arcsec": s.sci.scale,
+        "calibration_verified": a.unverified.is_none(),
+        "mask_reject_bits": !super::analysis::mbit::REF_SOFT,
+        "identifier": ["sign", "residual"],
         "extensions": [
-            {"name": "SCIENCE", "unit": science_unit, "what": "science image, registered by definition (the grid is its own); pixels with a bit in MASK are NaN"},
-            {"name": "REFERENCE", "unit": s.refr.unit, "what": "reference resampled onto the science grid with the registration of this run, before any scaling or PSF matching, in its own units"},
+            {"name": "SCIENCE", "unit": science_unit, "what": "science pixels on their original grid. Values may be finite where the difference is masked. Use MASK for validity"},
+            {"name": "REFERENCE", "unit": s.refr.unit.as_deref().unwrap_or("unknown"), "what": "reference resampled onto the science grid with the registration of this run, before any scaling or PSF matching, in its own units"},
             {"name": "DIFFERENCE", "unit": science_unit, "what": "science minus reference, after photometric scale, background and PSF matching, in science units"},
             {"name": "SIGMA", "unit": science_unit, "what": "1 sigma of DIFFERENCE per pixel: sky noise of both images propagated, a fraction of the reference light for the matching residuals, and photon noise if the gain is known. It is not inflated by the calibration of the significance"},
             {"name": "SIGNIFICANCE", "unit": "sigma", "what": "matched-filter significance of a point source at each pixel, divided by the noise inflation measured on the whole difference; 5 is not a probability of being real"},

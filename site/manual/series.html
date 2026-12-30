@@ -9,7 +9,8 @@
 <nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
 <a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
 <a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
-<div class="layout"><aside><strong>On this page</strong><a href="#checks-and-timings">Checks and timings</a><a href="#diffuse-light-on-one-frame">Diffuse light on one frame</a></aside><main id="content"><p class="edition">Astrocrab 0.7.0</p><h1>Blink, measure and save</h1>
+<div class="layout"><aside><strong>On this page</strong><a href="#checks-and-timings">Checks and timings</a><a href="#diffuse-light-on-one-frame">Diffuse light on one frame</a></aside><main id="content"><p class="edition">Astrocrab 0.7.12</p><h1>Blink, measure and save</h1>
+<p>For guided review of a folder, open <a href="observatory.html">Observatory</a>. For individual large frames, see <a href="large-images.html">region reads</a> and their limits.</p>
 <p>Use a desktop build. Start with a directory of calibrated images with celestial WCS.</p>
 <pre><code class="language-sh">astrocrab view night/ <span class="flag">--window</span> <span class="flag">--offline</span>
 astrocrab view cube.fits <span class="flag">--part</span> 1 <span class="flag">--plane</span> 2 <span class="flag">--window</span>
@@ -53,7 +54,15 @@ measure a source.</p>
 </tr>
 <tr>
 <td>Change the display</td>
-<td>Use the histogram and bounds under Display. The FITS values stay the same</td>
+<td>Use Display for the histogram, ZScale and manual limits. Press 1 to restore original sampling</td>
+</tr>
+<tr>
+<td>Align exposures</td>
+<td><a href="stack.html">Process → Stack</a> when a folder is open</td>
+</tr>
+<tr>
+<td>Preview a filter</td>
+<td><a href="restore.html">Process → Detail</a> on an exposure or stack</td>
 </tr>
 <tr>
 <td>Save the selection</td>
@@ -68,13 +77,14 @@ measure a source.</p>
 <p>On macOS use Command for the control shortcuts. <code>investigate --selection</code> and <code>photometry --selection</code> can read an exported selection. A selection made with 0.6.3 has no plane number and refers to the first plane. Invalid plane values are rejected. The PNG is a display image, clipped at the borders. Keep the FITS for photometry.
 Saved files go to the current directory and get a suffix if the name exists. A session stores the active file name, SHA-256,
 HDU, plane, view, pixel, sky position if available, ruler, aperture and display settings. Reopening checks the image and WCS.
-The user must supply the input file or folder. No files are opened from paths in the session. Queries and catalogue matches are
-not replayed. Give <code>--catalogue</code> again to load a local table. An unpaired detection is only relative to the loaded data.</p>
-<p>Frame changes use the sky position, never a detection ID from another image. The blink overlay projects a mesh with the WCS.
+Supply the original file or folder. The viewer still accepts version 1 sessions. Version 2 comparison sessions also record the layer order, active layer, split or blend fraction, selected position and Discover state. The window checks the SHA-256 of local comparison files and any saved field report beside the primary image. If you moved them, supply one <code>--overlay</code> per local layer in order and <code>--field-report</code> for the report. Survey responses are embedded and rechecked locally. Keep sessions under 64 MiB and review their contents before sharing. Give <code>--catalogue</code> again to load a standalone local table. An unpaired detection is only relative to the loaded data.</p>
+<p>A filtered image and its unfiltered partner share the same pixel grid. So do a stack and its count map. Switching between these paired HDUs preserves the field of view even without a WCS.</p>
+<p>Changes to other exposures use the sky position. Detection IDs stay with the image that supplied them. The blink overlay projects a mesh with the WCS.
 The inspector belongs to the active frame. This assumes accurate image headers. Check the registration with <code>doctor</code> before
 interpreting motion. Without a usable transform, inspect the pixels on each image separately. Query sends search parameters
 only on request. <code>--offline</code> disables the button and is retained on resume.</p>
 <h2 id="checks-and-timings">Checks and timings</h2>
+<p>For a fixed-position check, open one frame as A and add the others as <a href="view.html#local-depth-and-evidence">comparison layers</a>. The aperture remains at the sky position on A. Use a track for a moving object.</p>
 <p>The isolated X11 test uses the Legacy Surveys DR10 cutout in <code>site/sky.fits</code> and transformed copies. With zoom and pan the
 selected point moved from (50.263, 34.660) to (57.263, 32.660) and then (34.660, 206.737) after a right-angle rotation.
 Astropy recovered the same sky position. The test reopens that session, rejects three altered records, inspects a cube in
@@ -160,7 +170,7 @@ outside the steady-state figure. No change to a fresh read is inferred. Page all
 </tr>
 </tbody>
 </table></div>
-<p>See <a href="https://github.com/Adrihp06/astrocrab/tree/v0.7.0/docs/series-data">measurements</a> and <a href="reader-latency.html">reader controls</a>. The scripts in <code>scripts/reader-ab/</code> give the
+<p>See <a href="https://github.com/Adrihp06/astrocrab/tree/v0.7.12/docs/series-data">measurements</a> and <a href="reader-latency.html">reader controls</a>. The scripts in <code>scripts/reader-ab/</code> give the
 required arguments at the top. Run <code>session.py</code>, <code>window.py</code>, <code>pointer.py</code> and <code>paint.py</code> in a fresh virtual X display without a
 window manager. <code>pair.py</code> takes the release build of the reader-ab harness. No timing is a test assertion. These measurements
 do not establish GPU performance or desktop behaviour on other operating systems.</p>

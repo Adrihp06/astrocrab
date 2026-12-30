@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Image processing controls — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><aside><strong>On this page</strong><a href="#detect-loss-of-detail-at-zoom">Detect loss of detail at zoom</a><a href="#check-the-processing">Check the processing</a><a href="#time-equivalent-operations">Time equivalent operations</a><a href="#advanced-calibration-and-stacking-controls">Advanced calibration and stacking controls</a></aside><main id="content"><p class="edition">Astrocrab 0.7.12</p><h1>Image processing controls</h1>
+<p>Use a local build from this checkout for these checks. All image processing runs locally. The examples below use the repository root as the working directory. Pick a new scratch directory on a volume with enough space.</p>
+<pre><code class="language-sh">cargo build <span class="flag">--release</span> <span class="flag">--locked</span> <span class="flag">--features</span> desktop
+bin="$PWD/target/release/astrocrab"
+cargo test <span class="flag">--locked</span> <span class="flag">--test</span> imaging <span class="flag">--test</span> view
+cargo test <span class="flag">--locked</span> <span class="flag">--features</span> desktop <span class="flag">--test</span> imaging <span class="flag">--test</span> view
+python3 scripts/check-records.py "$bin"
+</code></pre>
+<p>The Python check needs jsonschema. It opens the <a href="../examples/night.zip">practice series</a> in a temporary directory, runs the five-exposure stack, checks the output counts and exercises both detail methods. It compares all input file hashes after processing. See <a href="stack.html">stack</a> and <a href="restore.html">restore</a> for the numerical choices and output HDUs.</p>
+<h2 id="detect-loss-of-detail-at-zoom">Detect loss of detail at zoom</h2>
+<p>Run the canvas test (scripts/view-pixels.cjs) with Node, Playwright Core and a local Chromium executable. Set <code>WKEXE</code> to the matching Playwright WebKit launcher to exercise that engine too.</p>
+<pre><code class="language-sh">ASTROCRAB="$bin" WORK="$HOME/.cache/astrocrab-check" \
+PLAYWRIGHT_CORE=/path/to/node_modules/playwright-core \
+CHROME=/path/to/chromium WKEXE=/path/to/pw_run.sh \
+node scripts/view-pixels.cjs
+</code></pre>
+<p>The test writes a 4099 × 4101 pattern in FITS byte order with values that vary along both axes. It sets fixed linear limits and a non-integer centre at the junction of four tiles. It computes the expected value at every physical pixel centre directly from the requested FITS coordinates. A shifted row, a flipped axis, a reduced tile left on screen or a resampling seam must fail even when the displayed zoom label is correct.</p>
+<p>The 0.7.1-dev run on Linux found zero differing pixels in each 740 × 544 rectangle. It covered Chromium and WebKit, zoom 1 and 3.65, at device scales 1 and 2. A separate native check used X11 with software OpenGL, compared 740 × 540 display pixels at both zooms and screen scales, and found zero differences. WebKit on Linux leaves Safari and the macOS compositor untested.</p>
+<p>The interaction checks (scripts/view-browser-check.cjs) cover keyboard, touch, click coordinates and the transition from overview to original tiles. The <a href="desktop.html">desktop checks</a> also cover moving between a filtered image and the source. Confirm that the same FITS pixel remains selected when toggling HDUs on a file without WCS.</p>
+<h2 id="check-the-processing">Check the processing</h2>
+<ul>
+<li>Synthetic tests use known fractional translations, a missing sample, a bright outlier and repeated patterns. A supported fit recovers the offset. An ambiguous fit stops. Pixels outside the input never wrap around.</li>
+<li>The coverage HDU counts contributing samples after rejection. A missing output can have a nonzero count below the requested minimum.</li>
+<li>Constant fields remain constant around masks and edges. A simulated point source tests narrowing, position and integrated signal. The cropped result is checked against the same region of a full-frame run. The unfiltered extension retains the input's float32 samples.</li>
+<li>On three real 4096 × 4112 exposures, an independent whole-pixel registration and mean matched all 1,104,271 pixels of a fully covered 511 × 2161 region. Both filtered products retained this exact pre-filter region in HDU 1. One-thread and four-thread results agreed. Six separate region requests per filter differed from the corresponding full result by at most 0.000031 image units on a background near 498.</li>
+</ul>
+<p>The real exposures are outside the repository. The synthetic checks are repeatable with the files in this checkout. A reduction in background noise or the apparent width of an edge alone does not establish improved angular resolution.</p>
+<h2 id="time-equivalent-operations">Time equivalent operations</h2>
+<p>The timing script (scripts/bench-imaging.py) needs Linux, NumPy, Astropy, <code>astarithmetic</code> and <code>astconvolve</code>. Use a CPU in the current affinity mask, three finite primary images with the same dimensions, exposure, band and units, and a finite 2D image for the filter. Choose an existing scratch directory.</p>
+<pre><code class="language-sh">python3 scripts/bench-imaging.py <span class="flag">--astrocrab</span> "$bin" <span class="flag">--cpu</span> 0 <span class="flag">--scratch</span> "$HOME/.cache/astrocrab-check" \
+  <span class="flag">--rounds</span> 20 <span class="flag">--frames</span> a.fits b.fits c.fits <span class="flag">--detail</span> crop.fits
+</code></pre>
+<p>One Linux run compared Astrocrab 0.7.1-dev with Gnuastro 0.23 on one logical CPU and one thread per program. Each trial includes process startup, reads and writes. The script warms up once, alternates the order, checks results on the warm-up and final runs, and records the full time series. The machine was shared. Values are milliseconds.</p>
+<div aria-label="Image processing controls table 1" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Operation</th>
+<th style="text-align: right;">Astrocrab median</th>
+<th style="text-align: right;">Gnuastro median</th>
+<th style="text-align: right;">Astrocrab p95</th>
+<th style="text-align: right;">Gnuastro p95</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Mean and exposure count, three 4096 × 4112 frames on a common grid</td>
+<td style="text-align: right;">363.12</td>
+<td style="text-align: right;">631.06</td>
+<td style="text-align: right;">544.15</td>
+<td style="text-align: right;">1004.55</td>
+</tr>
+<tr>
+<td>Unsharp mask, 511 × 2161, spatial Gaussian 41 × 41</td>
+<td style="text-align: right;">67.02</td>
+<td style="text-align: right;">5999.60</td>
+<td style="text-align: right;">78.81</td>
+<td style="text-align: right;">6371.12</td>
+</tr>
+</tbody>
+</table></div>
+<p>With 20 repetitions, NumPy's higher percentile rule selects the maximum for p95. Use more repetitions to estimate tail latency. The count maps and means agreed exactly. For sharpening, both runs used FWHM 10, strength 0.75, matching edge handling and zero damping. The largest difference was 0.001953 image units, under four parts in ten million of the peak. The Gnuastro command uses spatial convolution followed by arithmetic. The numbers cover only these two command sequences. Registration, FFT convolution, PSF estimation and Richardson–Lucy are outside this comparison.</p>
+<h2 id="advanced-calibration-and-stacking-controls">Advanced calibration and stacking controls</h2>
+<p>Reproduce the controls in a disposable directory with NumPy and Astropy. For the timing check use a Linux machine with a C compiler and GNU Astronomy Utilities 0.23. Select one logical CPU in the current affinity mask. No sky service or user exposure is needed.</p>
+<pre><code class="language-sh">cargo build <span class="flag">--locked</span> <span class="flag">--release</span>
+mkdir <span class="flag">-p</span> "$HOME/.cache/astrocrab-images"
+python scripts/check-imaging.py target/release/astrocrab <span class="flag">--scratch</span> "$HOME/.cache/astrocrab-images"
+python scripts/bench-calibrate.py target/release/astrocrab <span class="flag">--cpu</span> 8 <span class="flag">--scratch</span> "$HOME/.cache/astrocrab-images"
+cargo test <span class="flag">--locked</span> <span class="flag">--test</span> imaging
+</code></pre>
+<h3 id="four-drizzle-projections">Four drizzle projections</h3>
+<p>The test calculates detector-to-output projection matrices independently in NumPy. It compares all intensities, weights and exposure counts, including uncovered and masked positions, with shifts along both axes. It checks 300 random sky directions on each of the three output HDUs per configuration with Astropy WCS. The original hashes of 22 inputs must remain unchanged.</p>
+<div aria-label="Image processing controls table 2" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Sampling</th>
+<th>Drop side</th>
+<th>Exposures</th>
+<th>Covered output pixels</th>
+<th>Total pixels</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2×</td>
+<td>0.80</td>
+<td>4</td>
+<td>33,701</td>
+<td>33,792</td>
+</tr>
+<tr>
+<td>3×</td>
+<td>0.73</td>
+<td>6</td>
+<td>75,948</td>
+<td>76,032</td>
+</tr>
+<tr>
+<td>4×</td>
+<td>0.31</td>
+<td>6</td>
+<td>134,481</td>
+<td>135,168</td>
+</tr>
+<tr>
+<td>2×</td>
+<td>1.00</td>
+<td>6</td>
+<td>33,765</td>
+<td>33,792</td>
+</tr>
+</tbody>
+</table></div>
+<p>For a centred, well-sampled Gaussian on these grids, the integrated flux ratio differed from one by less than 6 parts per billion. The largest inverse WCS difference was below 2 × 10⁻⁹ output pixels for this linear TAN header. These are numerical checks. Uncertain input astrometry, asymmetric optics, undersampling and gaps across a source can dominate real images. The 3× run caught loss of precision in shifts derived from a single-precision warp. The final implementation measures the displacement from the two celestial solutions directly.</p>
+<p>The independent noise check uses eight exposures in three noise groups, with one large positive impulse. The effective count at the impulse was seven. The weighted background standard deviation was 1.009 ADU against 1.016 predicted. The four selected artificial disks had the four smallest limb widths (0.6, 0.8, 1.0, 1.5 pixels), despite an impulse in the broadest disk. See <a download="stack.json" href="imaging-data/stack.json">measurements</a>. A selection test on a synthetic disk cannot quantify angular resolution on Jupiter.</p>
+<h3 id="bias-dark-and-flat">Bias, dark and flat</h3>
+<p>Both processes compute <code>(raw − bias − 2 × dark) × median(flat) / flat</code> on four 2048 × 2048 float32 FITS files, including file I/O and a new output file. All flat values here are valid and positive. The dark is bias-corrected. GNU Arithmetic receives the time ratio explicitly. Astrocrab reads exposure times and also records the input hashes. The comparison covers this common numerical operation. No equivalent timing is inferred for automatic registration, quality ranking, rejection or drizzle.</p>
+<div aria-label="Image processing controls table 3" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Run</th>
+<th>Program</th>
+<th>Median ms</th>
+<th>p95 ms</th>
+<th>Peak RSS MiB</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Final</td>
+<td>Astrocrab 0.7.3</td>
+<td>123.34</td>
+<td>176.65</td>
+<td>74.66</td>
+</tr>
+<tr>
+<td>Final</td>
+<td>GNU Arithmetic 0.23</td>
+<td>641.60</td>
+<td>784.51</td>
+<td>81.65</td>
+</tr>
+<tr>
+<td>Initial</td>
+<td>Astrocrab 0.7.3</td>
+<td>139.75</td>
+<td>153.26</td>
+<td>90.51</td>
+</tr>
+<tr>
+<td>Initial</td>
+<td>GNU Arithmetic 0.23</td>
+<td>684.07</td>
+<td>753.71</td>
+<td>81.59</td>
+</tr>
+</tbody>
+</table></div>
+<p>Two warm-ups and 32 measured paired runs in alternating order, one thread, same CPU, warm cache. CPU and elapsed milliseconds and process peak MiB per sample are recorded as <a download="calibrate.json" href="imaging-data/calibrate.json">final</a> and <a download="initial.json" href="imaging-data/initial.json">initial</a> data in elapsed, CPU, RSS order. The p95 is the higher order statistic. RSS is the median of process peaks. Every pixel was compared to independent double-precision arithmetic on the first warm-up and final run. Maximum absolute differences in the final run were 0.000123 and 0.000486 ADU respectively, rounded up.</p>
+<p>The final build determines the median without a full flat copy. The initial test used a desktop build and the final one the command-only build. The host was shared and load differed between runs. The lower RSS agrees with removing a 16 MiB buffer. These runs do not establish an improvement in tail latency between builds.</p>
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

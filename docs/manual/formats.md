@@ -6,9 +6,15 @@ Treat stdout as data and capture stderr separately. JSONL means one JSON object 
 
 | Command | Output |
 |---|---|
+| solve --report or --json | [astrocrab.solve v1](solve.html). Input and output digests, reference, WCS, residuals, support and fit and check stars. |
+| field --report | [astrocrab.field v1](field.html). Measurements, field geometry, optional solution, catalogue rows, associations by record ID and service coverage. |
+| field --save-catalogue or --save-stars | [astrocrab.field.catalogue v1](field.html#local-catalogues-and-exports). Inspect the selection and coverage before reusing positions. |
+| view → Ctrl+E | The selection JSON includes [aperture measurements](view.html#local-depth-and-evidence) when comparing a detection. `primary_photometry` contains calibration, reading, label and counts. Each `other_exposures` entry can include `check.photometry`, `grade`, `geometry`, calibration and epoch warnings. Missing measurements can be null. |
+| view → Field | [astrocrab.view.analysis v1](field-guide.html#keep-the-evidence) in `analysis.json` records the inputs, active image, commands, warnings and related files. Local paths may be included. |
 | image --json | One object with centre (ra, dec), width_pixels, height_pixels, arcsec_per_pixel, radius_arcsec and nullable UTC date. |
 | detect | [16-column CSV](detect.html#what-it-writes) or unversioned JSONL with --json. Same keys, blank values become null and flags become a string array. |
 | look, find --json | One outcome. A positive --partial switches to JSONL ending with complete true. |
+| host --json | One [astrocrab.host v1](host.html) audit. Geometry, catalogue states, optional local depth and redshift tests remain separate. |
 | batch | JSONL outcomes with name and, for named tables, row. Unusable table entries can instead contain just name, row and error. |
 | unknown --json | [astrocrab.unknown v1](unknown.html#json) header, detection records, summary. Missing summary means interrupted. |
 | local match | [astrocrab.local-match v1](local-match.html#what-comes-out) header and ordered results, optional [known_at](known-at.html#what-comes-out). |
@@ -22,15 +28,21 @@ These are single JSON documents with a string `schema` and integer `version` 1. 
 
 | Command or action | Schema suffix | What to keep |
 | --- | --- | --- |
+| [calibrate](stack.html) | `calibrate` | Exposure, master hashes, masked samples, dark multiplier and flat normalisation. |
 | [identify](identify.html), look or find with `--report file.json` | `report` | `sky.status`, `sky.asked_now`, `sky.outcome` and `analysis`. A saved answer can be stale. |
 | [annotate](annotate.html) with `--report` | `annotate` | `objects`, `settings`, image coordinates and the source of each catalogue field. |
 | [doctor](doctor.html) | `doctor` | `overall.exit_code`, `checks`, reference details and notes. |
 | [moving](moving.html) | `moving` | Exposure times, the `candidates` array, `sensor_defects` and `incomplete` (an array of reasons). |
 | [compare](compare.html) | `compare` | `status`, `warnings` and either `rejected` or the two residual lists and sensitivity checks. |
 | [investigate](investigate.html) | `investigate` | `frames`, `skipped`, `positions[].records`, `review`, `state` and the coverage evidence. The report retains every position when the CSV uses `--review`. |
+| [stack](stack.html) | `stack` | `inputs` retains the reference and each registration result. `full_support` counts pixels with all input samples. `finite_pixels` counts output pixels meeting `min_count`. Inspect `warnings` and `NEXP`. |
+| [restore](restore.html) | `restore` | `display_only` is true. `unfiltered_hdu` is 1. Check `method`, `fwhm_px`, `noise`, `damping`, `iterations`, `region` and `warnings`. |
 | [photometry](photometry.html) | `photometry` | Match `points[].frame` to `frames[].frame`. Read `relative_flux` within each group. Check warnings and unavailable errors. |
-| [deep](deep.html) | `deep` | `image.sha256`, part, plane, coverage, mask, `regions[].sign` and exact one-based inclusive row runs in `regions[].runs`. |
-| [Viewer selection](series.html) | `view.selection` | One click, the target pixel, sky position and any saved reports. |
+| [deep](deep.html) | `deep` | `image.sha256`, part, plane, coverage, mask, `regions[].sign` and exact one-based inclusive row runs in `regions[].runs`. `joint` includes per-group measurements and the split test. A joint report without `--coadd` has no file hash and cannot be overlaid. Optional `sky_scales`, `halos`, `streams`, `injections` and `depth` records describe separate checks. |
+| [Viewer selection](series.html) | `view.selection` | `clicked` is the position inspected. `target_pixel` may point at a nearby centroid. In region mode `pixel` gives the one-based sample and its original value, or null for a missing value. |
+| [Aperture](series.html) | `view.aperture` | File hash, part, plane, centre, sky annulus and measurement. Check `aperture.flags` and nullable flux and uncertainty. |
+| [Observatory decision](observatory.html) | `view.review` | An observer's classification and note. Match `target.scan_sha256` and `target.object` together. Coordinates and the optional radius are decimal strings in this record. |
+| [Observatory object](observatory.html) | `view.object` | Expand **Object data · JSON** in the HTML export. Check `decision.saved` and `incomplete`. Optional `photometry` and `comparison` include `previous_result` if a prior result survived a failed retry. |
 | [Viewer session](series.html) | `view.session` | Image identity, slice, target and display settings for `view --session`. |
 
 For a sequence, `incomplete` is a boolean in `investigate` and `photometry`. Examine frame eligibility and skipped files before counting independent observations. A viewer selection can seed these two commands. A saved session restores the window.
@@ -45,7 +57,7 @@ Outcome
   verdict: string, reason: string, warning: string?, complete: boolean
   pending: [string], essential_unanswered: [string], counts: status → count
   explanations: [kind], filter: [kind], matches: [Match], sources: [Report]
-  host: Best?, possible_hosts: [Host], sweep: Sweep?
+  host: Best?, possible_hosts: [Host], host_evidence: Evidence?, sweep: Sweep?
 Match
   source, name, class?, kind, reliable (boolean), position, epoch?, date?
   separation_arcsec, separation_sigma, compatible (boolean), error_arcsec, chance?
@@ -65,6 +77,10 @@ Sweep
 ```
 
 Status values are match, empty, not_covered, failed, quarantined and pending. Kinds use the [CLI spellings](cli-look.html) including hyphens. See [decision rules](answers.html) for verdicts. The sweep can be null even when requested in an intermediate record.
+
+### Host checks
+
+A geometrically preferred host remains unconfirmed. Keep `host_evidence` with a lookup. It records the large-galaxy catalogue states, the scope of the ranking, and reasons to review the field. Missing evidence in an older result is unknown. A service can list a nearby object even when the exact position is outside its footprint. Where present, `sources[].inside_footprint` applies to the point. Keep individual `merged_from[].redshift` values separate from the display name. [Audit a saved answer](host.html) for the next action, local completeness tests and spectroscopic tension.
 
 ## Region schema v4
 

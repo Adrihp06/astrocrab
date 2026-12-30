@@ -701,6 +701,34 @@ fn an_alternative_inside_its_own_extent_is_shown_with_its_separation_in_every_fo
 }
 
 #[test]
+fn report_keeps_both_catalogue_redshifts_without_repeating_an_old_merged_distance() {
+    let d = scratch("host-two-redshifts");
+    let mut entry = galaxy("Field A", &["legacy", "ned"], 1., 0.1, 0.777, true);
+    entry["separation_kpc"] = 12.0.into();
+    // They would look the same if rounded to 4 decimals. No uncertainties supplied.
+    entry["merged_from"][0]["redshift"] = 0.010001.into();
+    entry["merged_from"][1]["redshift"] = 0.010002.into();
+    let mut best = entry.clone();
+    best["sure"] = true.into();
+    best["alternatives"] = serde_json::json!([]);
+    let answer = answer_with_host(&d, best, serde_json::json!([entry]));
+    let before = sha(&answer);
+    let (json, md, html, text) = host_reports(&d, &answer);
+    assert_eq!(json["sky"]["outcome"]["host"]["redshift"], 0.777);
+    assert_eq!(json["analysis"]["host_evidence"]["action"], "review_catalogue_redshifts");
+    for c in [&json["analysis"]["host"], &json["analysis"]["possible_hosts"][0]] {
+        assert!(c["redshift"].is_null() && c["separation_kpc"].is_null());
+    }
+    for t in [&md, &html, &text] {
+        assert!(t.contains("different redshifts"));
+        assert!(t.contains("legacy Field A") && t.contains("z = 0.010001"));
+        assert!(t.contains("ned Field A") && t.contains("z = 0.010002"));
+        assert!(!t.contains("0.7770"));
+    }
+    assert_eq!(sha(&answer), before);
+}
+
+#[test]
 fn an_isolated_reliable_host_is_still_said_to_be_alone() {
     let d = scratch("alone");
     let mut best = galaxy("NGC 1234", &["pgc", "sga", "ned"], 12.0, 0.4, 0.01, true);
@@ -716,5 +744,22 @@ fn an_isolated_reliable_host_is_still_said_to_be_alone() {
     for (name, t) in [("md", &md), ("html", &html), ("text", &text)] {
         assert!(t.contains("No other") && t.contains("holds the position inside its extent"), "{name}");
         assert!(!t.contains("Not sure") && !t.contains("not verified"), "{name}");
+    }
+}
+
+#[test]
+fn a_saved_host_missing_from_the_ranked_list_is_never_endorsed() {
+    let d = scratch("missing-host");
+    let mut best = galaxy("A", &["pgc"], 12.0, 0.4, 0.01, true);
+    best["sure"] = true.into();
+    best["alternatives"] = serde_json::json!([]);
+    let answer = answer_with_host(&d, best, serde_json::json!([]));
+    let (json, md, html, _) = host_reports(&d, &answer);
+    assert_eq!(json["analysis"]["host_evidence"]["geometry"], "legacy_unverified");
+    assert_eq!(json["analysis"]["host"]["sure"], false);
+    assert_eq!(json["sky"]["outcome"]["host"]["sure"], true);
+    for report in [md, html] {
+        assert!(report.contains("Repeat the lookup"));
+        assert!(!report.contains("No other galaxy"));
     }
 }

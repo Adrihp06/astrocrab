@@ -128,15 +128,77 @@ fn kind_of(s: &str) -> Option<Kind> {
     serde_json::from_value(Value::from(s.trim().to_lowercase().replace([' ', '_'], "-"))).ok()
 }
 
+/// Keep an unfamiliar label (e.g. "G") as catalogue evidence. Treating it
+/// as an absent type would silently promote it to a reference position.
+fn read_kind(c: &mut Cat, kind: Option<&str>, class: Option<String>) {
+    c.class = class;
+    c.kind = kind.map(|k| {
+        kind_of(k).unwrap_or_else(|| {
+            c.class.get_or_insert_with(|| clean(k));
+            Kind::Unknown
+        })
+    });
+}
+
+/// One eligibility rule for a star sample, a local WCS check and a plate fit.
+/// Missing type in a user-supplied list permits a position, never a classification.
+/// A merged list of services cannot establish who supplied the position or error.
+pub(crate) fn reference_kind(c: &Cat, reliable: Option<bool>, origin: &str) -> Option<&'static str> {
+    if c.sources.len() > 1 || c.error_arcsec.is_some_and(|e| e > 1.) || c.diameter_arcmin.is_some() {
+        return None;
+    }
+    let class = c.class.as_deref().unwrap_or("").trim();
+    if matches!(
+        class.to_ascii_lowercase().as_str(),
+        "g" | "gal" | "galaxy" | "agn" | "active-nucleus" | "qso" | "quasar"
+    ) {
+        return None;
+    }
+    let gaia = matches!(c.sources.first().map(String::as_str), Some("gaia" | "gaia_vizier"));
+    match c.kind {
+        Some(Kind::Star | Kind::Variable) if reliable != Some(false) => {
+            Some(if reliable == Some(true) { "classified_star" } else { "declared_star" })
+        }
+        None | Some(Kind::Unknown)
+            if gaia
+                && (class.is_empty() || class.eq_ignore_ascii_case("unknown"))
+                && c.error_arcsec.is_some_and(|e| e <= 0.2)
+                && c.magnitude.is_some()
+                && c.magnitude_source.as_ref().is_none_or(|src| Some(src) == c.sources.first()) =>
+        {
+            Some("gaia_position_only")
+        }
+        None if !gaia && reliable.is_none() && class.is_empty() && matches!(origin, "CSV" | "annotate JSON") => {
+            Some("local_position_only")
+        }
+        _ => None,
+    }
+}
+
+/// For a replay, find the original source of a position, never the outer JSON
+/// wrapper or a flag attached by a previous selection.
+fn eligible(c: &Cat, row: &Value, format: &str, catalogue: &Value) -> bool {
+    let origin = if matches!(format, "field JSON" | "field stars JSON") {
+        let Some(id) = row["service_id"].as_u64().and_then(|id| id.checked_sub(1)) else { return false };
+        let service = &catalogue["services"][id as usize];
+        if service["source"] != row["source"] || row["source"].as_str() != c.sources.first().map(String::as_str) {
+            return false;
+        }
+        service["inputs"][0]["format"].as_str().unwrap_or("")
+    } else {
+        format
+    };
+    reference_kind(c, row["reliable"].as_bool(), origin).is_some()
+}
+
 /// An object of the JSON of `astrocrab region --json`.
-fn from_region(o: &Value) -> Result<Cat, String> {
+pub(crate) fn from_region(o: &Value) -> Result<Cat, String> {
     let name = text(o, "name").ok_or("no name")?;
     let (ra, dec) = (number(&o["position"], "ra"), number(&o["position"], "dec"));
     let pos = Position::new(ra.ok_or("no ra")?, dec.ok_or("no dec")?)?;
     let mut c = Cat::new(name, pos);
     c.motion = read_motion(o)?;
-    c.kind = o.get("kind").and_then(Value::as_str).and_then(kind_of);
-    c.class = text(o, "class");
+    read_kind(&mut c, text(o, "kind").as_deref(), text(o, "class"));
     c.sources = o["sources"].as_array().into_iter().flatten().filter_map(Value::as_str).map(clean).collect();
     if let Some(z) = number(&o["redshift"], "value") {
         c.redshift = Some(z);
@@ -155,13 +217,12 @@ fn from_region(o: &Value) -> Result<Cat, String> {
 }
 
 /// An object of the JSON that this command writes.
-fn from_annotate(o: &Value) -> Result<Cat, String> {
+pub(crate) fn from_annotate(o: &Value) -> Result<Cat, String> {
     let name = text(o, "name").ok_or("no name")?;
     let pos = Position::new(number(o, "ra").ok_or("no ra")?, number(o, "dec").ok_or("no dec")?)?;
     let mut c = Cat::new(name, pos);
     c.motion = read_motion(o)?;
-    c.kind = o.get("kind").and_then(Value::as_str).and_then(kind_of);
-    c.class = text(o, "class");
+    read_kind(&mut c, text(o, "kind").as_deref(), text(o, "class"));
     c.sources = o["sources"].as_array().into_iter().flatten().filter_map(Value::as_str).map(clean).collect();
     c.magnitude = number(o, "magnitude");
     c.band = text(o, "band");
@@ -179,7 +240,7 @@ type Rejected = Vec<(String, String)>;
 type Parser = fn(&Value) -> Result<Cat, String>;
 
 /// Where the columns of a catalogue CSV are.
-struct Columns {
+pub(crate) struct Columns {
     ra: usize,
     dec: usize,
     name: Option<usize>,
@@ -199,7 +260,7 @@ struct Columns {
 }
 
 impl Columns {
-    fn of(head: &[String]) -> Result<Self, String> {
+    pub(crate) fn of(head: &[String]) -> Result<Self, String> {
         let find = |names: &[&str]| head.iter().position(|h| names.contains(&h.as_str()));
         let (Some(ra), Some(dec)) = (find(&["ra", "ra_deg"]), find(&["dec", "dec_deg"])) else {
             return Err("a catalogue CSV needs the columns ra and dec, in decimal degrees".into());
@@ -259,7 +320,7 @@ impl Columns {
     }
 
     /// The object of one row, `get` giving the text of each column. `n` is the number of the row, counted from 1.
-    fn object<'a>(&self, get: impl Fn(usize) -> Option<&'a str>, n: usize) -> Result<Cat, String> {
+    pub(crate) fn object<'a>(&self, get: impl Fn(usize) -> Option<&'a str>, n: usize) -> Result<Cat, String> {
         let cell = |i: Option<usize>| {
             i.and_then(&get).map(str::trim).filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("nan"))
         };
@@ -284,8 +345,7 @@ impl Columns {
             )?;
         }
         // `kind` is Astrocrab's word; `type` is also what Siril calls its column, and is kept as the class.
-        c.kind = cell(self.kind).and_then(kind_of);
-        c.class = cell(self.class).map(clean);
+        read_kind(&mut c, cell(self.kind), cell(self.class).map(clean));
         if c.kind.is_none() {
             c.kind = cell(self.class).and_then(kind_of);
         }
@@ -297,6 +357,9 @@ impl Columns {
         c.angle = num(self.angle, "angle")?;
         c.error_arcsec = num(self.error, "error_arcsec")?.filter(|e| *e >= 0.0);
         c.sources = cell(self.source).map(|s| vec![clean(s)]).unwrap_or_default();
+        if c.magnitude.is_some() {
+            c.magnitude_source = c.sources.first().cloned();
+        }
         if c.redshift.is_some() {
             c.redshift_source = c.sources.first().cloned();
         }
@@ -304,9 +367,9 @@ impl Columns {
     }
 }
 
-fn csv_objects(text: &str, threads: usize, label: &str) -> Result<(Vec<Cat>, Rejected), String> {
+fn csv_objects(text: &str, threads: usize) -> Result<(Vec<Cat>, Rejected), String> {
     if !text.contains('"') {
-        return plain_csv_objects(text, threads, label);
+        return plain_csv_objects(text, threads);
     }
     let mut reader = csv::ReaderBuilder::new().comment(Some(b'#')).flexible(true).from_reader(text.as_bytes());
     let head: Vec<String> =
@@ -334,7 +397,7 @@ fn csv_objects(text: &str, threads: usize, label: &str) -> Result<(Vec<Cat>, Rej
 
 /// The same for a file with no quotes at all, which is most of them: a line is a row, so the lines are read by several
 /// threads. The rows, their numbers and what is set aside are those of the reader above.
-fn plain_csv_objects(text: &str, threads: usize, label: &str) -> Result<(Vec<Cat>, Rejected), String> {
+fn plain_csv_objects(text: &str, threads: usize) -> Result<(Vec<Cat>, Rejected), String> {
     let mut lines =
         text.lines().map(|l| l.trim_end_matches('\r')).filter(|l| !l.trim().is_empty() && !l.starts_with('#'));
     let head: Vec<String> =
@@ -356,10 +419,7 @@ fn plain_csv_objects(text: &str, threads: usize, label: &str) -> Result<(Vec<Cat
                         fields.clear();
                         fields.extend(line.split(','));
                         match cols.object(|c| fields.get(c).copied(), n) {
-                            Ok(mut c) => {
-                                c.sources.push(format!("file {label}"));
-                                out.push(c);
-                            }
+                            Ok(c) => out.push(c),
                             Err(e) => rejected.push((format!("row {n}"), e)),
                         }
                     }
@@ -379,11 +439,39 @@ fn plain_csv_objects(text: &str, threads: usize, label: &str) -> Result<(Vec<Cat
 
 /// Reads a catalogue file: the JSON of `region --json` or of `annotate --report`, or a CSV with ra and dec.
 pub fn load(path: &Path, threads: usize) -> Result<Loaded, String> {
+    read_catalogue(path, threads, false, None).map(|(loaded, _)| loaded)
+}
+
+/// Return the reference candidates and the number of valid rows before the cut.
+pub(crate) fn load_references(path: &Path, threads: usize) -> Result<(Loaded, usize), String> {
+    read_catalogue(path, threads, true, None)
+}
+
+pub(super) fn load_saved(path: &Path, threads: usize, hash: bool) -> Result<(Loaded, super::saved::Saved), String> {
+    let mut saved = super::saved::Saved::default();
+    let (loaded, _) = read_catalogue(path, threads, false, Some((&mut saved, hash)))?;
+    Ok((loaded, saved))
+}
+
+fn read_catalogue(
+    path: &Path,
+    threads: usize,
+    references: bool,
+    saved: Option<(&mut super::saved::Saved, bool)>,
+) -> Result<(Loaded, usize), String> {
+    let mut skipped = 0;
     let place = |e: String| format!("{}: {e}", path.display());
     let raw = std::fs::read(path).map_err(|e| place(e.to_string()))?;
     if raw.len() > 400 << 20 {
         return Err(place("the file is larger than 400 MB".into()));
     }
+    let mut saved = saved.map(|(saved, hash)| {
+        if hash {
+            use aws_lc_rs::digest::{SHA256, digest};
+            saved.sha256 = Some(digest(&SHA256, &raw).as_ref().iter().map(|b| format!("{b:02x}")).collect());
+        }
+        saved
+    });
     let text = String::from_utf8(raw).map_err(|_| place("the file is not UTF-8 text".into()))?;
     let label = clean(&path.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned()));
     let (mut objects, rejected, format) = if text.trim_start().starts_with('{') {
@@ -393,24 +481,49 @@ pub fn load(path: &Path, threads: usize) -> Result<Loaded, String> {
                 return Err(place(format!("annotate JSON version {} is not the one this program reads", v["version"])));
             }
             (&v["catalogue"]["objects"], from_annotate, "annotate JSON")
+        } else if matches!(v["schema"].as_str(), Some("astrocrab.field" | "astrocrab.field.catalogue")) {
+            if v["version"] != 1 || !v["catalogue"]["objects"].is_array() {
+                return Err(place("unsupported or missing field catalogue".into()));
+            }
+            let format = if v["catalogue"]["selection"]["mode"] == "astrometric_references" {
+                "field stars JSON"
+            } else {
+                "field JSON"
+            };
+            (&v["catalogue"]["objects"], from_annotate, format)
         } else if v["objects"].is_array() && v.get("radius_arcsec").is_some() {
             (&v["objects"], from_region, "region JSON")
         } else {
-            return Err(place("not the JSON of `astrocrab region --json` or of `astrocrab annotate`".into()));
+            return Err(place(
+                "not the JSON of `astrocrab region --json`, `astrocrab annotate` or `astrocrab field`".into(),
+            ));
         };
+        if let Some(s) = saved.as_deref_mut() {
+            s.read(&v, format);
+        }
         let (mut out, mut bad) = (vec![], vec![]);
         for (n, o) in list.as_array().into_iter().flatten().enumerate() {
             match parse(o) {
-                Ok(c) => out.push(c),
+                Ok(c) if references && !eligible(&c, o, format, &v["catalogue"]) => skipped += 1,
+                Ok(c) => {
+                    if let Some(s) = saved.as_deref_mut() {
+                        s.push(o, format);
+                    }
+                    out.push(c)
+                }
                 Err(e) => bad.push((format!("object {}", n + 1), e)),
             }
         }
         (out, bad, format)
     } else {
-        let (o, r) = csv_objects(&text, threads, &label).map_err(place)?;
+        let (o, r) = csv_objects(&text, threads).map_err(place)?;
         (o, r, "CSV")
     };
-    if objects.is_empty() && !rejected.is_empty() {
+    let total = skipped + objects.len();
+    if references && format == "CSV" {
+        objects.retain(|c| reference_kind(c, None, format).is_some());
+    }
+    if total == 0 && !rejected.is_empty() {
         return Err(place(format!("no usable object; first problem: {} {}", rejected[0].0, rejected[0].1)));
     }
     for c in &mut objects {
@@ -418,7 +531,7 @@ pub fn load(path: &Path, threads: usize) -> Result<Loaded, String> {
             c.sources.push(format!("file {label}"));
         }
     }
-    Ok(Loaded { objects, rejected, format })
+    Ok((Loaded { objects, rejected, format }, total))
 }
 
 /// What the services said about a field.

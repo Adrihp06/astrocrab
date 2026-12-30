@@ -22,7 +22,7 @@ Start from a complete TOML example. Set id, title, country, protocol, HTTPS urls
 
 Point, region and field queries send sky positions or field centres and radii. Moving-object services receive time and site. Find can send the supplied name to remote resolvers. The program identifies itself and its version. Failed system name resolution can fall back to Cloudflare DNS for the hostname. Main definitions use HTTPS. Some extra registry endpoints in --all use HTTP. Only enable that sweep for coordinates you can share.
 
-The three observing commands `investigate`, `photometry` and `deep` work locally. The viewer stays offline at startup unless you ask for a field query with `--online`. Pressing Q in a desktop window requests a position lookup. Start with `--offline` to prevent it. Saved sessions, exports, HTML pages and JSON reports can contain coordinates, filenames or paths. Inspect the files before sharing them.
+The observing commands `investigate`, `photometry`, `deep`, `stack` and `restore` work locally. The viewer can request data at startup with `--online` or `--survey`. Restoring a saved comparison reuses its embedded cutouts. Pressing Q in a desktop window requests a position lookup. Start with `--offline` to prevent it. Saved sessions, exports, HTML pages and JSON reports can contain coordinates, filenames or paths. Inspect the files before sharing them.
 
 FITS pixels stay local. Survey cutouts send position, geometry, band and survey parameters. Use --no-survey to stay offline. Image, detect, log, sources without --update, local match, local transits and local load-tns require no target lookup. The last imports history. Check sends reference queries. Updates fetch catalogues without a target. Local logs omit queried positions. Saved output files and shell history can still reveal them.
 
@@ -41,6 +41,8 @@ See the individual guides for [doctor](doctor.html), [investigate](investigate.h
 Registry rotation counts are separate from the main check exit decision. A completed lookup can still have failures. Inspect JSON before promoting results.
 
 ## Troubleshooting
+
+**Missing magnitude or evidence grade.** Check [the measurement rules](view.html#local-depth-and-evidence), including units, filter, instrument and time. A local file with no usable zero point can still provide flux and a limit in image units. A survey cutout can have several contributing epochs. Inspect each layer before interpreting an exclusion.
 
 | Symptom | Action |
 |---|---|

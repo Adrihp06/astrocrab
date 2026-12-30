@@ -9,13 +9,14 @@
 <nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
 <a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
 <a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
-<div class="layout"><aside><strong>On this page</strong><a href="#reading-the-result">Reading the result</a><a href="#picking-an-ensemble">Picking an ensemble</a><a href="#apertures-and-errors">Apertures and errors</a></aside><main id="content"><p class="edition">Astrocrab 0.7.0</p><h1>Differential photometry</h1>
+<div class="layout"><aside><strong>On this page</strong><a href="#reading-the-result">Reading the result</a><a href="#picking-an-ensemble">Picking an ensemble</a><a href="#apertures-and-errors">Apertures and errors</a></aside><main id="content"><p class="edition">Astrocrab 0.7.12</p><h1>Differential photometry</h1>
 <p>Start with individual calibrated images of the same field. Check the WCS, sky, saturation, filter and times with <a href="doctor.html">doctor</a>. Choose isolated stars in the same part of the detector as the target and inspect every aperture at the worst seeing. Work on one passband at a time.</p>
 <pre><code class="language-sh">astrocrab photometry night/ <span class="flag">--sky</span> 150.10569809 2.19317052 <span class="flag">--radius</span> 4 <span class="flag">--csv</span> curve.csv <span class="flag">--report</span> measurements.json
 astrocrab photometry night/ <span class="flag">--selection</span> star.selection.json <span class="flag">--references</span> stars.csv <span class="flag">--json</span>
 </code></pre>
 <p>The position can come from an <a href="series.html">exported desktop selection</a>. Include the original image, HDU and plane in the series for checksum and coordinate verification. Otherwise give <code>--sky RA DEC</code>. The two angles can be in degrees or sexagesimal, with hours for sexagesimal RA. Add <code>--motion 2016 45 -120</code> for a moving star whose input position is at Julian year 2016.0. See <a href="epochs.html">position propagation</a> for units and assumptions. For cubes use <code>--part</code> from zero and <code>--plane</code> from one. The same slice is used throughout the series.</p>
 <h2 id="reading-the-result">Reading the result</h2>
+<p>For a quick check at the same sky coordinate in several bands, use <a href="view.html#local-depth-and-evidence">forced photometry in the viewer</a>. It uses the header calibration when available. Use this light-curve workflow for differential photometry with comparison stars.</p>
 <ul>
 <li>There is one forced measurement per readable image, including a signed flux at positions where source extraction found nothing. Inspect <code>points[].target.aperture</code>, the flags and <code>frames</code> before using any magnitudes.</li>
 <li>Times are in UTC, in chronological order with unknown times last. Frame numbers retain input order. The JSON includes skipped inputs, exposure provenance and each comparison. Adjacent copies of the same exposure cannot supply independent evidence.</li>

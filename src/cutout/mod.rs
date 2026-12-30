@@ -32,6 +32,15 @@ pub struct Options {
     /// Most pictures to make from a list
     #[arg(long, default_value_t = 20, requires = "list")]
     limit: usize,
+    /// Restrict extraction to this image HDU, numbered from zero
+    #[arg(long)]
+    part: Option<usize>,
+    /// Plane from one, with axis 3 varying fastest
+    #[arg(long, default_value_t = 1)]
+    plane: usize,
+    /// Worker threads for FITS decoding
+    #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u16).range(1..))]
+    threads: u16,
     /// Side of the square of sky, in arcseconds
     #[arg(long, default_value_t = 60.0, value_name = "ARCSEC", value_parser = side)]
     size: f64,
@@ -63,6 +72,7 @@ struct Photo {
 /// One place of it.
 struct Piece {
     part: usize,
+    plane: usize,
     x: f64,
     y: f64,
     filter: Option<String>,
@@ -74,15 +84,13 @@ struct Piece {
 
 impl Photo {
     fn open(path: &str) -> Result<Self, String> {
-        Self::from_file(crabfits::open(path).map_err(|e| e.to_string())?)
-    }
-
-    fn from_file(file: fits::Opened) -> Result<Self, String> {
-        Self::selected(file, None, 1)
+        Self::selected(crabfits::open(path).map_err(|e| e.to_string())?.threads(1), None, 1)
     }
 
     fn selected(file: fits::Opened, part: Option<usize>, plane: usize) -> Result<Self, String> {
-        let file = file.threads(1);
+        if plane == 0 {
+            return Err("planes start at one".into());
+        }
         let (mut parts, mut why) = (vec![], None);
         for i in (0..file.parts().len()).filter(|i| file.parts()[*i].content() == Content::Image) {
             if part.is_some_and(|p| p != i) {
@@ -93,13 +101,19 @@ impl Photo {
             if *width == 0 || *height == 0 || planes.contains(&0) {
                 continue;
             }
+            if part.is_some() {
+                fits::plane_ranges(planes, plane)?;
+            }
             match file.sky(i) {
                 Ok(s) => parts.push((i, s, *width, *height)),
                 Err(e) => why = why.or(Some(e.to_string())),
             }
         }
         if parts.is_empty() {
-            return Err(why.unwrap_or_else(|| "the file has no images".into()));
+            return Err(why.unwrap_or_else(|| match part {
+                Some(i) => format!("no usable image at HDU {i}"),
+                None => "the file has no images".into(),
+            }));
         }
         Ok(Self { file, parts, plane })
     }
@@ -143,6 +157,7 @@ impl Photo {
         let date = fits::date(&header).map_err(|e| e.to_string())?;
         let piece = Piece {
             part: *part,
+            plane: self.plane,
             x,
             y,
             filter: filter(&header),
@@ -213,37 +228,35 @@ fn picture(pos: Position, size: f64, grid: &Grid, own: Piece, answers: Option<&A
         notice: if own.data { vec![] } else { vec!["no data at the place itself".into()] },
         values: own.values,
     };
-    let blank = || vec![f32::NAN; side * side];
-    let (right, credit) = match answers {
-        None => {
-            (Panel { values: blank(), title: Default::default(), notice: vec!["no survey was asked".into()] }, None)
-        }
-        Some(a) => {
-            let notice = verdict(a).into_iter().filter(|_| a.shot.as_ref().is_none_or(|s| !s.at_the_place));
-            let notice = notice.take(1).collect();
-            match &a.shot {
-                None => (Panel { values: blank(), title: Default::default(), notice }, None),
-                Some(s) => {
-                    let pixel = finest(&s.sky, s.side as f64 / 2.0, s.side as f64 / 2.0);
-                    let fine = (size / side as f64 / pixel).ceil().clamp(1.0, 3.0) as usize;
-                    let values = grid.onto(&s.sky).take(&s.pixels, &[0..s.side, 0..s.side], fine);
-                    let title = [
-                        format!("{}, band {}", s.survey.name, s.band),
-                        format!("{}{}", s.survey.years, stripes(&values)),
-                    ];
-                    (Panel { values, title, notice }, Some(s.survey.credit))
-                }
-            }
+    let length = bar(size);
+    let points = (length / size * side as f64).round() as usize;
+    let scale = format!("{length}\"");
+    let Some(a) = answers else {
+        let under = [
+            format!("{:.5} {:+.5}   {size}\" wide", pos.ra, pos.dec),
+            format!("HDU {} plane {}. North up, east left", own.part, own.plane),
+            "Stripes mean no data".into(),
+        ];
+        return picture::draw(side, &[left], (points, &scale), &under);
+    };
+    let notice = verdict(a).into_iter().filter(|_| a.shot.as_ref().is_none_or(|s| !s.at_the_place)).take(1).collect();
+    let (right, credit) = match &a.shot {
+        None => (Panel { values: vec![f32::NAN; side * side], title: Default::default(), notice }, None),
+        Some(s) => {
+            let pixel = finest(&s.sky, s.side as f64 / 2.0, s.side as f64 / 2.0);
+            let fine = (size / side as f64 / pixel).ceil().clamp(1.0, 3.0) as usize;
+            let values = grid.onto(&s.sky).take(&s.pixels, &[0..s.side, 0..s.side], fine);
+            let title =
+                [format!("{}, band {}", s.survey.name, s.band), format!("{}{}", s.survey.years, stripes(&values))];
+            (Panel { values, title, notice }, Some(s.survey.credit))
         }
     };
-    let length = bar(size);
     let mut under = vec![format!("{:.5} {:+.5}, {size}\" wide. North is up, east is left", pos.ra, pos.dec)];
     under.push("Stripes mean no data".into());
     if let Some(c) = credit {
         under.push(format!("Credit: {c}"));
     }
-    let points = (length / size * side as f64).round() as usize;
-    picture::draw(side, &[left, right], (points, &format!("{length}\"")), &under)
+    picture::draw(side, &[left, right], (points, &scale), &under)
 }
 
 /// One place to show, and the file for it.
@@ -348,7 +361,7 @@ pub(crate) fn compare_open(
         return Err(format!("{}: the picture is a PNG, so its name has to end in .png", to.display()));
     }
     let photo = match file {
-        Some((file, part, plane)) => Photo::selected(file, Some(part), plane),
+        Some((file, part, plane)) => Photo::selected(file.threads(1), Some(part), plane),
         None => Photo::open(image),
     }
     .map_err(|e| format!("{image}: {e}"))?;
@@ -392,7 +405,9 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
             crate::fits::refuse_over_input("output", list, &job.to)?;
         }
     }
-    let photo = Photo::open(&o.image).map_err(|e| format!("{}: {e}", o.image))?;
+    let file = crabfits::open(&o.image).map_err(|e| format!("{}: {e}", o.image))?;
+    let photo = Photo::selected(file.threads(usize::from(o.threads)), o.part, o.plane)
+        .map_err(|e| format!("{}: {e}", o.image))?;
     let online = if o.no_survey {
         None
     } else {

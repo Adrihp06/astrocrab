@@ -271,6 +271,7 @@ pub(crate) fn load_slice<T>(
     select_hdu: bool,
 ) -> Result<(Exposure, T), String> {
     let (file, image) = fits::open_at(path, if select_hdu { o.part } else { None }, plane)?;
+    fits::require_science(&image.header, path)?;
     let image = match o.part {
         Some(p) if p != image.part => {
             return Err(format!("{path}: --part {p} is not the part that holds the sky; it is {}", image.part));

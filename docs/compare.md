@@ -91,8 +91,9 @@ Exit codes: 0 compared; 1 usage or file error; 2 degraded (any warning that is n
   `astrocrab.compare.stamps`). Each file has `SCIENCE`, `REFERENCE`, `DIFFERENCE`, `SIGMA`, `SIGNIFICANCE`, `MODEL` and `MASK`,
   all SIZE by SIZE, with the WCS of the stamp. The manifest has the unit of every extension, the times of both images, the flux
   ratio and the matched FWHM, the noise inflation, the validity of the pixels of every stamp, the SHA-256 of every file and the
-  provenance of both inputs. **They are not ZTF alert packages and not equivalent to them**: there is no real/bogus score, no
-  classification, no history. The manifest contains only what was computed from the two inputs of the run.
+  provenance of both inputs. Read [the cutout contract](stamps.md) to check WCS, signs, masks and calibration with the
+  offline Python reader. Keep both the sign and the residual number as the identifier. These measurements contain no
+  ZTF alert history, real/bogus score or classification.
 
 ## Catalogue coincidences
 

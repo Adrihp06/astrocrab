@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solve and explore a field — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><aside><strong>On this page</strong><a href="#start-with-your-image">Start with your image</a><a href="#try-a-field-without-sky-coordinates">Try a field without sky coordinates</a><a href="#inspect-the-real-sky">Inspect the real sky</a><a href="#keep-a-point-answer">Keep a point answer</a><a href="#check-the-same-position-in-another-image">Check the same position in another image</a><a href="#keep-the-evidence">Keep the evidence</a></aside><main id="content"><p class="edition">Astrocrab 0.7.12</p><h1>Solve and explore a field</h1>
+<p>Open a FITS file, put the stars on the sky and inspect the catalogue entries near each detection. The native <a href="desktop.html">desktop viewer</a> can do this in one run. You can also keep each step as a <a href="cli.html">command</a>.</p>
+<p><a href="../examples/view/field.html">Explore a saved field in your browser</a> · <a href="../examples/field.zip">Download the practice exposures and three catalogues</a></p>
+<p>The saved field works offline. A new measurement needs the <strong>desktop build</strong> from <a href="install.html">Install</a>.</p>
+<h2 id="start-with-your-image">Start with your image</h2>
+<pre><code class="language-sh">astrocrab view image.fits
+</code></pre>
+<p>Open <strong>Field</strong> with <strong>G</strong>. If the viewer opened the image in regions, check the memory estimate and click <strong>Load full plane</strong>. This option works for <a href="large-images.html">planes of up to 64 million pixels</a>. The next step depends on the header and the references you have.</p>
+<div aria-label="Solve and explore a field table 1" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Starting point</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A plausible WCS and a network connection</td>
+<td>Click <strong>Query whole field</strong>. Automatic mode checks the solution when suitable reference stars are available.</td>
+</tr>
+<tr>
+<td>A star list</td>
+<td>Drop the CSV or saved catalogue on Field. Add more lists for matching. Click <strong>Solve locally</strong> or <strong>Analyse locally</strong>.</td>
+</tr>
+<tr>
+<td>One or more overlapping FITS exposures with a reliable WCS</td>
+<td>Drop the first on Field. Use <strong>+ FITS</strong> for additional references, up to eight. Choose the HDU and plane. Add a catalogue for a separate check.</td>
+</tr>
+<tr>
+<td>No WCS, approximate pointing</td>
+<td>Select <strong>Search near a sky position</strong>. Check centre and radius, then <strong>Solve and query</strong>.</td>
+</tr>
+<tr>
+<td>No WCS or pointing</td>
+<td>Select <strong>Search local sky indexes</strong> and choose an <a href="solve.html#find-a-field-with-local-indexes">Astrometry.net index folder</a>.</td>
+</tr>
+<tr>
+<td>Just the image with a WCS</td>
+<td><strong>Measure locally</strong> lists the detections. You can query the field or a single point later.</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Automatic</strong> prefers a selected reference or a suitable local star list. A WCS can look plausible and still be displaced. When the check finds a clear disagreement, a new fit must succeed before the viewer will use it. If the check is inconclusive, inspect the warning. A header can remain unverified. <strong>Use header coordinates</strong> explicitly skips the check.</p>
+<p>A header pointing is a starting guess. Review RA and Dec in degrees. The cone radius is in arcseconds and should cover the furthest corner plus the expected pointing error, up to 7200 arcseconds. The viewer can suggest values from unambiguous pointing and scale metadata. A missing scale makes the default radius a guess. An inaccurate centre or too few common stars can prevent a solution.</p>
+<p><strong>Query whole field</strong> sends the sky region to the configured catalogues once for the frame. <strong>Include VizieR and VO cone services</strong> extends that search to many more tables and servers. Leave it off for a quick check. A query near a position reuses the retrieved records after fitting. Pixels remain on your computer. Opening a file, panning and selecting a source work locally. Start with <code>--offline</code> to disable network queries.</p>
+<p>Provide a separate star catalogue to check the header or a solution derived from FITS, indexes or another catalogue. Give each list a reliable source name. <strong>Astrometry</strong> checks it against the resulting sky coordinates. A conflict leaves the candidates and their separations available for inspection but withholds the significance of the associations. A missing check or poor overlap leaves the absolute pointing unverified. Read <a href="field.html#check-the-plate-against-catalogues">how the check works</a>.</p>
+<h2 id="try-a-field-without-sky-coordinates">Try a field without sky coordinates</h2>
+<p>Unzip <a href="../examples/field.zip">field.zip</a> and work inside the <code>field</code> folder. These exposures, catalogue names and magnitudes are synthetic. The target crosses zero right ascension. The second exposure has a different scale, pointing, orientation and handedness.</p>
+<pre><code class="language-sh">astrocrab view target.fits <span class="flag">--analyse</span> <span class="flag">--offline</span> \
+  <span class="flag">--catalogue</span> atlas.csv <span class="flag">--catalogue</span> infrared.csv <span class="flag">--catalogue</span> blue.csv
+</code></pre>
+<ol>
+<li><strong>Astrometry</strong> shows the fitted scale and the scatter on stars excluded from the fit. In this example 40 check stars give about 0.08 arcsec RMS. The outline shows the area supported by the fit. A position beyond it is an extrapolation.</li>
+<li><strong>Objects</strong> lists 169 detections. Select <code>d12</code> by name or click near pixel (867, 66). Expand <strong>Record</strong> for each nearby entry. The three magnitudes are for the r, J and B bands. They are catalogue measurements, independent of the flux just measured in this exposure.</li>
+<li>Look at <code>d127</code>. The two possible positions remain separate. The example has 162 matched detections, one ambiguous and six without a match in the supplied lists. A match can include several records.</li>
+<li><strong>Coverage</strong> describes which files and services contributed rows. Each practice CSV declares the cone used to select its records.</li>
+<li>Click <a href="field.html#discover">Discover</a>. The five review candidates start with d23. Use <strong>Next</strong> to centre d72. Inspect d163 under <strong>Objects</strong> to see why it was held outside the area checked by stars. An HTML export lets you inspect the same decisions with <strong>Discover</strong> and <strong>Held</strong>.</li>
+<li><strong>Save evidence</strong> writes the selected result. Use <a href="view-actions.html">Tools</a> → <strong>Export</strong> → <strong>Interactive HTML</strong> with <strong>Include field evidence</strong> to share a reviewable copy. Check file names, paths, catalogue terms and image permissions before sharing.</li>
+</ol>
+<p>To transfer the coordinates from an exposure, try</p>
+<pre><code class="language-sh">astrocrab view target.fits <span class="flag">--reference</span> reference.fits <span class="flag">--catalogue</span> atlas.csv <span class="flag">--offline</span>
+</code></pre>
+<p>The practice set also includes two partial exposures. Each on its own covers too little of the target for a reliable fit. Try them together.</p>
+<pre><code class="language-sh">astrocrab view target.fits <span class="flag">--reference</span> left.fits <span class="flag">--reference</span> right.fits \
+  <span class="flag">--catalogue</span> atlas.csv <span class="flag">--offline</span>
+</code></pre>
+<p>Astrocrab combines the reference positions, counting a shared star once. The result uses 123 stars for fitting and 40 for checking. A further comparison with the atlas finds 163 associations. In <strong>Astrometry</strong>, open <strong>Reference images</strong> to see how each file contributed. Use the reference selector to choose which exposure to inspect.</p>
+<p><strong>Blink reference</strong> alternates the aligned views. <strong>Compare…</strong> opens the subtraction controls. A different PSF or band can leave residuals. Inspect the warnings before interpreting the difference. <strong>Original</strong> reopens the input and keeps the reports.</p>
+<p>For a deliberately misplaced header, run <code>astrocrab view offset.fits --analyse --catalogue atlas.csv --offline</code>. Inspect the header check and compare the old positions with the new ones. The pixel grid is unchanged.</p>
+<h2 id="inspect-the-real-sky">Inspect the real sky</h2>
+<p>In the <a href="../examples/view/field.html">saved field</a>, search for <code>d6</code> or click near (50, 35). The image is a 256 × 256 cutout of the COSMOS field from Legacy Surveys DR10, r band. Detections are local. Catalogue data come from an earlier saved search. The NED record COSMOS 1622959 lies about 0.15 arcsec from the measured position. The catalogue reports a redshift of 0.913. Neither the name nor that redshift was measured from the image.</p>
+<p>A previous annotation search was saved with 11 service entries. Nine supplied usable answers. SIMBAD and the primary Gaia service did not answer. The separate Gaia route through VizieR did. The saved field has 56 matched detections, eight ambiguous and eight with no nearby record. Coverage can change with catalogue versions, filters, search depth, time and availability.</p>
+<p>In the native window, <strong>Query point (Q)</strong> requests a fresh identification for the selected position. Use <strong>More catalogues</strong> in the inspector for an extended search. The saved browser page only shows stored evidence. It never submits a request.</p>
+<p>Image credit — <a href="https://www.legacysurvey.org/acknowledgment/">Legacy Surveys / D. Lang (Perimeter Institute)</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Astrocrab applies a display stretch and overlays the measured positions.</p>
+<h2 id="keep-a-point-answer">Keep a point answer</h2>
+<p>With an object selected, press <strong>Q</strong> to ask about its position. The inspector distinguishes the position you clicked from the measured centre. Expand <strong>Details</strong> under each record to see the available values. A star with a known proper motion and epoch may have two positions. One is the catalogue entry, the other is the position used for the match. The band, brightness and redshift belong to their individual catalogue records.</p>
+<p><strong>Save answer</strong> keeps the full identification as JSON. <strong>HTML</strong> and <strong>Markdown</strong> write reports for reading. These files can contain local paths. Review them before sharing. <strong>Save evidence</strong> in Field keeps a smaller selection with its measurements, matches and coverage.</p>
+<p>To return later, open the exact FITS used for the query. If the run fitted a new plate, this is <code>solved.fits</code>. In <strong>Field</strong>, choose <strong>Setup</strong> if you are looking at results, then <strong>Open saved</strong>. Drop <code>field.json</code> in the field slot and the saved answer in the point slot. Either report also works alone. Click <strong>Open locally</strong>. A point answer selects the matching detection or marks the verified position. Press <strong>G</strong> to return to the whole field.</p>
+<p>The equivalent terminal commands work from the directory containing the files.</p>
+<pre><code class="language-sh">astrocrab view solved.fits <span class="flag">--field-report</span> field.json <span class="flag">--identify</span> solved.answer.json <span class="flag">--offline</span>
+astrocrab view solved.fits <span class="flag">--field-report</span> field.json <span class="flag">--identify</span> solved.answer.json \
+  <span class="flag">--offline</span> <span class="flag">--no-open</span> <span class="flag">-o</span> annotated.html
+</code></pre>
+<p>For a transient, <a href="host.html">host</a> can review the galaxy coverage of the saved answer locally. A nearby galaxy alone cannot establish a physical association.</p>
+<h2 id="check-the-same-position-in-another-image">Check the same position in another image</h2>
+<p>With a candidate selected, choose <strong>Check other exposures</strong> and drop a FITS with a WCS into <strong>Compare</strong>. Inspect the reference peak and the aperture separately. A negative flux is possible. <strong>Shallow</strong> means that the local background can hide a source this bright. Follow the <a href="view.html#reproduce-a-two-night-example">two-night exercise</a> for a calibrated example with 169 detections.</p>
+<h2 id="keep-the-evidence">Keep the evidence</h2>
+<p>Each run uses a new folder. Look for <code>analysis.json</code> (inputs, commands and warnings), <code>field.json</code> (measurements, coverage and records) and <code>pairs.csv</code> (the long table). A new plate solution also writes <code>solved.fits</code> and <code>solution.json</code>. A header check writes <code>verification.json</code>. Some workflows reuse a saved cone and reference stars. Cancelling leaves the displayed input intact.</p>
+<p>The same steps in the CLI let you inspect each intermediate result. Use unused output paths.</p>
+<pre><code class="language-sh">astrocrab solve target.fits <span class="flag">--catalogue</span> atlas.csv <span class="flag">--offline</span> \
+  <span class="flag">--output</span> solved.fits <span class="flag">--report</span> solution.json
+astrocrab field solved.fits <span class="flag">--solution</span> solution.json <span class="flag">--offline</span> \
+  <span class="flag">--catalogue</span> atlas.csv <span class="flag">--catalogue</span> infrared.csv <span class="flag">--catalogue</span> blue.csv \
+  <span class="flag">--report</span> field.json <span class="flag">--csv</span> pairs.csv
+astrocrab view solved.fits <span class="flag">--field-report</span> field.json <span class="flag">--offline</span>
+astrocrab view solved.fits <span class="flag">--field-report</span> field.json <span class="flag">--no-open</span> <span class="flag">-o</span> review.html
+</code></pre>
+<p>Reopen the image used for matching, including any newly written sky coordinates. The viewer checks the file hash, HDU, plane, measurements and associations before showing the overlay. Avoid changing a list, report or image mid-run.</p>
+<p>A small residual measures agreement with the chosen reference. A shared bias, poor fit near the detector edge or an unmodelled proper motion can still shift the sky position. Read <a href="solve.html">plate fitting</a>, <a href="field.html">catalogue matching</a> and <a href="doctor.html">the image checks</a> for the numerical limits.</p>
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

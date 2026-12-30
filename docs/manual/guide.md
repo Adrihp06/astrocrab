@@ -5,7 +5,7 @@ listed in [configuration and errors](operations.html#exit-codes).
 
 Image credit: [Legacy Surveys / D. Lang (Perimeter Institute)](https://www.legacysurvey.org/acknowledgment/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). `sky.fits` is cut to 256 × 256 pixels from Legacy Surveys DR10, band r, and is otherwise unmodified. Any grey-level stretch, circle or label shown in a viewer or picture is added by Astrocrab, not part of the image.
 
-To practice with several exposures without network access, use the [five-frame lesson](night.html).
+To practice with several exposures without network access, use the [five-frame lesson](night.html). To start with a missing or incorrect WCS, [solve a field](field-guide.html).
 
 ## 1. Install and check
 
@@ -69,6 +69,8 @@ This writes one local HTML page with the image and the detections. The page make
 [saved example](view-example.html) of this very image. With a build that has the desktop window, `astrocrab view sky.fits` opens
 the [desktop viewer](desktop.html) instead. The page marks nothing at first: use **Marks** to show layers, zoom with `+`, `-`, and
 choose a source by name or by click. Clicking never decides for you when several sources are near.
+
+With two WCS images, add `--overlay reference.fits` to the view command. Select a detection and read **Other exposures**. The [worked example](view.html#reproduce-a-two-night-example) shows how a missing peak can still have a measurable flux.
 
 ## 6. Identify one source
 

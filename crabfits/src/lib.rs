@@ -172,7 +172,8 @@ impl<S: ReadAt> Fits<S> {
         Table::new(&self.source, self.threads, &p.header, p.start, p.bytes, ascii)
     }
 
-    /// How the pixels of a part map to the sky. What is missing in its header is taken from the first one.
+    /// How the pixels of a part map to the sky. Extensions can inherit the
+    /// primary WCS unless they specify `INHERIT = F`. See [Header::with_primary].
     pub fn sky(&self, i: usize) -> Result<Sky> {
         let p = self.part(i)?;
         if i == 0 { Sky::new(&p.header) } else { Sky::new(&p.header.with_primary(&self.parts[0].header)) }
@@ -186,6 +187,13 @@ impl<S: ReadAt> Fits<S> {
 }
 
 impl Part {
+    /// Byte offset of the HDU data in the uncompressed FITS stream.
+    /// For a tile-compressed image this points to the binary table, not a pixel.
+    /// An empty HDU has zero bytes at this offset.
+    pub fn data_offset(&self) -> u64 {
+        self.start
+    }
+
     fn end(&self) -> u64 {
         self.start + self.bytes.next_multiple_of(BLOCK as u64)
     }

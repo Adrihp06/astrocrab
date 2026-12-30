@@ -388,7 +388,7 @@ pub fn stars(
         c.measured(m).say(
             Status::Ok,
             format!(
-                "{} (star candidates; the astrometry check compares them with catalogued stars)",
+                "{} (star candidates compared with catalogue positions in the astrometry check)",
                 n(good.len(), "usable compact source")
             ),
         ),

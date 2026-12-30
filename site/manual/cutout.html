@@ -9,7 +9,7 @@
 <nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
 <a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
 <a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
-<div class="layout"><aside><strong>On this page</strong><a href="#reading-the-picture">Reading the picture</a><a href="#sources-and-reuse">Sources and reuse</a><a href="#checks-on-public-images-2026-12-25">Checks on public images, 2026-12-25</a></aside><main id="content"><p class="edition">Astrocrab 0.7.0</p><h1>Cutouts</h1>
+<div class="layout"><aside><strong>On this page</strong><a href="#reading-the-picture">Reading the picture</a><a href="#sources-and-reuse">Sources and reuse</a><a href="#checks-on-public-images-2026-12-25">Checks on public images, 2026-12-25</a></aside><main id="content"><p class="edition">Astrocrab 0.7.12</p><h1>Cutouts</h1>
 <p>Compare a detection in a FITS image with the same patch of sky in a public survey.</p>
 <pre><code class="language-sh">astrocrab cutout ztf.fits 175.9574139 -0.0264322 <span class="flag">--size</span> 120 <span class="flag">-o</span> check.png
 </code></pre>
@@ -27,7 +27,12 @@ Existing PNGs with the same names are replaced. Use <code>--no-survey</code> for
 <p>North is up, east left. The green marks surround the position. Each side has its own contrast. <strong>Red stripes mean missing
 data.</strong> A hole at the centre gets a warning, even when the rest of the survey is present. A position outside the local image
 is an error before any request. In a list the command reports that row and continues. It uses the first image part
-whose sky coordinates contain the point and the first plane there. It does not join adjacent chips.</p>
+whose sky coordinates contain the point and the first plane there. It does not join adjacent chips.
+Choose an explicit HDU with <code>--part</code> (from zero) and a cube plane with <code>--plane</code> (from one, axis 3 varying fastest).
+For example, to extract the third plane of HDU 1 without a survey request, run</p>
+<pre><code class="language-sh">astrocrab cutout cube.fits 170 20 <span class="flag">--part</span> 1 <span class="flag">--plane</span> 3 <span class="flag">--threads</span> 2 <span class="flag">--no-survey</span> <span class="flag">-o</span> slice.png
+</code></pre>
+<p>The thread count applies to FITS decoding and defaults to one.</p>
 <p>The survey may have data, lack coverage, or fail. A failure is reported even if a fallback works. Exit 3 means at least
 one comparison was unresolved because a service failed. Confirmed lack of coverage exits 0, as does a successful comparison.
 Exit 1 indicates an input, processing or output error. A gap or a masked pixel cannot tell us whether the telescope ever

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inspect fine detail — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><aside><strong>On this page</strong><a href="#preview-a-region">Preview a region</a><a href="#start-with-a-mask">Start with a mask</a><a href="#estimate-a-width-from-the-field">Estimate a width from the field</a><a href="#try-a-measured-blur">Try a measured blur</a><a href="#controls">Controls</a><a href="#keep-the-evidence">Keep the evidence</a></aside><main id="content"><p class="edition">Astrocrab 0.7.12</p><h1>Inspect fine detail</h1>
+<p><code>astrocrab restore</code> makes a separate FITS file with a filtered display in HDU 0 and the unfiltered input values in HDU 1. Check the original before interpreting any feature. A sharper edge can come from the filter itself.</p>
+<h2 id="preview-a-region">Preview a region</h2>
+<p>On the desktop, open a FITS image, zoom into the object and choose <strong>Process → Detail</strong>. Choose <strong>Unsharp mask</strong> or <strong>Richardson-Lucy</strong>, adjust the width in input pixels and click <strong>Preview centre</strong>. Toggle <strong>Show preview</strong> to compare the same patch with the input. Pan to another region and request a new preview to inspect it. Changing a filter parameter clears the old preview. <strong>Save full frame</strong> creates a new file. Use <strong>Open result</strong> and the HDU menu to switch between <strong>Filtered</strong> and <strong>Unfiltered</strong> at the same position.</p>
+<p>A preview only changes the display. Pixel readings, source marks and measurements refer to the open input. The preview includes a margin around the patch. Very large margins are refused. Reduce the width or iteration limit if the preview exceeds six million working pixels.</p>
+<h2 id="start-with-a-mask">Start with a mask</h2>
+<p>Try this on <code>field.fits</code> produced by the <a href="stack.html">five-exposure stack</a>.</p>
+<pre><code class="language-sh">astrocrab restore field.fits <span class="flag">--method</span> unsharp <span class="flag">--fwhm</span> 3 <span class="flag">--amount</span> 0.6 <span class="flag">-o</span> visible.fits
+astrocrab view visible.fits <span class="flag">--offline</span>
+astrocrab view visible.fits <span class="flag">--part</span> 1 <span class="flag">--offline</span>
+</code></pre>
+<p>The mask subtracts a Gaussian-smoothed copy, shrinks the residual towards zero by the noise threshold and adds a fraction of what remains to the input. Start with a small <strong>Amount</strong> and inspect star cores and empty sky as well as the object. If a dark border appears, reduce the amount. An unsharp mask can create negative values.</p>
+<h2 id="estimate-a-width-from-the-field">Estimate a width from the field</h2>
+<pre><code class="language-sh">astrocrab restore field.fits <span class="flag">--method</span> rl <span class="flag">--fwhm</span> auto <span class="flag">--iterations</span> 4 <span class="flag">-o</span> inspect.fits <span class="flag">--json</span>
+</code></pre>
+<p>Select <strong>Measure stellar PSF</strong> in the desktop detail panel for the same estimate. The program measures half-height crossings along both detector axes for isolated peaks at least twelve noise sigmas above the local sky. It discards saturated, blended, truncated and strongly elongated profiles, then uses a robust median of at least three consistent widths. Check <code>estimated_psf.stars</code>, <code>fwhm_px</code> and <code>scatter_px</code>. The measured width sets a circular Gaussian approximation. It does not fit non-Gaussian wings or spatial variation. A single planet cannot calibrate the stellar PSF. Use an independently measured width if the fit fails.</p>
+<h2 id="try-a-measured-blur">Try a measured blur</h2>
+<p>For <a href="https://scikit-image.org/docs/stable/auto_examples/filters/plot_deconvolution.html">Richardson–Lucy deconvolution</a>, estimate the full width at half maximum (FWHM) from isolated unsaturated stars in the same image. Use the same filter and focus. A planetary disk or a resolved moon is a poor proxy for a point source. The example uses an illustrative three-pixel Gaussian.</p>
+<pre><code class="language-sh">astrocrab restore field.fits <span class="flag">--method</span> rl <span class="flag">--fwhm</span> 3 <span class="flag">--iterations</span> 4 <span class="flag">--json</span> <span class="flag">-o</span> detail.fits
+astrocrab view detail.fits <span class="flag">--offline</span> <span class="flag">--center</span> 105,105 <span class="flag">--zoom</span> 4
+</code></pre>
+<p>Each iteration compares the observed positive signal with a blurred prediction and propagates the damped residual back through the same Gaussian. The algorithm accounts for finite support along the edges and by missing samples. It preserves samples at or below the sky pedestal. It can stop early if all residuals are within the noise threshold. A single symmetric Gaussian cannot reproduce a changing or asymmetric instrumental response. Excessive iterations, saturation or a wrong width can produce bright rings, dark halos and convincing false structure.</p>
+<h2 id="controls">Controls</h2>
+<div aria-label="Inspect fine detail table 1" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--fwhm</code></td>
+<td>Required width, 0.5 to 64 input pixels. The Gaussian radius is twice this width rounded up.</td>
+</tr>
+<tr>
+<td><code>--amount</code></td>
+<td>Mask strength from 0 to 3, default 0.75. For RL, blend from the original (0) to the iteration result (1, default).</td>
+</tr>
+<tr>
+<td><code>--iterations</code></td>
+<td>RL only, from 1 to 50. Default 6. Start low.</td>
+</tr>
+<tr>
+<td><code>--noise</code></td>
+<td>Non-negative noise sigma in image units. The automatic estimate uses neighbouring pixel differences. After interpolation, measure a representative blank patch yourself.</td>
+</tr>
+<tr>
+<td><code>--damping</code></td>
+<td>Soft threshold in units of noise sigma, 0 to 10. Default 2. Zero noise or zero damping disables protection.</td>
+</tr>
+<tr>
+<td><code>--background</code></td>
+<td>RL sky level. The default uses a sampled median. Set it explicitly if the target fills most of the image.</td>
+</tr>
+<tr>
+<td><code>--region X,Y,W,H</code></td>
+<td>Return only this rectangle, starting at its one-based lower-left FITS pixel. The operation reads the plane and uses neighbouring pixels beyond the requested rectangle.</td>
+</tr>
+<tr>
+<td><code>--part</code>, <code>--plane</code></td>
+<td>Zero-based HDU and one-based plane. The default is the first suitable image, plane 1.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="keep-the-evidence">Keep the evidence</h2>
+<p>The primary HDU is labelled <code>DISPLAY</code>. HDU 1 is labelled <code>ORIGINAL</code> and contains the corresponding pre-filter values converted to float32 physical units. Keep the original file for its full precision and header. Invalid input samples stay invalid. A cropped output records its origin in <code>ACX0</code> and <code>ACY0</code> and adjusts a supported WCS. The file records the input SHA-256, method, parameters and warnings. The optional JSON summary includes the output path.</p>
+<pre><code class="language-sh">astrocrab detect detail.fits <span class="flag">--part</span> 1
+astrocrab view detail.fits <span class="flag">--part</span> 1 <span class="flag">--offline</span> <span class="flag">--no-open</span> <span class="flag">-o</span> original.html
+</code></pre>
+<p>The viewer labels the filtered plane and suppresses source measurements on it. Use the original exposures for precision work. A candidate visible only after sharpening needs independent evidence. Save outputs under fresh, uncompressed FITS names. All processing is local.</p>
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

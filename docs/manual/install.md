@@ -1,6 +1,6 @@
 ## Choose a build
 
-The fastest route is a [prebuilt archive](../index.html#start). No compiler or Python is needed. There are seven archives for tag `v0.7.0`.
+The fastest route is a [prebuilt archive](../index.html#start). No compiler or Python is needed. There are seven archives for tag `v0.7.12`.
 They hold the executable, README and licence in a named directory.
 
 | Archive | Window of `astrocrab view` | For |
@@ -10,7 +10,7 @@ They hold the executable, README and licence in a named directory.
 | `astrocrab-x86_64-pc-windows-msvc.zip` | yes | Windows x86_64 |
 | `astrocrab-x86_64-unknown-linux-musl.tar.gz`, `astrocrab-aarch64-unknown-linux-musl.tar.gz` | no | Terminals and servers, static, and the HTML page of `view` |
 
-The executables are not signed. Downloaded with `curl` as below they run directly. Downloaded in a browser, macOS Gatekeeper and Windows SmartScreen may ask you to confirm the first run; check the SHA256 sum first.
+These executables are unsigned. Check the SHA256 sum before opening them. macOS Gatekeeper and Windows SmartScreen may ask for confirmation on first use.
 
 A build without a window still has every command, and `astrocrab view` writes a local HTML page. On Linux the window loads libX11, xkbcommon and OpenGL (or EGL) when it runs, so the static musl build cannot show one. See [the desktop viewer](desktop.html).
 
@@ -32,7 +32,7 @@ build without a window. Review any existing executable at the destination before
     Darwin-arm64-*) target=aarch64-apple-darwin ;;
     *) echo "No archive for this platform" >&2; exit 1 ;;
   esac
-  base=https://github.com/Adrihp06/astrocrab/releases/download/v0.7.0
+  base=https://github.com/Adrihp06/astrocrab/releases/download/v0.7.12
   file=astrocrab-$target.tar.gz
   curl -fLO "$base/$file"
   curl -fLO "$base/SHA256SUMS"
@@ -61,7 +61,7 @@ Use PowerShell in a new directory. This keeps the program in the extracted folde
 
 ```powershell
 $ErrorActionPreference = 'Stop'
-$base = 'https://github.com/Adrihp06/astrocrab/releases/download/v0.7.0'
+$base = 'https://github.com/Adrihp06/astrocrab/releases/download/v0.7.12'
 $folder = 'astrocrab-x86_64-pc-windows-msvc'
 $file = "$folder.zip"
 Invoke-WebRequest "$base/$file" -OutFile $file
@@ -79,13 +79,13 @@ astrocrab --version
 With current stable Rust and Cargo, Git, a C/C++ toolchain and a working linker, run the pinned command below. Use build-essential on Debian, Xcode Command Line Tools on macOS or MSVC Build Tools and Windows SDK on Windows. Some native dependency builds may need CMake. SQLite is bundled. The first compilation downloads dependencies and takes longer than extracting an archive.
 
 ```sh
-cargo install --git https://github.com/Adrihp06/astrocrab --tag v0.7.0 --locked --features desktop astrocrab
+cargo install --git https://github.com/Adrihp06/astrocrab --tag v0.7.12 --locked --features desktop astrocrab
 ```
 
 That builds the desktop version, with the window of `astrocrab view`. On Debian and Ubuntu it needs `pkg-config`, `libxkbcommon-dev`, `libwayland-dev`, `libx11-dev`, `libxcursor-dev`, `libxi-dev`, `libxrandr-dev`, `libgl1-mesa-dev` and `libegl1-mesa-dev`. For terminals and servers, leave the feature out. Do not mix the two commands.
 
 ```sh
-cargo install --git https://github.com/Adrihp06/astrocrab --tag v0.7.0 --locked astrocrab
+cargo install --git https://github.com/Adrihp06/astrocrab --tag v0.7.12 --locked astrocrab
 ```
 
 Cargo normally puts the binary in `~/.cargo/bin`. No package named astrocrab was available from the crates.io sparse index, npm or PyPI in the 25 December 2026 check. Use the linked repository and verify the tag.
@@ -98,13 +98,15 @@ Remove the extracted binary or run `cargo uninstall astrocrab` for a Cargo insta
 
 ## Build a checkout
 
-From the repository root, confirm the revision you intend to run, then build. Add `--features desktop` for the viewer window.
+Both builds can create a [two-night comparison page](view.html#reproduce-a-two-night-example). Select the desktop build for interactive layer loading and selection export.
+
+Start at the root of the source tree and build without replacing your installed CLI. In a Git checkout you can confirm the revision with `git rev-parse --short HEAD`. On a Mac, install the Rust toolchain and Xcode Command Line Tools first. The initial build needs any dependencies that are missing from the Cargo cache.
 
 ```sh
-git rev-parse --short HEAD
 cargo build --release --locked -p astrocrab                      # terminal and server
 cargo build --release --locked -p astrocrab --features desktop   # with the window
-./target/release/astrocrab --help
+./target/release/astrocrab --version
+./target/release/astrocrab view site/sky.fits --window --offline
 ```
 
-On Windows use `.\target\release\astrocrab.exe`. See [development](engineering.html) for the test matrix.
+The last command requires the desktop build. On Windows use `.\target\release\astrocrab.exe`. See [development](engineering.html) for the test matrix.

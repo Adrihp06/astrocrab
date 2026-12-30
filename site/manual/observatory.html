@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review a night — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><aside><strong>On this page</strong><a href="#inspect-the-evidence">Inspect the evidence</a><a href="#follow-one-object">Follow one object</a><a href="#save-a-decision-or-a-report">Save a decision or a report</a><a href="#reproduce-the-practice-run">Reproduce the practice run</a></aside><main id="content"><p class="edition">Astrocrab 0.7.12</p><h1>Review a night</h1>
+<p>Use a desktop build and a folder of calibrated FITS exposures of one field. You need a celestial WCS for each image, individual UTC times and exposure lengths for repeat checks, and changes of pointing to test for detector defects.</p>
+<pre><code class="language-sh">astrocrab view night/ <span class="flag">--window</span> <span class="flag">--offline</span>
+astrocrab view night/ <span class="flag">--window</span> <span class="flag">--offline</span> <span class="flag">--catalogue</span> catalogue.csv
+</code></pre>
+<p>Open <strong>Observatory</strong> in the header or press <strong>O</strong>. Enter a local catalogue path or drop the table into the window. A CSV with <code>ra,dec,name</code> in degrees works, as do the local formats in <a href="annotate.html">annotate</a>. The path from <code>--catalogue</code> is filled in for you. Leave it empty to inspect repeats and motion without checking a catalogue.</p>
+<p>Press <strong>Scan exposures</strong>. The window runs <a href="investigate.html">investigate</a> locally across the files opened by the viewer, in filename order, using the active HDU and plane for all files. The initial minimum S/N is 5, with at least three connected pixels. The automatic match radius is 1.5 times the median pixel scale. A supplied <code>--threshold</code> or <code>--match-radius</code> sets the corresponding initial control. Reopen the folder after adding or replacing exposures.</p>
+<p>Observatory makes no catalogue requests. Q is disabled while it is open. The rest of the <a href="series.html">viewer</a> keeps its normal query policy. Use <code>--offline</code> to disable live queries throughout the window. Esc cancels an active analysis. With no analysis or blink running, Esc returns to the inspector.</p>
+<h2 id="inspect-the-evidence">Inspect the evidence</h2>
+<p>To inspect a candidate outside the night scan, open its FITS and add the references in <strong>Compare</strong>. The <a href="view.html#local-depth-and-evidence">local 5σ estimate</a> helps distinguish a shallow exposure from one worth checking for a change. The viewer grades do not alter the night report.</p>
+<p>The first nonempty queue opens, starting with <strong>For review</strong>. Use the queue menu, left and right arrows, or click a position in the current queue. The orange number belongs to this scan. Click the number in the panel to centre the target again. Page Up and Page Down switch files. A click on an exposure row jumps to that exposure, even when some files were skipped.</p>
+<div aria-label="Review a night table 1" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Queue</th>
+<th>Interpretation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>For review (V)</td>
+<td>Clean, dithered repeats with a local lookup and no counterpart, using the same checks as <code>investigate --review</code></td>
+</tr>
+<tr>
+<td>No local match</td>
+<td>Positions with no entry in the supplied table, including single detections and possible artefacts</td>
+</tr>
+<tr>
+<td>Repeats</td>
+<td>Clean repeated positions, including those near a catalogue entry</td>
+</tr>
+<tr>
+<td>Motion (M)</td>
+<td>Positions with nearby track detections, including ambiguous associations</td>
+</tr>
+<tr>
+<td>All positions</td>
+<td>The complete scan, including flagged, unchecked and ambiguous positions</td>
+</tr>
+<tr>
+<td>Saved / Drafts</td>
+<td>Decisions already saved / edits held in the window</td>
+</tr>
+</tbody>
+</table></div>
+<p>The <strong>Marks</strong> menu has separate settings for Observatory. D shows the scan detections near the seed on the active exposure, C shows the scan catalogue neighbours as green diamonds and L shows their labels. The inspector's layers return when you close Observatory. During a blink the markers disappear on the reference frame.</p>
+<p><strong>Evidence</strong> shows the local associations, per-exposure states and S/N. Hover over an exposure for detector coordinates, width and flags. Open <strong>Scan details and limits</strong> to check rejected inputs, exposure exclusions and incomplete lookups. The clean count uses eligible exposures only. Shared pixels, repeated identifiers, overlapping times and suspected shared noise can exclude a frame. Incoming WCS errors can bias every association. Verify registration and calibration with <a href="doctor.html">doctor</a>.</p>
+<p>A missing entry is relative to the supplied data. Local tables can be incomplete, shallow, out of date or in another passband. A positional coincidence can also hide a transient. No queue or decision establishes novelty.</p>
+<h2 id="follow-one-object">Follow one object</h2>
+<ul>
+<li><strong>Light curve</strong> runs <a href="photometry.html">photometry</a>. Set the aperture radius in original pixels and press <strong>Measure</strong>. Orange marks the aperture and cyan the sky annulus. The chart uses actual elapsed UTC and plots eligible measurements with uncertainties when available. Click a point to open its image. Check <strong>Measurements and flags</strong> for missing, flagged or excluded points. Signed flux is in the image units. Varying exposure lengths and atmospheric transparency can change it.</li>
+<li>For relative flux, type or drop a comparison-star table in <strong>Light curve</strong> and measure again. Each instrument, passband and pixel unit has its own set. Relative flux divides the target flux by the comparison sum and then by the median ratio. Unknown filters, unreliable comparison stars or suspect target apertures can leave the relative series empty. Measurements hold the original sky position fixed, including for a moving candidate.</li>
+<li><strong>Reference</strong> accepts a local FITS file. Choose an earlier, independent exposure of the same field in the same band. Select its HDU and plane if needed, then compare against the open exposure. The two 65 × 65 finder charts show science on the left and reference on the right, with north up and east left. Each uses its own display stretch and nearest pixels through the header WCS. The <a href="compare.html">comparison</a> independently registers the stars, matches the PSF and subtracts the reference. Listed residuals within the scan radius are shown with their sign, significance and flags. Positive means brighter in the science image. Inspect warnings and rejected subtractions. A missing residual can reflect masks, depth or poor overlap.</li>
+<li><strong>Motion</strong> projects measured track members through the open image's WCS. Cyan numbers identify exposures. Select a row to follow the orange marker. The screen needs four detections when four eligible dates exist, otherwise three. It tests linear tracks up to 1800 arcseconds per hour. Check the fit scatter. When tracks cross, several detections compete, the seed is stationary or the fit is ambiguous, the marker stays at the seed. The report lists nearby track IDs without assigning a trajectory. A slow or curved path can be missed. Verify the <a href="moving.html">motion</a> and any proposed identity separately.</li>
+</ul>
+<h2 id="save-a-decision-or-a-report">Save a decision or a report</h2>
+<p>Pick a classification, add a note of up to 4096 characters and press <strong>Save decision</strong>. <strong>Dismiss</strong> records a dismissal with the current note. Both leave the object available for inspection. Unsaved drafts survive navigation in this window. Use <strong>Undo</strong> to return to the last saved value. Re-running the same scan restores drafts to the same objects. For a different scan, first save or undo those drafts. Closing the window loses drafts.</p>
+<p>If another window saves a different object, your save proceeds with a new file number. If it changes the same decision, compare the latest text with your draft. Choose <strong>Save my draft</strong> to add your version or <strong>Undo</strong> to accept theirs.</p>
+<p>Each save creates a new <code>astrocrab-…-NNNNNNNN.review.json</code> in the working directory. Scan again from the same directory to restore decisions. The scan identity includes file names in order, FITS and catalogue SHA-256 values, HDU, plane, analysis controls, UTC and exposure provenance including decoded-pixel hashes. The reader also checks the position, object number, state and record checksum. It ignores damaged or unrelated records and keeps the latest valid decision for each position. Checksums guard against accidental changes. They do not authenticate the reviewer. The files are independent of Ctrl+S viewer sessions.</p>
+<p><strong>Export HTML</strong> creates a separate, self-contained scientific report for the current object. It includes the decision and its saved or draft status, coordinates, detection history, catalogue and motion checks, exposure hashes and exclusions, and a JSON data section. It also includes the last measured curve and comparison for this object if available. <strong>Export before changing objects or repeating an analysis</strong> to keep those optional results. Only the decision and note reload on a subsequent scan. Review file names, catalogue details, notes and images before sharing. Neither saving nor exporting replaces an existing file. If you cancel a new measurement or comparison, or it fails, the panel and report identify the previous result and keep its settings.</p>
+<p>Reviews and reports appear under their final names only after all bytes are written. Use a writable working directory with hard link support. If your share or removable drive lacks that support, start Astrocrab in a local folder and open the exposure folder by path.</p>
+<p>The window checks all scan hashes, including the catalogue and other exposures, before and after each measurement or comparison and again before writing. If a file changed, reopen the data and repeat the scan. Use a fully loaded science image below 32 million pixels per plane. Decompress external gzip streams that expand beyond 128 MiB. A child report over 64 MiB or a file list longer than the operating system accepts requires a smaller set. Large analyses can use substantial memory.</p>
+<h2 id="reproduce-the-practice-run">Reproduce the practice run</h2>
+<p>Unpack <a href="../examples/night.zip">night.zip</a> and start in <code>practice/</code>. The five exposures, times and objects are synthetic. Keep the exercise offline.</p>
+<ol>
+<li>Open <code>astrocrab view night/ --window --offline --catalogue catalogue.csv</code>. Press O and scan. The default controls give one position for review near RA 150°, Dec +2°.</li>
+<li>Measure with <code>comparison.csv</code> and a radius of 5 px. Relative flux is about 1.015, 1.000, 1.007, 0.752 and 0.754.</li>
+<li>Click the fourth point, compare against <code>night/01.fits</code> and inspect the negative residual and subtraction warnings. Save your note and export the object report.</li>
+<li>Press M. The moving spot travels about 480 arcseconds per hour. Select its second exposure and compare the marker to the cyan path. Rescan to verify that the saved decision remains with the first object.</li>
+</ol>
+<p>On a private Linux X11 display with no window manager, a 24-bit screen at least 1600 × 1000, scaling 1, xdotool, xwd and Pillow, run the interaction check with a fresh output directory.</p>
+<pre><code class="language-sh">python3 scripts/science/observatory_window.py target/debug/astrocrab check-observatory
+</code></pre>
+<p>The check drives two desktop windows and reads their output. It verifies the projected track, scan layers, retained results after a failed retry and recovery of conflicting decisions. It also checks that changing a test catalogue or another exposure blocks comparison and that the original input hashes are unchanged.</p>
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

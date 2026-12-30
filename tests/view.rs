@@ -305,6 +305,32 @@ fn report(dir: &Path, name: &str, pixel: (&str, &str)) -> PathBuf {
 }
 
 #[test]
+fn point_reports_rebuild_coverage_without_importing_the_saved_galaxy() {
+    let dir = scratch("report-coverage");
+    let rep = report(&dir, "d6.json", ("50", "35"));
+    let mut doc: Value = serde_json::from_slice(&std::fs::read(&rep).unwrap()).unwrap();
+    // Contradict the old report label with a cone crossing a survey boundary.
+    doc["analysis"]["host_coverage"] = "Pretend this is certain".into();
+    let answer = &mut doc["sky"]["outcome"];
+    answer["sources"] = serde_json::json!([
+        {"source":"sga","status":"match","inside_footprint":false,"coverage_known":true},
+        {"source":"pgc","status":"match","coverage_known":false}
+    ]);
+    answer["host"] = serde_json::json!({"name":"Synthetic galaxy", "merged_from":[
+        {"redshift":0.07}, {"redshift":0.08}
+    ]});
+    std::fs::write(&rep, serde_json::to_vec(&doc).unwrap()).unwrap();
+    let out = dir.join("p.html");
+    ok(&[SKY, "--identify", rep.to_str().unwrap(), "-o", out.to_str().unwrap()]);
+    let (page, d) = page(&out);
+    let joined = &mark(&d, "d6")["reports"][0];
+    let coverage = joined["galaxy_coverage"].as_str().unwrap();
+    assert!(coverage.contains("SGA outside footprint") && coverage.contains("PGC answered, footprint unknown"));
+    assert!(coverage.contains("different redshifts"));
+    assert!(!page.contains("Pretend this is certain") && !page.contains("Synthetic galaxy"));
+}
+
+#[test]
 fn a_saved_point_report_joins_its_detection_without_its_host_or_verdict() {
     let dir = scratch("report");
     let rep = report(&dir, "d6.json", ("50", "35"));
@@ -323,6 +349,7 @@ fn a_saved_point_report_joins_its_detection_without_its_host_or_verdict() {
     assert!(rows.iter().filter(|x| x["src"] == "ned").count() >= 2, "two NED records stay two");
     assert!(r["svc"].as_array().unwrap().iter().any(|s| s["src"] == "simbad" && s["class"] == "no_answer"));
     assert!(r["coverage"]["no_answer"].as_u64().unwrap() >= 1);
+    assert!(r["galaxy_coverage"].as_str().unwrap().contains("Local depth unknown"));
     // Nothing of the question that it answered is taken
     let text = r.to_string();
     for inherited in ["host", "verdict", "identified", "possible_hosts", "groups", "aliases", "measurement"] {
@@ -545,7 +572,65 @@ fn an_image_with_no_place_in_the_sky_is_shown_in_pixels_and_claims_nothing_about
 }
 
 #[test]
-fn a_large_image_is_shown_in_blocks_and_keeps_the_positions_of_its_pixels() {
+fn the_display_never_changes_the_measurements_or_physical_values() {
+    let dir = scratch("stretch");
+    let out = dir.join("stretch.html");
+    let generate = |flags: &[&str]| {
+        ok(&[&[SKY, "-o", out.to_str().unwrap(), "--offline", "--threads", "1"][..], flags].concat());
+        page(&out).1
+    };
+    let default = generate(&[]);
+    let background = generate(&["--contrast", "0.5"]);
+    assert_eq!(background["display"]["stretch"], "ZScale");
+    assert_eq!(background["display"]["contrast"], 0.5);
+    let z = &background["display"]["limits"];
+    assert!(z[0].as_f64().unwrap() < z[1].as_f64().unwrap());
+    assert_eq!(default["picture"]["bin"], 1);
+    let levels = generate(&["--limits", "-1,1", "--center", "50.263,34.660", "--zoom", "3.65"]);
+    assert_eq!(levels["display"]["stretch"], "Linear");
+    assert_eq!(levels["display"]["limits"], serde_json::json!([-1.0, 1.0]));
+    assert_eq!(levels["display"]["center"], serde_json::json!([50.263, 34.66]));
+    assert_eq!(levels["display"]["zoom"], 3.65);
+    assert_ne!(levels["picture"]["png"], background["picture"]["png"]);
+    let full = generate(&["--stretch", "minmax"]);
+    let span = full["display"]["limits"].as_array().unwrap();
+    assert!(span[0].as_f64().unwrap() <= z[0].as_f64().unwrap());
+    assert!(span[1].as_f64().unwrap() >= z[1].as_f64().unwrap());
+    for d in [background, levels, full, generate(&["--stretch", "log"]), generate(&["--stretch", "asinh"])] {
+        for key in ["marks", "values", "command", "detections", "counts", "grid"] {
+            assert_eq!(d[key], default[key], "{key}");
+        }
+    }
+}
+
+#[test]
+fn invalid_stretches_and_positions_are_refused_before_writing() {
+    let file = scratch("bad-scale").join("no.html");
+    for flags in [
+        vec!["--contrast", "0"],
+        vec!["--contrast", "11"],
+        vec!["--zoom", "NaN"],
+        vec!["--zoom", "0"],
+        vec!["--zoom", "129"],
+        vec!["--limits", "10,10"],
+        vec!["--limits", "5,4"],
+        vec!["--limits", "-inf,5"],
+        vec!["--limits", "1,5", "--stretch", "zscale"],
+        vec!["--contrast", "1", "--stretch", "linear"],
+        vec!["--center", "0,1"],
+        vec!["--center", "3,257"],
+        vec!["--center", "NaN,5"],
+    ] {
+        let r = view(&[&[SKY, "-o", file.to_str().unwrap()][..], flags.as_slice()].concat());
+        assert!(
+            !r.status.success() && !file.exists() && !String::from_utf8_lossy(&r.stderr).contains("panicked"),
+            "{flags:?}"
+        );
+    }
+}
+
+#[test]
+fn explicit_binning_changes_the_picture_only() {
     let dir = scratch("blocks");
     let out = dir.join("p.html");
     ok(&[SKY, "--bin", "2", "-o", out.to_str().unwrap()]);
@@ -708,4 +793,108 @@ fn a_coupled_sky_axis_is_pixel_only() {
     let (_, v) = page(&legacy);
     assert!(v["no_sky"].as_str().unwrap().contains("PC001004"));
     assert!(v["command"].is_null());
+}
+
+#[test]
+fn local_cutout_uses_the_viewers_hdu_and_plane() {
+    let dir = scratch("local-cutout");
+    let (path, file) = cube(&dir, false);
+    let png = dir.join("slice.png");
+    let run = |part: &str, plane: &str| {
+        command(&[
+            "cutout",
+            &path,
+            "170",
+            "20",
+            "--no-survey",
+            "--part",
+            part,
+            "--plane",
+            plane,
+            "--threads",
+            "2",
+            "--size",
+            "240",
+            "-o",
+            png.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap()
+    };
+    for (part, plane) in [("1", "0"), ("1", "5"), ("2", "1"), ("0", "1")] {
+        assert!(!run(part, plane).status.success());
+        assert!(!png.exists());
+    }
+    let render = |plane: &str| {
+        let r = run("1", plane);
+        assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+        let png = std::fs::read(&png).unwrap();
+        assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
+        let width = u32::from_be_bytes(png[16..20].try_into().unwrap()) as usize;
+        assert_eq!(width, 504, "one 480-pixel panel with two margins");
+        // Compare the local pixels. The caption identifies the plane and
+        // changes even when two slices contain exactly the same samples.
+        use std::io::Read;
+        let mut pixels = vec![0; (width * 3 + 1) * 500];
+        flate2::read::ZlibDecoder::new(&png[41..]).read_exact(&mut pixels).unwrap();
+        pixels
+    };
+    let first = render("1");
+    assert!(render("2") == first);
+    assert!(render("3") != first);
+    assert!(render("4") == first);
+    assert_eq!(std::fs::read(&path).unwrap(), file);
+}
+
+#[test]
+fn survey_layers_use_the_primary_grid_and_never_change_primary_measurements() {
+    let dir = scratch("multisurvey");
+    let fits = dir.join("Band & B.fits");
+    let html = dir.join("comparison.html");
+    let baseline = dir.join("primary.html");
+    let mut bytes = std::fs::read(SKY).unwrap();
+    // Offset by exactly 12 pixels on the primary grid.
+    let card = bytes.as_chunks_mut::<80>().0.iter_mut().find(|c| c.starts_with(b"CRPIX1  ")).unwrap();
+    card[10..30].copy_from_slice(b"               140.5");
+    std::fs::write(&fits, &bytes).unwrap();
+    ok(&[SKY, "--offline", "-o", baseline.to_str().unwrap()]);
+    ok(&[SKY, "--offline", "--overlay", fits.to_str().unwrap(), "--overlay", SKY, "-o", html.to_str().unwrap()]);
+    let (page_text, with) = page(&html);
+    let primary = page(&baseline).1;
+    for key in ["marks", "picture", "values", "sky", "detections", "file"] {
+        assert_eq!(with[key], primary[key], "{key}");
+    }
+    assert_eq!(with["overlays"][1]["picture"], primary["picture"]);
+    let first = &with["overlays"][0]["checks"];
+    assert_eq!(first["relation"], "Same pixels as A");
+    assert_eq!(with["overlays"][1]["checks"]["relation"], "Duplicate layer");
+    assert_eq!(first["rows"].as_array().unwrap().len(), 72);
+    assert_eq!(with["primary_photometry"]["rows"].as_array().unwrap().len(), 72);
+    for layer in with["overlays"].as_array().unwrap() {
+        let c = &layer["checks"];
+        assert_eq!(c["grades"].as_array().unwrap().len(), 72);
+        assert!(c["grades"].as_array().unwrap().iter().all(|g| g["label"] == "Excluded"));
+        assert!(c["rows"].as_array().unwrap().iter().any(|r| r["photometry"]["flux"].is_number()));
+    }
+    assert!(with["evidence"].as_array().unwrap().iter().all(|e| e["label"] == "Excluded"));
+    assert!(first["rows"].as_array().unwrap().iter().any(|r| r["state"] == "No coverage"));
+    assert_eq!(with["overlays"][0]["coverage"], 244. / 256.);
+    assert!(with["overlays"][0]["label"].as_str().unwrap().ends_with("Band & B.fits"));
+    assert!(!page_text.contains(dir.to_str().unwrap()));
+    assert!(err(&[SKY, "--overlay", fits.to_str().unwrap(), "-o", fits.to_str().unwrap()]).contains("FITS"));
+    assert_eq!(std::fs::read(&fits).unwrap(), bytes);
+}
+
+#[test]
+fn a_bad_layer_cannot_produce_a_misleading_comparison_or_overwrite_a_page() {
+    let dir = scratch("bad-layer");
+    let out = dir.join("review.html");
+    let dest = out.to_str().unwrap();
+    ok(&[SKY, "-o", dest]);
+    let original = std::fs::read(&out).unwrap();
+    let far = "crabfits/tests/samples/wise_sky.fits";
+    assert!(err(&[SKY, "--overlay", far, "-o", dest]).contains("overlap"));
+    assert!(err(&[SKY, "--survey", "legacy:y", "-o", dest]).contains("no band"));
+    assert_eq!(view(&[SKY, "--offline", "--survey", "legacy:g", "-o", dest]).status.code(), Some(2));
+    assert_eq!(std::fs::read(out).unwrap(), original);
 }

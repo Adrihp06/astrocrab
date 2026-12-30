@@ -12,6 +12,12 @@ Orange marks positive regions and cyan marks negative ones. Click a coloured pix
 
 Use the same zero-based `--part` and one-based `--plane` for analysis and viewing. The viewer checks the SHA-256 of the entire FITS file, dimensions, part, plane, coordinate ranges, areas and overlaps. A 64 MiB limit applies to imported reports. The viewer trusts the supplied measurements after these consistency checks. It does not open paths named inside the report. The HTML embeds the measurements and picture. Review them before sharing.
 
+## Limit growth on noisy backgrounds
+
+Use `astrocrab deep field.fits --conservative --map strict.fits` alongside the usual map. The starting absolute score rises from 3.875 to 4.5 unless you set `--threshold`. If a core peaks less than one score unit above the chosen threshold, growth stops after at most four steps and requires an absolute score of at least 2.5. Stricter `--grow` and `--grow-to` limits still apply. Stronger cores use the ordinary growth settings. Both signs follow the same rules.
+
+In two blocks of 16 simulated blank backgrounds based on four overlapping WISE W2 frames, the default marked 38 and 49 positive regions. The conservative mode marked three in each block. This costs sensitivity. Of 864 profiles added to real images per block, 126 and 136 passed the recovery check with the option, versus 217 and 244 by default. A recovery required newly marked pixels to cover at least 20% of the added signal. A missing patch in the stricter map is inconclusive.
+
 ## Try the example
 
 Open the [interactive example](../examples/view/diffuse.html) or download [diffuse.fits](../examples/diffuse.fits) to reproduce it. This synthetic image has a known sky of 100 units. Use the automatic background on your own field unless you have an independent estimate.
@@ -59,3 +65,79 @@ The flux is the signed sum of the input minus the fitted sky over the retained p
 For a positive region and positive flux, a celestial WCS and a zero point allow a mean surface brightness in magnitudes per square arcsecond. The calculation is `ZP − 2.5 log10(flux / area_arcsec2)`, using the local WCS Jacobian at the centre. `--zero-point` refers to one unit of the integrated image flux. If your calibration is for counts per second and the pixels are counts, adjust for exposure time first. The total tested area uses a single central scale. Inspect projected areas separately in wide, distorted fields.
 
 A single image cannot establish catalogue completeness, the distance of an object or its discovery. For repeated point detections use [investigate](investigate.md). For changes between epochs use [compare](compare.md).
+
+## Test a faint patch across exposures
+
+Unzip the [five-frame practice set](night.html) and work inside `practice/`. Keep all outputs outside the input directory. The supplied frames use an artificial zero point of 25 for this exercise. Substitute a measured photometric zero point for your own data.
+
+```sh
+astrocrab deep night/ --multiscale-sky --mesh-size 40 --scales 9,17 \
+  --coadd joint.fits --sky-map sky.fits --streams --stream-map ridge.fits \
+  --depth-map depth.fits --zero-point 25 --aperture-px 6 \
+  --inject 8 --seed 41 --report deep.json
+astrocrab view joint.fits --deep deep.json --offline
+astrocrab view depth.fits --offline
+```
+
+The exercise has five eligible inputs in groups of three and two. It has **zero diffuse detections**. Look for roughly 24.82 mag/arcsec² in six-pixel boxes and five recoveries from eight artificial signals. Open the coverage plane with `--part 1` and the split groups with `--part 2` and `--part 3`. Their common area contains 41,796 pixels. A count of two alone is insufficient if both samples came from one group.
+
+To select explicit files, use `astrocrab deep first.fits --add second.fits --add third.fits --coadd joint.fits --report deep.json`. The first eligible input sets the output grid. Check the WCS against stars with [doctor](doctor.html) first. Use independent linear frames in the same known band, units and dimensions. Each needs a supported celestial WCS, a UTC observation time and a positive exposure duration. Previously combined frames, repeated pixels or exposure IDs, overlapping times and suspected shared noise are excluded. Review `joint.frames` and `joint.skipped`. No automatic check can prove statistical independence.
+
+1. Fit and remove the sky in each frame. `--multiscale-sky` takes the median of distinct grid estimates at the requested spacing, twice that spacing and four times it. Local noise comes from the finest grid. Inspect `sky_scales` for the actual grids and the largest discrepancy. `--sky-level` instead sets the original background for all inputs in their own units.
+2. Align by WCS with bilinear interpolation. Keep the centre scale within 1% of the reference. With header zero points, multiply each flux by `10^(0.4 × (reference zero point − input zero point))`. The allowed difference is at most five magnitudes. Without header zero points use equal durations and ensure matching photometric scales yourself. `--zero-point` calibrates the output units only.
+3. Alternate frames in time order between two groups. Each frame has one weight, the inverse variance from its median grid noise on the common flux scale. Only pixels with support in both groups enter the combined search. `--coadd` saves the combined linear image, NEXP and the two group images before the optional halo and external masks. Without it `image.sha256` is null and the report cannot be overlaid on another file.
+4. Repeat the diffuse search independently in each group on the common footprint. `joint.regions[].split_test` reports `detected_in_both` when the combined peak lies inside a footprint of the same sign in each group and the sums have that sign. `not_repeated` means this check failed. `unavailable` means a group search lacked support. `halo_model_required` calls for independent inspection before removing stellar light. A very faint source may be visible only in the sum.
+5. The split check uses the same instrument and a location selected from the combined data. Flat-field errors, repeated reflections and background structure can survive it. Inspect the original frames, a different reduction and another field or instrument before making an astronomical interpretation.
+
+## How deep is this image?
+
+For a compact source, the viewer estimates a [local aperture limit](view.md#local-depth-and-evidence) at its position. A diffuse feature covers a different area and may be affected by sky subtraction over much larger scales. Use the surface brightness checks below for extended light.
+
+```sh
+astrocrab deep field.fits --depth-map depth.fits --aperture-px 10 --sky-map sky.fits --report limits.json
+```
+
+`--depth-map` needs a supported WCS and a zero point for an integrated flux of one in the input units. Supply `--zero-point` if the header cannot provide it. With 0.4 arcsec per pixel, a ten-pixel box is four arcseconds on a side. Choose the scale of the structure you care about and use the same angular aperture when comparing fields.
+
+The map estimates the scatter of sky-subtracted means of complete non-overlapping square boxes. It uses at least 24 boxes per measurement cell, after masking, with at most 256 along either dimension. A cell spans at least eight box widths or one sky mesh spacing, subject to the field boundary. With scatter `s = 1.4826 × MAD`, the limit is `ZP − 2.5 log10(3s / A)` for local pixel area `A` in square arcseconds. The WCS Jacobian includes shear. The second plane counts the boxes. NaN marks unsupported cells or masked positions. `--sky-map` saves the fitted sky and noise used for the final search. On a coadd these describe the residual background.
+
+A larger limiting magnitude means a fainter measured noise level. This measurement includes pixel correlation within the aperture. Unresolved light and flat-field errors can increase the scatter. The limit cannot establish catalogue completeness or a distance. For a deep-imaging example with an explicit angular aperture, see [Trujillo & Fliri (2016)](https://arxiv.org/abs/1510.04696).
+
+## Model stellar wings
+
+Mark only stars you have identified. Write one-based centres and radii in input pixels in a CSV. For a stack use the reference grid.
+
+```csv
+x,y,core,radius
+132.4,87.6,7,48
+```
+
+```sh
+astrocrab deep field.fits --halo-stars stars.csv --halo-model wings.fits --report cleaned.json
+```
+
+Compare with an uncorrected run. The inner core is masked. Each one-pixel ring needs 12 finite samples spanning at least five octants, excluding other marked stars' fitting areas. The outer reference needs 24 samples and five octants in the outer 15% of the fitting interval or two pixels, whichever is wider. The model uses a three-ring median, subtracts only a positive excess above that reference and tapers to zero at the outer edge. Unmeasured rings receive no extrapolation. Inspect `halos.stars`, the model map and the `halo_subtracted` flag. Scattered light need not be circular. A galaxy halo or real stream crossing the fit can be attenuated.
+
+## Look for stream segments
+
+```sh
+astrocrab deep field.fits --streams --stream-width 5 --stream-map score.fits --report search.json
+```
+
+Sixteen directions are tested. Each central strip spans seven widths along its sampling axis. The side strips have the same width, with a one-width gap on either side. Each cross section needs at least two thirds of the samples in all three strips and a segment needs three quarters of its cross sections. For each direction the signed contrast is centred on its empirical median and divided by at least one robust scatter unit. `--stream-width` accepts odd values from 3 to 63 pixels. Choose a width matching the projected feature and repeat at another width.
+
+`streams.segments` gives peak coordinates, endpoints of the trial strip, the angle counterclockwise from the image x axis and the signed score. The threshold is the larger of 5.25 and `--threshold`. Neighbouring maxima inside a retained segment are suppressed. At most 10,000 rows are saved. The FITS map keeps signed scores including weaker responses. The footprint CSV and DS9 boxes still describe the separate diffuse search. Inspect dust, aircraft trails, ripples around bright stars and the control strips themselves. A local ridge can be part of a curved feature. A high score alone cannot identify a stellar stream.
+
+## Check recovery
+
+```sh
+astrocrab deep field.fits --inject 24 --seed 42 --report recovery.json
+```
+
+The command adds synthetic circular Gaussians to a separate copy of the field and repeats the background fit, clipping, search and segmentation. Peak intensities cycle through 0.25, 0.5, 0.85 and 1.25 local sky sigma. Profiles end at three Gaussian sigma. Requested and placed counts can differ on crowded images. A recovery needs the injected centre in a positive footprint with its peak within two Gaussian sigma. Each trial region can count once. `injections.trial` records the positions and outcomes. No artificial source enters the science image, base regions or map.
+
+These trials select empty, usable centres after any coaddition and stellar model. They test diffuse detection under those conditions. They do not measure losses in earlier processing, the stream detector or crowded fields. The separate end-to-end controls inject into individual exposures and include blank fields.
+
+### What the split check costs
+
+In 24 held-out synthetic fields, using four exposures recovered 173 of 216 injected patches, up from 94 with the first exposure alone. The extra sensitivity also gave 19 positive regions on blank fields, up from 7. Requiring `detected_in_both` retained 120 of the 216 patches, one blank region of either sign and none of the 24 patches present in a single exposure. Both viewers show the split result when you inspect a region on the saved coadd. Use the sum to find weak features and the split test to prioritise follow-up. See the [joint search controls](deep-controls.md) for the selection rule, stream tests, blank area and timing.

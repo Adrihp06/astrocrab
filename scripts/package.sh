@@ -12,6 +12,11 @@ work=$(mktemp -d "$tmp/pack.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/$name"
 cp "$root/README.md" "$root/LICENSE" "$work/$name"
+# The desktop build embeds DejaVu Sans and egui fonts. Keep the same three files for every target.
+printf '\nDejaVu Sans (desktop builds only)\n\n' >> "$work/$name/LICENSE"
+cat "$root/assets/fonts/LICENSE-DejaVu.txt" >> "$work/$name/LICENSE"
+printf "\n" >> "$work/$name/LICENSE"
+cat "$root/assets/fonts/LICENSE-epaint.txt" >> "$work/$name/LICENSE"
 chmod 755 "$work/$name"; chmod 644 "$work/$name/README.md" "$work/$name/LICENSE"
 mkdir -p "$out"; out=$(cd "$out" && pwd)
 if [[ $target == *windows* ]]; then

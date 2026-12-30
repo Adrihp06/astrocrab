@@ -3,7 +3,7 @@
 The [protocol](../../docs/science-controls.md) defines the samples and the [results](../../docs/science-validation.md) describe their limitations. Scores are in [science-data](../../docs/science-data/). Run from the repository root in an LF checkout. A report-only check needs Python and NumPy, without network, a Rust compiler or Gnuastro.
 
 ```sh
-python3 scripts/science/check-sources.py
+python3 scripts/science/check-sources.py --historical
 sha256sum --quiet -c docs/science-data/scores.sha256
 python3 -B scripts/science/report.py --check
 ```

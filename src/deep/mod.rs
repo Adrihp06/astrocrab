@@ -1,8 +1,14 @@
 //! Multiscale diffuse-light footprints. Every detection pass includes
 //! the negative control and retains the measured area and sky model.
 mod background;
+mod depth;
+mod halo;
+mod joint;
+mod recovery;
 mod regions;
 mod scales;
+mod streams;
+mod survey;
 
 use crate::{
     detect, identify,
@@ -16,7 +22,9 @@ use std::process::ExitCode;
 
 #[derive(clap::Args)]
 pub struct Options {
-    /// Image in linear flux units, optionally with celestial WCS
+    #[command(flatten)]
+    extra: survey::Extra,
+    /// Linear FITS image or folder of independent, calibrated WCS exposures
     pub image: String,
     /// Image HDU from zero. The first image is the default
     #[arg(long)]
@@ -33,8 +41,11 @@ pub struct Options {
     /// Fixed sky in image units instead of the local sky estimate
     #[arg(long)]
     sky_level: Option<f32>,
+    /// Limit growth of marginal cores to four steps above score 2.5 (default threshold 4.5)
+    #[arg(long)]
+    conservative: bool,
     /// Minimum absolute detection score after the per-scale noise adjustment
-    #[arg(long, default_value_t = 3.875)]
+    #[arg(long, default_value_t = 3.875, default_value_if("conservative", "true", "4.5"))]
     threshold: f32,
     /// Fewest connected filter centres per region
     #[arg(long, default_value_t = 12)]
@@ -73,6 +84,7 @@ pub struct Options {
 impl Options {
     fn check(&self) -> Result<(), String> {
         self.output.check(&self.image)?;
+        self.extra.check(self)?;
         if let Some(path) = &self.ds9 {
             if path.symlink_metadata().is_ok() || !path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("reg")) {
                 return Err("give --ds9 a new file with the .reg extension".into());
@@ -174,6 +186,8 @@ struct Document<'a> {
     filters: &'a [scales::Filter],
     coverage: serde_json::Value,
     counts: serde_json::Value,
+    #[serde(flatten)]
+    measurements: serde_json::Map<String, serde_json::Value>,
     regions: &'a [regions::Region],
     warnings: &'a [String],
     limits: [&'static str; 3],
@@ -184,9 +198,11 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
     let start = std::time::Instant::now();
     let threads =
         o.threads.map_or_else(|| std::thread::available_parallelism().map_or(1, |s| s.get()).min(256), usize::from);
-    let file = crabfits::open(&o.image).map_err(|e| format!("{}: {e}", o.image))?;
-    let headers: Vec<_> = file.parts().iter().map(|p| p.header.clone()).collect();
-    let mut img = detect::read_plane(file, o.part, o.plane, threads, Vec::new())?;
+    let (mut img, mut joint) = joint::load(o, threads, verbose)?;
+    let extra = &o.extra;
+    let combined = joint.is_some();
+    let mut measurements = serde_json::Map::new();
+    let fixed = if combined { o.sky_level.map(|_| 0.) } else { o.sky_level };
     let (w, h) = (img.width, img.height);
     let sizes = o.widths(w.min(h))?;
     let largest = *sizes.last().ok_or("no usable width")?;
@@ -194,6 +210,15 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
     let zero = o.zero_point.map(|v| (v, "--zero-point")).or(img.units.zero);
     let sky = img.sky.as_ref().ok();
     let mut notes = img.notes;
+    let field = survey::Field { w, h, mesh, threads, sizes: &sizes, options: o };
+    let product = survey::Map { w, h, header: sky.map(|_| &img.header) };
+    let depth_basis = extra.depth_map.as_ref().map(|_| depth::check(zero.map(|a| a.0), sky)).transpose()?;
+    // The exported stack is independent of choices made in this search.
+    let before = if extra.coadd.is_some() && (o.mask.is_some() || extra.halo_stars.is_some()) {
+        Some(img.pixels.clone())
+    } else {
+        None
+    };
     if let Err(e) = &img.sky {
         notes.push(format!("No usable celestial WCS. Pixel coordinates only. {e}"))
     }
@@ -219,7 +244,21 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
             }
         }
     }
-    let grid = background::Grid::fit(&img.pixels, w, h, mesh, o.sky_level, threads)?;
+    let halos = extra.halo_stars.as_deref().map(|path| halo::Model::fit(path, &field, &mut img.pixels)).transpose()?;
+    if let Some(model) = &halos {
+        notes.push("Stellar light model removed. Compare with the unmodified image for loss of extended light.".into());
+        if model.document["incomplete_profiles"] != 0 {
+            notes
+                .push("One or more halo profiles lack angular coverage. Unsupported rings were left unchanged.".into());
+        }
+    }
+    let (grid, solution) = field.fit(&img.pixels, fixed)?;
+    if extra.multiscale_sky {
+        if solution["grids"].as_array().is_none_or(|v| v.len() < 2) {
+            notes.push("Only one distinct sky grid fits the field. Try a smaller mesh.".into());
+        }
+        measurements.insert("sky_scales".into(), solution);
+    }
     if grid.fallback_cells > 0 {
         notes.push(format!(
             "No reliable local sky estimate in {}. Inspect masks and nearby regions.",
@@ -228,17 +267,23 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
     }
     let mut z = grid.standardize(&img.pixels, w, h, threads);
     let valid = background::mask(&mut z, w, h, o.clip, o.grow_mask, &saturated);
-    drop(saturated);
+    let depth =
+        depth_basis.map(|(zp, wcs)| depth::Depth::measure(&field, &img.pixels, &grid, &valid, zp, wcs)).transpose()?;
+    let streams = extra.streams.then(|| streams::ResultMap::measure(&field, &z, &valid, sky)).transpose()?;
+    if let Some(s) = &streams
+        && s.document["truncated"] == true
+    {
+        notes.push("Showing only the strongest 10000 ridge segments.".into());
+    }
     let usable = valid.iter().map(|v| *v as usize).sum::<usize>();
-    let (peaks, filters) =
-        scales::Field { w, h, z: &z, good: &valid, threads }.filter(&sizes, o.sky_level.is_some())?;
+    let (peaks, filters) = scales::Field { w, h, z: &z, good: &valid, threads }.filter(&sizes, fixed.is_some())?;
     drop(z);
     drop(valid);
     let partial = filters.len() != sizes.len();
     if partial {
         notes.push("One or more widths lack enough valid samples. Only entries in filters were used.".into())
     }
-    let (map, regions) = regions::Search {
+    let (map, mut regions) = regions::Search {
         w,
         h,
         pixels: &img.pixels,
@@ -249,29 +294,78 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
         threshold: o.threshold,
         min_area: o.min_area,
         grow: o.grow,
-        include_runs: o.output.report.is_some() || o.output.json,
+        include_runs: o.output.report.is_some() || o.output.json || combined || halos.is_some(),
         grow_to: o.grow_to,
+        conservative: o.conservative,
     }
     .run();
     drop(peaks);
+    if let Some(m) = &halos {
+        m.flag(&mut regions, w);
+    }
+    if let Some(j) = &mut joint {
+        j.measure(&mut regions, &field, &img.pixels);
+    }
+    if let Some(n) = extra.inject {
+        let control = recovery::trial(&field, &img.pixels, &grid, &map, &saturated, fixed, n)?;
+        if control["skipped"] != 0 {
+            notes.push("Some injections could not be placed on clear sky. Use the actual placed count.".into());
+        }
+        measurements.insert("injections".into(), control);
+    }
+    drop(saturated);
     let positive = regions.iter().filter(|r| r.sign == "positive").count();
     let negative = regions.len() - positive;
     let tested = map.iter().filter(|&&m| m != 255).count();
     let area = sky.and_then(|s| regions::area(s, (w as f64 + 1.) * 0.5, (h as f64 + 1.) * 0.5));
     let area_arcmin2 = area.map(|a| a * tested as f64 / 3600.);
-    let hash = if o.output.json || o.output.report.is_some() { Some(identify::sha256(&o.image)?) } else { None };
+    if let Some(path) = &extra.sky_map {
+        product.sky(path, &grid)?;
+    }
+    if let Some(m) = halos {
+        if let Some(path) = &extra.halo_model {
+            m.save(path, &product)?;
+        }
+        measurements.insert("halos".into(), m.document);
+    }
+    if let Some(m) = streams {
+        if let Some(path) = &extra.stream_map {
+            m.save(path, &product)?;
+        }
+        measurements.insert("streams".into(), m.document);
+    }
+    if let Some(m) = depth {
+        if let Some(path) = &extra.depth_map {
+            m.save(path, &product)?;
+        }
+        measurements.insert("depth".into(), m.summary);
+    }
+    if let Some(j) = joint {
+        if let Some(path) = &extra.coadd {
+            j.save(path, &product, before.as_deref().unwrap_or(&img.pixels), zero.map(|v| v.0))?;
+        } else {
+            notes.push("In-memory coadd. Use --coadd to save the exact FITS file for view --deep.".into());
+        }
+        measurements.insert("joint".into(), j.document);
+    }
+    let file =
+        if combined { extra.coadd.as_deref().and_then(|p| p.to_str()).unwrap_or("in-memory coadd") } else { &o.image };
+    let (part, plane) = if combined { (0, 1) } else { (img.part, o.plane) };
+    let hash = if (o.output.json || o.output.report.is_some()) && (!combined || extra.coadd.is_some()) {
+        Some(identify::sha256(file)?)
+    } else {
+        None
+    };
     if let Some(path) = &o.map {
-        let header =
-            sky.map(|_| if img.part == 0 { headers[0].clone() } else { headers[img.part].with_primary(&headers[0]) });
         crate::compare::fitsout::classification(
             path,
             (w, h),
             &map,
-            header.as_ref(),
+            product.header,
             &[
                 "0 below cut, 1 positive region, 2 negative region, 255 untested",
                 "Pixel centres. External masks and unusable borders remain untested.",
-                &format!("Source HDU {} plane {}. Widths {:?}", img.part, o.plane, sizes),
+                &format!("Source HDU {part} plane {plane}. Widths {sizes:?}"),
             ],
             o.threshold as f64,
         )?;
@@ -325,6 +419,55 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
         count(tested, "tested centre"),
         count(regions.len(), "region")
     );
+    if let Some(j) = measurements.get("joint") {
+        let _ = writeln!(
+            text,
+            "Joint field from {} exposures. {} pixels in both groups. {} excluded.",
+            j["used"], j["supported_pixels"], j["excluded"]
+        );
+        for r in j["regions"].as_array().into_iter().flatten().take(24) {
+            let label = match r["split_test"].as_str() {
+                Some("detected_in_both") => "peak detected independently in both groups",
+                Some("halo_model_required") => "check before halo subtraction",
+                Some("unavailable") => "independent search unavailable",
+                _ => "peak not reproduced in both groups",
+            };
+            let _ = writeln!(text, "  Region {} · {label}", r["region_id"]);
+        }
+    }
+    if let Some(d) = measurements.get("depth") {
+        let _ = writeln!(
+            text,
+            "Median local depth {:.3} mag/arcsec² in {} × {} px boxes at 3 sigma. This is a noise measurement.",
+            d["median_mag_arcsec2"].as_f64().unwrap_or_default(),
+            d["aperture_side_px"],
+            d["aperture_side_px"]
+        );
+    }
+    if let Some(s) = measurements.get("streams") {
+        let _ = writeln!(
+            text,
+            "Ridge segments, {} positive and {} negative. Check both signs before interpreting a stream.",
+            s["positive"], s["negative"]
+        );
+        for row in s["segments"].as_array().into_iter().flatten().take(12) {
+            let _ = writeln!(
+                text,
+                "  ({}, {})  {:.1} deg  score {:+.2}",
+                row["x"],
+                row["y"],
+                row["angle_ccw_from_x_deg"].as_f64().unwrap_or_default(),
+                row["score"].as_f64().unwrap_or_default()
+            );
+        }
+    }
+    if let Some(r) = measurements.get("injections") {
+        let _ = writeln!(
+            text,
+            "Recovered {} of {} artificial Gaussian sources on selected empty sky.",
+            r["recovered"], r["placed"]
+        );
+    }
     for line in &notes {
         let _ = writeln!(text, "Warning: {line}");
     }
@@ -375,15 +518,16 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
         schema: "astrocrab.deep",
         version: 1,
         astrocrab: env!("CARGO_PKG_VERSION"),
-        image: json!({"file":o.image,"part":img.part,"plane":o.plane,"width":w,"height":h,"sha256":hash,
+        image: json!({"file":file,"part":part,"plane":plane,"width":w,"height":h,"sha256":hash,
             "zero_point":zero.map(|z|z.0),"zero_point_source":zero.map(|z|z.1),"celestial":sky.is_some()}),
-        settings: json!({"widths_px":sizes,"threshold":o.threshold,"min_area":o.min_area,"clip_sigma":o.clip,
+        settings: json!({"conservative":o.conservative,"widths_px":sizes,"threshold":o.threshold,"min_area":o.min_area,"clip_sigma":o.clip,
             "grow_mask_px":o.grow_mask,"grow":o.grow,"grow_to":o.grow_to,"minimum_valid_fraction":0.65,"mesh_size":mesh,"sky_level":o.sky_level,"mask":mask}),
         background: &grid,
         filters: &filters,
         coverage: json!({"usable_pixels":usable,"tested_centres":tested,
             "area_arcmin2_at_central_scale":area_arcmin2,"untested":w*h-tested}),
         counts: json!({"positive":positive,"negative":negative}),
+        measurements,
         regions: &regions,
         warnings: &notes,
         limits,

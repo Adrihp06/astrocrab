@@ -1,4 +1,4 @@
-//! Two panels and some words, as a PNG.
+//! One local panel or a pair with a survey, as a PNG.
 use flate2::{Compression, Crc, write::ZlibEncoder};
 use std::io::Write;
 
@@ -30,6 +30,7 @@ pub struct Canvas {
 }
 
 /// Level of black, noise, and level of white.
+#[derive(Clone)]
 pub(crate) struct Tone {
     black: f32,
     noise: f32,
@@ -68,9 +69,10 @@ impl Tone {
 }
 
 /// Both panels side by side, with their titles over them and `under` below. `bar` is a length in points and its name.
-pub fn draw(side: usize, panels: &[Panel; 2], bar: (usize, &str), under: &[String]) -> Canvas {
+pub fn draw(side: usize, panels: &[Panel], bar: (usize, &str), under: &[String]) -> Canvas {
     let top = MARGIN + 2 * LINE + MARGIN / 2;
-    let (width, height) = (2 * side + 3 * MARGIN, top + side + MARGIN + under.len() * LINE + MARGIN / 2);
+    let (width, height) =
+        (panels.len() * (side + MARGIN) + MARGIN, top + side + MARGIN + under.len() * LINE + MARGIN / 2);
     let mut c = Canvas { width, height, points: vec![BACK; width * height] };
     for (k, p) in panels.iter().enumerate() {
         let left = MARGIN + k * (side + MARGIN);

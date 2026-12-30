@@ -1,5 +1,6 @@
 //! Which galaxy does a new light belong to? Distances are measured in radii of each galaxy, towards the
 //! light (directional light radius: Sullivan et al. 2006, Gupta et al. 2016). Pure: no network, no disk.
+pub mod evidence;
 use crate::geo::Position;
 use serde::Serialize;
 
@@ -61,6 +62,7 @@ pub struct Host {
     pub sources: Vec<String>,
     pub position: Position,
     pub shape: Option<Shape>,
+    /// Absent if the merged entries give different values. Inspect merged_from for provenance.
     pub redshift: Option<f64>,
     pub separation_arcsec: f64,
     /// Projected on the sky, at the distance given by the redshift
@@ -78,6 +80,8 @@ pub struct Host {
 pub struct Part {
     pub source: String,
     pub name: String,
+    /// As published. The catalogue may report an estimate without a spectrum or uncertainty.
+    pub redshift: Option<f64>,
     /// From the position that this entry gives for itself to the position of the galaxy as merged
     pub from_merged_position_arcsec: f64,
 }
@@ -86,7 +90,7 @@ pub struct Part {
 pub struct Best {
     #[serde(flatten)]
     pub host: Host,
-    /// No other galaxy competes, and nothing says that this one could be a mistake
+    /// Legacy preference among the returned entries. Never a physical identification.
     pub sure: bool,
     /// Why it is not sure
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -130,7 +134,14 @@ fn kpc_per_arcsec(z: f64) -> Option<f64> {
     Some(mpc * 1000.0 * (1.0_f64 / 3600.0).to_radians())
 }
 
-fn measured(g: &Galaxy, parts: &[(String, String, Position)], pos: Position) -> Host {
+// Exact disagreement is a provenance warning. Without errors and a common frame
+// these values cannot support a significance test, even when they agree.
+pub(crate) fn redshifts_differ(mut zs: impl Iterator<Item = f64>) -> bool {
+    zs.next().is_some_and(|first| zs.any(|z| z != first))
+}
+
+fn measured(g: &Galaxy, parts: &[Part], pos: Position) -> Host {
+    let redshift = g.redshift.filter(|_| !redshifts_differ(parts.iter().filter_map(|p| p.redshift)));
     let separation = g.pos.separation(&pos);
     let shape = g.shape.unwrap_or(Shape { radius_arcsec: UNKNOWN_RADIUS, axis_ratio: 1.0, angle: None });
     Host {
@@ -138,22 +149,11 @@ fn measured(g: &Galaxy, parts: &[(String, String, Position)], pos: Position) -> 
         sources: g.source.split(',').map(str::to_string).collect(),
         position: g.pos,
         shape: g.shape,
-        redshift: g.redshift,
+        redshift,
         separation_arcsec: (separation * 100.0).round() / 100.0,
-        separation_kpc: g.redshift.and_then(kpc_per_arcsec).map(|k| (k * separation * 100.0).round() / 100.0),
+        separation_kpc: redshift.and_then(kpc_per_arcsec).map(|k| (k * separation * 100.0).round() / 100.0),
         radii: (separation / shape.towards(g.pos.direction(&pos)) * 1000.0).round() / 1000.0,
-        merged_from: if parts.len() > 1 {
-            parts
-                .iter()
-                .map(|(source, name, p)| Part {
-                    source: source.clone(),
-                    name: name.clone(),
-                    from_merged_position_arcsec: (g.pos.separation(p) * 100.0).round() / 100.0,
-                })
-                .collect()
-        } else {
-            vec![]
-        },
+        merged_from: if parts.len() > 1 { parts.to_vec() } else { vec![] },
     }
 }
 
@@ -168,17 +168,21 @@ fn fame(name: &str) -> u8 {
     }
 }
 
-/// The same galaxy in several sources becomes one, with the largest ellipse and the first redshift. Two entries of the
-/// same source are never merged: a service that lists two objects here says they are two, however near they are.
-/// The entries (source, name, position) that were read as one galaxy
-type Entries = Vec<(String, String, Position)>;
-
-fn merge(all: Vec<Galaxy>, pos: Position) -> Vec<(Galaxy, Entries)> {
+/// Keep the largest ellipse, preserving each redshift separately. The first
+/// available redshift still supplies the presence flag in the fragment heuristic.
+/// Two entries of the same source are never merged.
+fn merge(all: Vec<Galaxy>, pos: Position) -> Vec<(Galaxy, Vec<Part>)> {
+    let part = |g: &Galaxy, centre: Position| Part {
+        source: g.source.clone(),
+        name: g.name.clone(),
+        redshift: g.redshift,
+        from_merged_position_arcsec: (centre.separation(&g.pos) * 100.0).round() / 100.0,
+    };
     let radius = |g: &Galaxy| g.shape.map_or(0.0, |s| s.radius_arcsec);
     let mut all = all;
     // Equal sizes: the entry nearest to the place is read first, so it is the one that joins a galaxy of another source.
     all.sort_by(|a, b| radius(b).total_cmp(&radius(a)).then(a.pos.separation(&pos).total_cmp(&b.pos.separation(&pos))));
-    let mut out: Vec<(Galaxy, Vec<String>, Entries)> = vec![];
+    let mut out: Vec<(Galaxy, Vec<String>, Vec<Part>)> = vec![];
     for g in all {
         // Large galaxies have a blurred centre, and their catalogues are old.
         let home = out.iter_mut().find(|(o, sources, _)| {
@@ -187,7 +191,7 @@ fn merge(all: Vec<Galaxy>, pos: Position) -> Vec<(Galaxy, Entries)> {
         match home {
             Some((o, sources, parts)) => {
                 sources.push(g.source.clone());
-                parts.push((g.source.clone(), g.name.clone(), g.pos));
+                parts.push(part(&g, o.pos));
                 o.redshift = o.redshift.or(g.redshift);
                 o.reliable |= g.reliable;
                 if fame(&g.name) > fame(&o.name) {
@@ -196,7 +200,7 @@ fn merge(all: Vec<Galaxy>, pos: Position) -> Vec<(Galaxy, Entries)> {
             }
             None => {
                 let s = vec![g.source.clone()];
-                let parts = vec![(g.source.clone(), g.name.clone(), g.pos)];
+                let parts = vec![part(&g, g.pos)];
                 out.push((g, s, parts));
             }
         }

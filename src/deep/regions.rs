@@ -58,6 +58,7 @@ pub struct Search<'a> {
     pub grow: usize,
     pub include_runs: bool,
     pub grow_to: f32,
+    pub conservative: bool,
 }
 
 impl Search<'_> {
@@ -100,10 +101,19 @@ impl Search<'_> {
             } else {
                 // The scan is in index order. Keep one position for each retained seed.
                 origins.push(start);
+                // One marginal core should not spread across a large connected
+                // noise fluctuation. Preserve the sign in the low bit (5/7
+                // positive, 6/8 negative). Carry the growth rule with the front.
+                if self.conservative && seeds[first..].iter().all(|&p| self.peaks[p].score.abs() < self.threshold + 1.)
+                {
+                    for &p in &seeds[first..] {
+                        mask[p] += 2;
+                    }
+                }
             }
         }
         let mut cursor = 0;
-        for _ in 0..self.grow {
+        for step in 0..self.grow {
             let end = seeds.len();
             if cursor == end {
                 break;
@@ -112,12 +122,17 @@ impl Search<'_> {
                 let at = seeds[cursor];
                 cursor += 1;
                 let label = mask[at];
-                let sign = if label == 5 { 1. } else { -1. };
+                let marginal = label > 6;
+                if marginal && step >= 4 {
+                    continue;
+                }
+                let cutoff = if marginal { self.grow_to.max(2.5) } else { self.grow_to };
+                let sign = if label % 2 == 1 { 1. } else { -1. };
                 let (x, y) = (at % w, at / w);
                 for j in y.saturating_sub(1)..=(y + 1).min(h - 1) {
                     for i in x.saturating_sub(1)..=(x + 1).min(w - 1) {
                         let p = j * w + i;
-                        if mask[p] == 0 && sign * self.peaks[p].score >= self.grow_to {
+                        if mask[p] == 0 && sign * self.peaks[p].score >= cutoff {
                             mask[p] = label;
                             seeds.push(p)
                         }
@@ -126,7 +141,7 @@ impl Search<'_> {
             }
         }
         for at in seeds {
-            mask[at] -= 2
+            mask[at] -= if mask[at] > 6 { 4 } else { 2 }
         }
         origins
     }
@@ -335,6 +350,7 @@ mod tests {
             grow: 2,
             include_runs: true,
             grow_to: 2.,
+            conservative: false,
         };
         let (map, regions) = search.run();
         assert_eq!(regions.len(), 2);
@@ -352,6 +368,52 @@ mod tests {
         for size in [0, 1] {
             search.grow = size;
             assert_eq!(search.run().1.len(), 2);
+        }
+    }
+    #[test]
+    fn conservative_growth_only_caps_marginal_cores_of_either_sign() {
+        let grid = Grid {
+            columns: 1,
+            rows: 1,
+            cell_width_px: 25.,
+            cell_height_px: 5.,
+            fallback_cells: 0,
+            nodes: vec![Node { sky: 0., noise: 1., samples: 125 }],
+        };
+        for sign in [1., -1.] {
+            for (height, expected) in [(4.6, 7), (5.5, 12)] {
+                let mut peaks = vec![Peak { size: 3, score: 0. }; 125];
+                for p in &mut peaks[52..=63] {
+                    p.score = 3. * sign;
+                }
+                for p in &mut peaks[52..=54] {
+                    p.score = height * sign;
+                }
+                let mut search = Search {
+                    w: 25,
+                    h: 5,
+                    pixels: &[1.; 125],
+                    peaks: &peaks,
+                    grid: &grid,
+                    sky: None,
+                    zero: None,
+                    threshold: 4.5,
+                    min_area: 3,
+                    grow: 16,
+                    include_runs: true,
+                    grow_to: 2.,
+                    conservative: true,
+                };
+                let (_, r) = search.run();
+                assert_eq!(r.len(), 1);
+                assert_eq!(r[0].area_px, expected);
+                assert_eq!(r[0].sign, if sign > 0. { "positive" } else { "negative" });
+                search.conservative = false;
+                assert_eq!(search.run().1[0].area_px, 12);
+                search.conservative = true;
+                search.grow = 0;
+                assert_eq!(search.run().1[0].area_px, 3);
+            }
         }
     }
 }

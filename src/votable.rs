@@ -74,9 +74,22 @@ pub fn read_all(body: &str) -> Result<Vec<(String, Table)>, Error> {
 
 /// Also tells whether the source cut the answer: what came is good, what is missing proves nothing.
 pub fn read_even_cut(body: &str, needs_status: bool) -> Result<(Table, bool), Error> {
+    read_for(body, needs_status, None)
+}
+
+/// VizieR identifies a requested catalogue with TABLE@name. A different
+/// table can have exactly the requested columns and plausible positions.
+pub(crate) fn read_for(body: &str, needs_status: bool, expected: Option<&str>) -> Result<(Table, bool), Error> {
     let (mut all, cut) = tables(body, needs_status)?;
     match (all.pop(), all.is_empty()) {
-        (Some((_, t)), true) => Ok((t, cut)),
+        (Some((name, t)), true) => {
+            if let Some(id) = expected
+                && id != name
+            {
+                return Err(bad(format!("expected VizieR table {id:?}, received {:?}", crate::model::clean(&name))));
+            }
+            Ok((t, cut))
+        }
         (None, _) => Err(bad("no table")),
         _ => Err(bad("more than one table")),
     }

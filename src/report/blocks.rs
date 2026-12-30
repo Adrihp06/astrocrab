@@ -17,6 +17,12 @@ pub enum Block {
     Notice(String),
 }
 
+// Show the individual catalogue values without rounding away discrepancies.
+fn host_part(p: &Value) -> String {
+    let z = p["redshift"].as_f64().map_or_else(String::new, |z| format!(", z = {z}"));
+    format!("{} {}{z}", s(&p["source"]), s(&p["name"]))
+}
+
 fn s(v: &Value) -> String {
     match v {
         Value::Null => "-".into(),
@@ -78,6 +84,45 @@ pub fn build(doc: &Value) -> Vec<Block> {
         ]));
     }
     sky_blocks(doc, &mut b);
+    if let Some(extra) = doc["sky"]["outcome"].get("sweep").filter(|v| v.is_object()) {
+        b.push(Heading(2, "Extended position search".into()));
+        b.push(Para(format!("VizieR and VO cone services. {} requested, {} with candidates, {} empty, {} failed. At most one nearby record per additional table. These associations need review.",
+        s(&extra["asked"]),s(&extra["with_records"]),s(&extra["empty"]),s(&extra["failed"]))));
+        for part in extra["missing_parts"].as_array().into_iter().flatten() {
+            b.push(Notice(s(part)));
+        }
+        let rows: Vec<_> = extra["records"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|r| {
+                vec![
+                    s(&r["source"]),
+                    s(&r["name"]),
+                    s(&r["class"]),
+                    num(&r["position"]["ra"], 7),
+                    num(&r["position"]["dec"], 7),
+                    arcsec(&r["separation_arcsec"]),
+                    s(&r["compatible"]),
+                ]
+            })
+            .collect();
+        if !rows.is_empty() {
+            b.push(Table(
+                ["Source", "Name", "Class", "RA (deg)", "Dec (deg)", "Offset", "Compatible"].map(String::from).to_vec(),
+                rows,
+            ));
+        }
+        let failures: Vec<_> = extra["failures"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|f| vec![s(&f["service"]), s(&f["reason"])])
+            .collect();
+        if !failures.is_empty() {
+            b.push(Table(vec!["Unavailable".into(), "Reason".into()], failures));
+        }
+    }
     if doc["cutout"].is_object() {
         let c = &doc["cutout"];
         b.push(Heading(2, "Comparison with a survey".into()));
@@ -278,6 +323,7 @@ fn sky_blocks(doc: &Value, b: &mut Vec<Block>) {
         b.push(Para("A coincidence is a position that agrees with the one asked, within its error. It is not an identification. Members of a group lie within 1.5\" of the first one. That does not make them one object: a service that lists two entries lists two objects, and only a catalogue's own cross-identification can say that names of different services are the same object.".into()));
     }
     let mut published: Vec<Vec<String>> = vec![];
+    let mut measurements = vec![];
     for (n, g) in a["groups"].as_array().into_iter().flatten().enumerate() {
         let aliases: Vec<String> = g["aliases"].as_array().into_iter().flatten().map(s).collect();
         b.push(Heading(3, format!("Coincidence group {}: {}", n + 1, aliases.join("; "))));
@@ -301,6 +347,11 @@ fn sky_blocks(doc: &Value, b: &mut Vec<Block>) {
                 chance(&m["chance"]),
                 s(&m["date"]),
             ]);
+            let values = super::values::measurements(m);
+            if !values.is_empty() {
+                let fields = values.into_iter().map(|(name, v)| format!("{name} {v}")).collect::<Vec<_>>().join(" · ");
+                measurements.push(vec![(n + 1).to_string(), s(&m["source"]), s(&m["name"]), fields]);
+            }
             published.push(vec![
                 format!("{}", n + 1),
                 s(&m["source"]),
@@ -335,8 +386,16 @@ fn sky_blocks(doc: &Value, b: &mut Vec<Block>) {
             published,
         ));
     }
+    if !measurements.is_empty() {
+        b.push(Heading(3, "Catalogue measurements".into()));
+        b.push(Para("Values belong to the named catalogue entry. Magnitudes are in the stated bands. The exposure supplies an independent pixel measurement.".into()));
+        b.push(Table(["Group", "Service", "Name", "Reported values"].map(String::from).to_vec(), measurements));
+    }
     if let Some(h) = a["host"].as_object().map(|_| &a["host"]) {
         b.push(Heading(3, "Host galaxy".into()));
+        if let Some(coverage) = a["host_coverage"].as_str() {
+            b.push(Notice(plain(coverage)));
+        }
         let saved = h["saved_answer_unverified"] == true;
         b.push(Para(format!(
             "{} at {} ({} radii){}. {}",
@@ -352,26 +411,21 @@ fn sky_blocks(doc: &Value, b: &mut Vec<Block>) {
         )));
         match h["doubt"].as_str() {
             Some(d) => b.push(Notice(format!("Not sure: {}", plain(d)))),
-            None if h["sure"] == true => b.push(Para(
-                "No other galaxy of the services that answered holds the position inside its extent.".into(),
-            )),
+            None if h["sure"] == true => {
+                b.push(Para("No other listed galaxy holds the position inside its extent.".into()))
+            }
             None => {}
         }
         if let Some(parts) = h["merged_from"].as_array().filter(|p| !p.is_empty()) {
             let list: Vec<String> = parts
                 .iter()
                 .map(|p| {
-                    format!(
-                        "{} {} ({} from the merged position)",
-                        s(&p["source"]),
-                        s(&p["name"]),
-                        arcsec(&p["from_merged_position_arcsec"])
-                    )
+                    format!("{} ({} from the merged position)", host_part(p), arcsec(&p["from_merged_position_arcsec"]))
                 })
                 .collect();
             b.push(Para(format!(
-                "Read as one galaxy by position from separate entries: {}. The name is the best known of them and the ellipse the largest; this is a reading of positions, not a published identity.",
-                list.join("; ")
+                "Grouped by position. {}. The group uses the largest ellipse. Catalogue redshifts can be estimates. Verify the identities and spectra separately.",
+                list.join(" · ")
             )));
         }
     }
@@ -392,10 +446,7 @@ fn sky_blocks(doc: &Value, b: &mut Vec<Block>) {
                 if let Some(m) = c["merged_from"].as_array().filter(|m| !m.is_empty()) {
                     notes.push(format!(
                         "read as one by position from: {}",
-                        m.iter()
-                            .map(|p| format!("{} {}", s(&p["source"]), s(&p["name"])))
-                            .collect::<Vec<_>>()
-                            .join(", ")
+                        m.iter().map(host_part).collect::<Vec<_>>().join(", ")
                     ));
                 }
                 vec![

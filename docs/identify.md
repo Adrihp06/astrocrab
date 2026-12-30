@@ -16,6 +16,18 @@ For a reproducible single-thread measurement in Astrocrab
 The thread budget applies to FITS reading and source measurement. The native
 viewer passes its budget to the local `identify` command when you press Query.
 
+## Look beyond the primary catalogues
+
+Use `astrocrab identify sky.fits --pixel 50 35 --all --report point.json` for a wider search, or choose **More catalogues** → **Search VizieR and VO** in the [native viewer](view-native.md). This explicitly asks many additional servers about the selected position. It can be slow. The normal identification and its evidence remain separate. The extended results give at most the closest candidate from each additional table and report missing replies. An additional neighbour by itself cannot establish identity.
+
+`--all` conflicts with `--offline` and `--replay`. Open a saved identification with `astrocrab view sky.fits --identify point.json --offline`. For measurements of every detection and all retained nearby rows, use [field](field.md).
+
+### Catalogue values
+
+In the native window, expand **Details** for a record. If the service supplied these values, its JSON match has an optional `published` object. It keeps the original position, position error in arcseconds, proper motion in mas/yr (RA includes cos Dec), the year used for propagation, the magnitude with its band, the redshift and the reported outline. The outer `position` is the one used for matching. The outer `error_arcsec` combines uncertainty terms. Missing quantities remain unknown. Records from different services can describe different objects even at very small offsets.
+
+**Save answer** writes the full JSON for [later use in the viewer](view-native.md#reopen-results). **HTML** and **Markdown** export readable reports from the same answer without another query.
+
 ## The pixel
 
 `--pixel X Y` takes the centre of the first pixel as 1,1, as the FITS standard does, with decimals allowed. `--origin 0`

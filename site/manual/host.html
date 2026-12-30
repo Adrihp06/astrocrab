@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Field depth &amp; host evidence — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><aside><strong>On this page</strong><a href="#reproduce-a-shallow-search-and-discrepant-redshifts">Reproduce a shallow search and discrepant redshifts</a><a href="#what-happens-when-galaxies-are-absent">What happens when galaxies are absent</a></aside><main id="content"><p class="edition">Astrocrab 0.7.12</p><h1>Field depth &amp; host evidence</h1>
+<p>Start with a saved position lookup. Only the first command below contacts services. The second command reads the saved file on your computer. A JSON report from <code>identify</code> works too.</p>
+<pre><code class="language-sh">astrocrab look 210.910675 +54.311651 <span class="flag">--error</span> 0.5 <span class="flag">--json</span> &gt; answer.json
+astrocrab host answer.json
+</code></pre>
+<p>Read three separate results.</p>
+<ol>
+<li><strong>Geometry.</strong> <code>host.sure</code> is the historical ranking flag. It describes a preference among the entries supplied to the ranker. <code>host_evidence.geometry</code> distinguishes <code>preferred</code>, <code>uncertain</code>, <code>no_candidate</code> and <code>legacy_unverified</code>. Repeat the lookup if the saved association predates the separation of competing entries or contradicts the first candidate or available row counts. The replay check compares the stored fields. It cannot reconstruct missing entries or authenticate the saved file.</li>
+<li><strong>Coverage.</strong> Check the two large-galaxy catalogues separately. <code>inside</code> means a known footprint. <code>footprint_unknown</code> means the request succeeded without a footprint guarantee. <code>outside</code>, <code>pending</code>, <code>unavailable</code> and <code>not_asked</code> all leave a gap. A row count of zero differs from null, which means no count is available. Contributing to a merged position does not establish independent support. All these states leave the local limiting magnitude unknown. A faint or extended galaxy can be missing even in an apparently empty field.</li>
+<li><strong>Physical evidence.</strong> Supply independent spectra and local completeness tests if available. The program leaves the physical association unconfirmed even with consistent redshifts. Inspect the spectra, the alternative galaxies and the image at a comparable depth.</li>
+</ol>
+<p>A cone can return nearby galaxies while its centre lies outside the survey. <code>sources[].inside_footprint</code> describes the query point, independently of <code>status</code> and the galaxy count. Absence of the field in a new lookup means the footprint is unknown. A historical SGA match with only <code>coverage_known=true</code> leaves the side of the boundary unknown. A historical empty reply with known coverage used a separate <code>not_covered</code> status outside. An <code>empty</code> match list alone never determines the galaxy count in the cone.</p>
+<p>For a position assembled from multiple entries, inspect the names, offsets and <code>redshift</code> in <code>merged_from</code>. Older files may lack per-entry redshifts. If the reported numbers differ, a new lookup leaves the merged <code>redshift</code> and <code>separation_kpc</code> null. The preferred candidate then carries <code>merged_redshifts_differ</code> in the review list. Any numerical difference triggers this provenance check, even a rounding difference. Catalogues may share measurements, give photometric estimates or use different frames. Agreement does not demonstrate independence, spectroscopic confirmation or physical association.</p>
+<p>Rust callers can inspect <code>outcome.host_evidence.geometry()</code> and each <code>Survey</code> from <code>large_galaxy_catalogues()</code> using the public <code>Geometry</code> and <code>Access</code> enums in <code>astrocrab::host::evidence</code>. Read <code>review()</code> and <code>action()</code> alongside them. Callers constructing Rust struct literals should supply <code>Report::inside_footprint</code> and <code>Part::redshift</code>, using <code>None</code> where unknown.</p>
+<p>The desktop and offline viewers display the catalogue coverage of an answer tied to the selected position. Each block retains the time of its own search. A saved host is never assigned to a new measurement.</p>
+<h2 id="reproduce-a-shallow-search-and-discrepant-redshifts">Reproduce a shallow search and discrepant redshifts</h2>
+<p>Here is a synthetic pair of files. The numbers illustrate the input format. The limiting magnitude is a made-up recovery measurement for this exercise. Never use it as an SGA survey limit.</p>
+<p>Save as <code>answer.json</code> in a new directory.</p>
+<pre><code class="language-json">{
+  "position": {"ra": 10, "dec": 2},
+  "complete": true,
+  "sources": [
+    {"source": "pgc", "status": "match", "coverage_known": true},
+    {"source": "sga", "status": "empty", "coverage_known": true}
+  ],
+  "host": {
+    "name": "A", "position": {"ra": 10.001, "dec": 2},
+    "sources": ["pgc"], "sure": true, "alternatives": []
+  },
+  "possible_hosts": [{"name": "A"}]
+}
+</code></pre>
+<p>Save the measurements as <code>limits.json</code>. Both <code>limits</code> and <code>spectra</code> are optional. The position and each limiting magnitude must refer to the search being reviewed. Supply apparent magnitudes in the same band and magnitude system, measured for the indicated population. Galaxy size, profile, crowding and local background matter. Keep the references so another observer can verify the tests.</p>
+<pre><code class="language-json">{
+  "ra": 10, "dec": 2,
+  "limits": [
+    {"source": "sga", "band": "r (AB)", "limit_mag": 20, "target_mag": 22,
+     "population": "compact", "completeness": 0.8, "reference": "synthetic injection test"}
+  ],
+  "spectra": {
+    "galaxy": "A", "galaxy_ra": 10.001, "galaxy_dec": 2, "frame": "barycentric",
+    "transient_z": 0.03, "transient_sigma": 0.001, "transient_reference": "synthetic spectrum 1",
+    "galaxy_z": 0.04, "galaxy_sigma": 0.001, "galaxy_reference": "synthetic spectrum 2",
+    "velocity_scatter_z": 0.001
+  }
+}
+</code></pre>
+<pre><code class="language-sh">astrocrab host answer.json <span class="flag">--context</span> limits.json <span class="flag">--json</span>
+</code></pre>
+<p>Expect <code>geometry=preferred</code> and <code>context_limits[0].state=too_shallow</code>. The hypothetical target is two magnitudes fainter than the measured 80% completeness limit. If the target is brighter, <code>within_reported_limit</code> still carries the declared recovery fraction. A missing reply or unknown footprint takes precedence over that numerical comparison. The field-specific tests are kept apart from the depth known directly from catalogue responses.</p>
+<p>Use the top-level <code>action</code> for the next step and <code>review</code> for every outstanding warning. This example returns <code>review_redshift_tension</code>, with both <code>redshift_tension</code> and <code>too_shallow</code> in <code>review</code>. If both spectra gave the same redshift, the shallow test would still recommend <code>inspect_deeper_image</code>. The nested <code>catalogue_evidence</code> describes only the original lookup and stays unchanged when you add context. A consistent pair of supplied spectra cannot clear a disagreement among merged catalogue entries.</p>
+<p>The spectral difference is 5.77 standard deviations, flagged as <code>tension</code>. The statistic is the absolute redshift difference divided by the quadrature sum of both independent one-sigma errors and any additional velocity scatter expressed in redshift units. Use the same reference frame and supply zero scatter only when appropriate. Values up to three sigma are labelled <code>consistent</code> for review. The calculation cannot detect a redshift copied from a proposed host, correlated errors or a biased transient fit. A supplied spectrum must match the candidate name and centre, and the context must match the query position, both within 0.01 arcseconds. The program does not match candidates by name alone.</p>
+<h2 id="what-happens-when-galaxies-are-absent">What happens when galaxies are absent</h2>
+<p>The <a href="science-validation.html">frozen field test</a> has 2,203 events. With both catalogues there were 1,878 clear geometric preferences, 123 disagreeing with the reference centres. With all compatible centres withheld there were still 191 preferences among 329 returned candidates. The regression test replays those recorded decisions across four conditions and checks that none becomes a physical confirmation. It does not remeasure the sky, improve the historical ranking or estimate the probability for an individual field.</p>
+<p>For background on directional light radii and catalogue limitations, see <a href="https://iopscience.iop.org/article/10.3847/0004-6256/152/6/154">Gupta et al. (2016)</a>.</p>
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

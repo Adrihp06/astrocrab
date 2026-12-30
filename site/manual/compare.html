@@ -9,7 +9,7 @@
 <nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
 <a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
 <a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
-<div class="layout"><aside><strong>On this page</strong><a href="#method">Method</a><a href="#inputs-and-what-is-refused-or-degraded">Inputs and what is refused or degraded</a><a href="#products-output-dir">Products (--output DIR)</a><a href="#catalogue-coincidences">Catalogue coincidences</a><a href="#validation-by-injection">Validation by injection</a><a href="#measurements">Measurements</a><a href="#limits">Limits</a><a href="#spatial-fit">Spatial fit</a><a href="#sky-coordinates-in-output-images">Sky coordinates in output images</a></aside><main id="content"><p class="edition">Astrocrab 0.7.0</p><h1>Compare with a reference</h1>
+<div class="layout"><aside><strong>On this page</strong><a href="#method">Method</a><a href="#inputs-and-what-is-refused-or-degraded">Inputs and what is refused or degraded</a><a href="#products-output-dir">Products (--output DIR)</a><a href="#catalogue-coincidences">Catalogue coincidences</a><a href="#validation-by-injection">Validation by injection</a><a href="#measurements">Measurements</a><a href="#limits">Limits</a><a href="#spatial-fit">Spatial fit</a><a href="#sky-coordinates-in-output-images">Sky coordinates in output images</a></aside><main id="content"><p class="edition">Astrocrab 0.7.12</p><h1>Compare with a reference</h1>
 <pre><code class="language-sh">astrocrab compare tonight.fits reference.fits <span class="flag">--output</span> out/             # two files; products in out/
 astrocrab compare tonight.fits <span class="flag">--survey</span> legacy <span class="flag">--output</span> out/            # reference from a public survey
 astrocrab compare tonight.fits reference.fits <span class="flag">--stamps</span> 63 <span class="flag">--output</span> out/ # also cutouts of every residual
@@ -142,8 +142,9 @@ input (also through a link), and files of an earlier run are replaced only with 
   <code>astrocrab.compare.stamps</code>). Each file has <code>SCIENCE</code>, <code>REFERENCE</code>, <code>DIFFERENCE</code>, <code>SIGMA</code>, <code>SIGNIFICANCE</code>, <code>MODEL</code> and <code>MASK</code>,
   all SIZE by SIZE, with the WCS of the stamp. The manifest has the unit of every extension, the times of both images, the flux
   ratio and the matched FWHM, the noise inflation, the validity of the pixels of every stamp, the SHA-256 of every file and the
-  provenance of both inputs. <strong>They are not ZTF alert packages and not equivalent to them</strong>: there is no real/bogus score, no
-  classification, no history. The manifest contains only what was computed from the two inputs of the run.</li>
+  provenance of both inputs. Read <a href="stamps.html">the cutout contract</a> to check WCS, signs, masks and calibration with the
+  offline Python reader. Keep both the sign and the residual number as the identifier. These measurements contain no
+  ZTF alert history, real/bogus score or classification.</li>
 </ul>
 <h2 id="catalogue-coincidences">Catalogue coincidences</h2>
 <p><code>--catalogue FILE</code> (the JSON of <code>region --json</code> or <code>annotate --report</code>, or a CSV with <code>ra,dec</code>) and <code>--online</code> (one question

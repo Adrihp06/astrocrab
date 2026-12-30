@@ -15,7 +15,7 @@ const LONG: f32 = 2000.0;
 const SHORTEST: usize = 256;
 
 /// How many lines each border has to lose.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Margins {
     pub first_rows: usize,
     pub last_rows: usize,

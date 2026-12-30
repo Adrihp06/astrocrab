@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>astrocrab restore — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><aside><strong>Commands</strong><a href="cli-look.html">look</a> <a href="cli-host.html">host</a> <a href="cli-find.html">find</a> <a href="cli-batch.html">batch</a> <a href="cli-unknown.html">unknown</a> <a href="cli-investigate.html">investigate</a> <a href="cli-image.html">image</a> <a href="cli-detect.html">detect</a> <a href="cli-deep.html">deep</a> <a href="cli-cutout.html">cutout</a> <a href="cli-identify.html">identify</a> <a href="cli-annotate.html">annotate</a> <a href="cli-solve.html">solve</a> <a href="cli-field.html">field</a> <a href="cli-view.html">view</a> <a href="cli-calibrate.html">calibrate</a> <a href="cli-stack.html">stack</a> <a href="cli-restore.html">restore</a> <a href="cli-doctor.html">doctor</a> <a href="cli-moving.html">moving</a> <a href="cli-compare.html">compare</a> <a href="cli-photometry.html">photometry</a> <a href="cli-samp.html">samp</a> <a href="cli-region.html">region</a> <a href="cli-check.html">check</a> <a href="cli-log.html">log</a> <a href="cli-local.html">local</a> <a href="cli-local-match.html">local match</a> <a href="cli-local-load-tns.html">local load-tns</a> <a href="cli-local-transits.html">local transits</a> <a href="cli-local-help.html">local help</a> <a href="cli-local-update.html">local update</a> <a href="cli-sources.html">sources</a> <a href="cli-help.html">help</a> <a href="cli-samp-clients.html">samp clients</a> <a href="cli-samp-table.html">samp table</a> <a href="cli-samp-image.html">samp image</a> <a href="cli-samp-point.html">samp point</a></aside><main id="content"><p class="edition">Astrocrab 0.7.12</p><h1>astrocrab restore</h1>
+<p>The <a href="restore.html">detail guide</a> covers unsharp masking, damped Richardson–Lucy, noise estimates and assumptions. Use HDU 1 for the unfiltered input.</p><pre><code class="language-sh">astrocrab restore field.fits <span class="flag">--method</span> unsharp <span class="flag">--fwhm</span> 3 <span class="flag">--amount</span> 0.6 <span class="flag">-o</span> visible.fits</code></pre><h2 id="help">Command help</h2><pre><code class="language-text">Make a separate display FITS with noise-limited sharpening or Richardson-Lucy deconvolution
+
+Usage: astrocrab restore [OPTIONS] <span class="flag">--output</span> &lt;FITS&gt; <span class="flag">--fwhm</span> &lt;FWHM&gt; &lt;FILE&gt;
+
+Arguments:
+  &lt;FILE&gt;  Input FITS, or the primary image of an Astrocrab stack
+
+Options:
+  -o, <span class="flag">--output</span> &lt;FITS&gt;              New FITS with display pixels in HDU 0 and unfiltered pixels in HDU 1
+  -v, <span class="flag">--verbose</span>                    Tell every request on the standard error as it ends: server, result, size and time
+      <span class="flag">--method</span> &lt;METHOD&gt;            Unsharp mask or damped Richardson-Lucy. Neither output is a measurement [default: unsharp] [possible values: unsharp, rl]
+      <span class="flag">--fwhm</span> &lt;FWHM&gt;                Gaussian full width at half maximum in pixels, 0.5 to 64, or auto for a robust measurement from at least three stars
+      <span class="flag">--amount</span> &lt;AMOUNT&gt;            Strength of the mask (0 to 3, default 0.75) or fraction of RL correction (0 to 1, default 1)
+      <span class="flag">--iterations</span> &lt;ITERATIONS&gt;    Maximum iterations for Richardson-Lucy, 1 to 50 [default: 6]
+      <span class="flag">--noise</span> &lt;NOISE&gt;              Noise sigma in image units. Defaults to a robust estimate from neighbouring pixels
+      <span class="flag">--damping</span> &lt;DAMPING&gt;          Soft threshold in noise sigmas, 0 to 10. Zero disables damping [default: 2]
+      <span class="flag">--background</span> &lt;BACKGROUND&gt;    Sky pedestal for Richardson-Lucy. Defaults to a sampled median. Set it for objects filling the frame
+      <span class="flag">--region</span> &lt;X,Y,WIDTH,HEIGHT&gt;  Output region from the one-based lower left, in original FITS pixels. Includes a processing margin internally
+      <span class="flag">--part</span> &lt;PART&gt;                Zero-based FITS HDU. Defaults to the first image
+      <span class="flag">--plane</span> &lt;PLANE&gt;              One-based plane, axis 3 varying fastest [default: 1]
+      <span class="flag">--threads</span> &lt;THREADS&gt;          Number of CPU threads
+      <span class="flag">--json</span>                       Print the method, parameters, output grid and warnings as JSON
+  -h, <span class="flag">--help</span>                       Print help
+</code></pre>
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

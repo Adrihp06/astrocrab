@@ -22,13 +22,13 @@
         alt="Astrocrab project logo depicting the Crab Nebula as a pixel art crab"
       />
       <div>
-        <h1>astrocrab <span>v0.7.0</span></h1>
+        <h1>astrocrab <span>0.7.12</span></h1>
         <p>
-          Astrocrab is a command-line tool for finding out what’s in your FITS images.
-          Pick a source, see which catalogues list it and check whether it moves or changes
-          brightness across exposures. Measurements run locally. A lookup sends search
-          parameters to public catalogues and shows which services replied. Your image
-          stays on your computer.
+          Astrocrab helps you identify sources in FITS images, from the command line or
+          the desktop viewer. Fit sky coordinates, match the field to catalogues and
+          click a source to inspect nearby entries. Compare exposures to check for
+          motion or changes in brightness. Online searches send sky coordinates to
+          public catalogues. Your images stay on your computer.
         </p>
       </div>
       <a class="repo" href="https://github.com/Adrihp06/astrocrab">GitHub</a>
@@ -44,25 +44,25 @@
     <main>
       <section id="start">
         <div>
-          <h2>Download v0.7.0</h2>
+          <h2>Download v0.7.12</h2>
           <p>Extract the archive for your platform and put the executable on your <code>PATH</code>.
             The desktop builds open a window with <code>astrocrab view sky.fits</code>.</p>
-          <table aria-label="Download Astrocrab v0.7.0 by platform">
+          <table aria-label="Download Astrocrab v0.7.12 by platform">
             <caption>Desktop: window, terminal and HTML page</caption>
             <tbody>
-              <tr><th scope="row">Linux</th><td><a href="https://github.com/Adrihp06/astrocrab/releases/download/v0.7.0/astrocrab-x86_64-unknown-linux-gnu.tar.gz">x86_64</a></td><td><a href="https://github.com/Adrihp06/astrocrab/releases/download/v0.7.0/astrocrab-aarch64-unknown-linux-gnu.tar.gz">ARM64</a></td></tr>
-              <tr><th scope="row">macOS</th><td><a href="https://github.com/Adrihp06/astrocrab/releases/download/v0.7.0/astrocrab-x86_64-apple-darwin.tar.gz">Intel</a></td><td><a href="https://github.com/Adrihp06/astrocrab/releases/download/v0.7.0/astrocrab-aarch64-apple-darwin.tar.gz">Apple silicon</a></td></tr>
-              <tr><th scope="row">Windows</th><td colspan="2"><a href="https://github.com/Adrihp06/astrocrab/releases/download/v0.7.0/astrocrab-x86_64-pc-windows-msvc.zip">x86_64</a></td></tr>
+              <tr><th scope="row">Linux</th><td><a href="https://github.com/Adrihp06/astrocrab/releases/download/v0.7.12/astrocrab-x86_64-unknown-linux-gnu.tar.gz">x86_64</a></td><td><a href="https://github.com/Adrihp06/astrocrab/releases/download/v0.7.12/astrocrab-aarch64-unknown-linux-gnu.tar.gz">ARM64</a></td></tr>
+              <tr><th scope="row">macOS</th><td><a href="https://github.com/Adrihp06/astrocrab/releases/download/v0.7.12/astrocrab-x86_64-apple-darwin.tar.gz">Intel</a></td><td><a href="https://github.com/Adrihp06/astrocrab/releases/download/v0.7.12/astrocrab-aarch64-apple-darwin.tar.gz">Apple silicon</a></td></tr>
+              <tr><th scope="row">Windows</th><td colspan="2"><a href="https://github.com/Adrihp06/astrocrab/releases/download/v0.7.12/astrocrab-x86_64-pc-windows-msvc.zip">x86_64</a></td></tr>
             </tbody>
           </table>
-          <table aria-label="Download Astrocrab v0.7.0 for servers">
+          <table aria-label="Download Astrocrab v0.7.12 for servers">
             <caption>Terminal and servers: no window, static</caption>
             <tbody>
-              <tr><th scope="row">Linux musl</th><td><a href="https://github.com/Adrihp06/astrocrab/releases/download/v0.7.0/astrocrab-x86_64-unknown-linux-musl.tar.gz">x86_64</a></td><td><a href="https://github.com/Adrihp06/astrocrab/releases/download/v0.7.0/astrocrab-aarch64-unknown-linux-musl.tar.gz">ARM64</a></td></tr>
+              <tr><th scope="row">Linux musl</th><td><a href="https://github.com/Adrihp06/astrocrab/releases/download/v0.7.12/astrocrab-x86_64-unknown-linux-musl.tar.gz">x86_64</a></td><td><a href="https://github.com/Adrihp06/astrocrab/releases/download/v0.7.12/astrocrab-aarch64-unknown-linux-musl.tar.gz">ARM64</a></td></tr>
             </tbody>
           </table>
           <p>
-            <a href="https://github.com/Adrihp06/astrocrab/releases/download/v0.7.0/SHA256SUMS">SHA256 checksums</a> ·
+            <a href="https://github.com/Adrihp06/astrocrab/releases/download/v0.7.12/SHA256SUMS">SHA256 checksums</a> ·
             <a href="manual/release-notes.html">Release notes</a> ·
             <a href="manual/install.html">Install guide</a>
           </p>
@@ -71,9 +71,9 @@
           <h2>Install with Cargo</h2>
           <p>With Rust and <a href="manual/install.html#install-with-cargo">build tools</a>, compile the tagged release.
             Add the desktop window with <code>--features desktop</code>.</p>
-          <pre><code>cargo install <span class="flag">--git</span> https://github.com/Adrihp06/astrocrab <span class="flag">--tag</span> v0.7.0 <span class="flag">--locked</span> <span class="flag">--features</span> desktop astrocrab</code></pre>
+          <pre><code>cargo install <span class="flag">--git</span> https://github.com/Adrihp06/astrocrab <span class="flag">--tag</span> v0.7.12 <span class="flag">--locked</span> <span class="flag">--features</span> desktop astrocrab</code></pre>
           <p>For a command-line installation on a server, omit the desktop feature.</p>
-          <pre><code>cargo install <span class="flag">--git</span> https://github.com/Adrihp06/astrocrab <span class="flag">--tag</span> v0.7.0 <span class="flag">--locked</span> astrocrab</code></pre>
+          <pre><code>cargo install <span class="flag">--git</span> https://github.com/Adrihp06/astrocrab <span class="flag">--tag</span> v0.7.12 <span class="flag">--locked</span> astrocrab</code></pre>
           <p>Step-by-step installation for
             <a href="manual/install.html#linux-and-macos">Linux and macOS</a>
             and <a href="manual/install.html#windows-x86_64">Windows</a>.</p>
@@ -86,9 +86,11 @@
             Open it in the <a href="manual/desktop.html">desktop viewer</a> and click near pixel <code>50, 35</code>.
             Press <code>Q</code> to query catalogues or
             <a href="examples/view/sky.html">inspect a saved result in your browser</a>.</p>
-          <p>For a sequence, <a href="manual/night.html">follow a star through five frames</a>
-            and measure its change in brightness offline. For faint extended light,
-            <a href="manual/deep.html#try-the-example">try the diffuse map</a>.</p>
+          <p><a href="examples/view/field.html">Explore all 72 detections</a> with saved catalogue results.
+            You can also <a href="manual/field-guide.html">solve and match a field</a>,
+            <a href="manual/view.html#local-depth-and-evidence">measure a candidate across images</a> or <a href="manual/observatory.html">review a night</a>.</p>
+          <p>For a sequence, <a href="manual/night.html">follow a star through five frames</a>.
+            For extended light, <a href="manual/deep.html#try-the-example">try the diffuse map</a>.</p>
           <small>Image: <a href="https://www.legacysurvey.org/acknowledgment/">Legacy Surveys / D. Lang (Perimeter Institute)</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
             Contrast stretch and marks are added by Astrocrab.</small>
         </div>
@@ -102,7 +104,7 @@
           <p>Ask the catalogues about SN 2023ixf. The first line gives its
             sky position in degrees. In this run NED lists it as a supernova and
             SIMBAD did not answer, so the list is incomplete. The classification
-            is the catalogue's, not Astrocrab's.</p>
+            comes from the catalogue.</p>
           <small>Output excerpt · Linux · 26 Dec 2026<br>Online results vary.</small>
         </div>
         <div class="terminal">
@@ -119,7 +121,7 @@ Warning: no answer from simbad</samp>
           <p>Measure the source at a pixel of <code>sky.fits</code> and ask the catalogues about it. NED lists a galaxy 0.15 arcseconds
             away, the second NED entry is 1.42 arcseconds away, and SIMBAD did not answer. The report says all three, and the command
             exits with 3 because the answer is partial. A coincidence of positions is not an identity.</p>
-          <small>Output excerpt · Linux · 26 Dec 2026<br>Online results vary. Search parameters leave your computer, not the image.</small>
+          <small>Output excerpt · Linux · 26 Dec 2026<br>Online results vary. Only search parameters leave your computer.</small>
         </div>
         <div class="terminal">
           <pre><code>astrocrab identify sky.fits <span class="flag">--pixel</span> 50.263 34.660</code></pre>

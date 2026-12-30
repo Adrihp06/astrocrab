@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+type: software
+title: Astrocrab
+message: >-
+  Please cite Astrocrab with the version or commit you used. Cite the
+  catalogues, surveys and other data sources separately.
+authors:
+  - name: Adrihp06
+repository-code: https://github.com/Adrihp06/astrocrab
+url: https://astrocrab.adrihp.dev/
+license: MIT
+abstract: >-
+  Astrocrab inspects FITS images, compares detections with astronomical
+  catalogues and measures changes across exposures. The repository includes
+  crabfits, a Rust library for reading FITS images and tables.
+keywords:
+  - astronomy
+  - FITS
+  - photometry
+  - catalogue matching
+  - Rust

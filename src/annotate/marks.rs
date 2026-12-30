@@ -111,6 +111,8 @@ pub struct Mark {
     /// Members of the same ambiguity: every mark of the group lists the others
     pub group: Option<usize>,
     pub members: Vec<String>,
+    pub group_rows: usize,
+    pub group_positions: usize,
     /// FITS pixel of the mark: the measured centre of a detection, the catalogue position of the others
     pub x: f64,
     pub y: f64,
@@ -226,13 +228,14 @@ fn sort_in_parallel<T: Copy + Send + Sync>(
     }
 }
 
-/// The catalogue of `n` objects in the order of the sky (declination, right ascension, name), without the objects that a
-/// second answer repeats (the same name, closer than 0.05 arcseconds). `at` gives the right ascension and declination of
-/// one, `name` its name. The objects themselves stay where they are: this lists their places.
+/// Order positions by declination, right ascension, name and input row.
+/// A saved table may contain independent measurements under the very same
+/// name and coordinates. Only suppress repeated answers to live queries.
 pub fn sky_order(
     n: usize,
     at: impl Fn(usize) -> (f64, f64) + Sync,
     name: impl Fn(usize) -> String + Sync,
+    suppress_replies: bool,
     threads: usize,
 ) -> SkyOrder {
     // The declination as an integer that sorts as the number does (what `total_cmp` does), with the object beside it
@@ -252,8 +255,9 @@ pub fn sky_order(
     while from < keys.len() {
         let to = from + keys[from..].iter().take_while(|k| k.0 == keys[from].0).count();
         if to - from > 1 {
-            keys[from..to]
-                .sort_by(|a, b| a.1.total_cmp(&b.1).then_with(|| name(a.2 as usize).cmp(&name(b.2 as usize))));
+            keys[from..to].sort_by(|a, b| {
+                a.1.total_cmp(&b.1).then_with(|| name(a.2 as usize).cmp(&name(b.2 as usize))).then(a.2.cmp(&b.2))
+            });
         }
         from = to;
     }
@@ -268,14 +272,15 @@ pub fn sky_order(
     for (key, ra, i) in keys {
         let dec = unsortable(key);
         // Two objects closer than 0.05" differ in declination by less than that
-        let repeat = last.is_some_and(|(d, r, k)| {
-            // The cheap tests first: the names are read only of objects that are at the same place
-            let dra = (ra - r).abs().min(360.0 - (ra - r).abs());
-            (dec - d).abs() * 3600.0 < 0.05
-                && dra * dec.to_radians().cos() * 3600.0 < 0.06
-                && Position { ra: r, dec: d }.separation(&Position { ra, dec }) < 0.05
-                && name(k as usize) == name(i as usize)
-        });
+        let repeat = suppress_replies
+            && last.is_some_and(|(d, r, k)| {
+                // The cheap tests first: the names are read only of objects that are at the same place
+                let dra = (ra - r).abs().min(360.0 - (ra - r).abs());
+                (dec - d).abs() * 3600.0 < 0.05
+                    && dra * dec.to_radians().cos() * 3600.0 < 0.06
+                    && Position { ra: r, dec: d }.separation(&Position { ra, dec }) < 0.05
+                    && name(k as usize) == name(i as usize)
+            });
         if repeat {
             out.dropped.push(i);
         } else {
@@ -450,7 +455,7 @@ pub fn pair(
     let det_ids: Vec<usize> = (0..dets.len()).filter(|i| inside(dets[*i].x, dets[*i].y) && wanted(&dets[*i])).collect();
     let mut outside = 0;
     let mut cat_ids: Vec<(usize, f64, f64)> = vec![];
-    // `order` is the catalogue in the order of the sky, without its repeated objects
+    // `order` is the catalogue in the order of the sky, after any live reply suppression
     for i in order {
         let i = *i as usize;
         match placed[i] {
@@ -506,6 +511,8 @@ pub fn pair(
             link: None,
             group: None,
             members: vec![],
+            group_rows: 0,
+            group_positions: 0,
             x,
             y,
             pos,
@@ -558,14 +565,30 @@ pub fn pair(
                     .map(|k| dets[det_ids[*k]].name.clone())
                     .chain(cs.iter().map(|j| cats[cat_ids[*j].0].name.clone()))
                     .collect();
+                // Count exact coordinates at the comparison epoch. Neither
+                // distinct coordinates nor repeated rows identify physical objects.
+                let positions = cs
+                    .iter()
+                    .map(|j| {
+                        let p = cats[cat_ids[*j].0].pos;
+                        ((p.ra + 0.).to_bits(), (p.dec + 0.).to_bits())
+                    })
+                    .collect::<std::collections::BTreeSet<_>>()
+                    .len();
+                let set_group = |m: &mut Mark| {
+                    m.group = Some(group_count);
+                    m.members = names.clone();
+                    m.group_rows = cs.len();
+                    m.group_positions = positions;
+                };
                 for k in ds {
                     let mut m = mk(Class::Ambiguous, Some(*k), None);
-                    (m.group, m.members) = (Some(group_count), names.clone());
+                    set_group(&mut m);
                     ambiguous.push((0, m));
                 }
                 for j in cs {
                     let mut m = mk(Class::Ambiguous, None, Some(*j));
-                    (m.group, m.members) = (Some(group_count), names.clone());
+                    set_group(&mut m);
                     ambiguous.push((*j, m));
                 }
             }
@@ -715,7 +738,7 @@ mod tests {
                     }
                 })
                 .collect();
-            let sky = sky_order(cats.len(), |i| cats[i], |i| format!("c{i}"), 2);
+            let sky = sky_order(cats.len(), |i| cats[i], |i| format!("c{i}"), false, 2);
             let settings = Settings { radius_arcsec: 3.0, wcs_error: 0.1, spp: 1.0, area: 1.0 };
             let placed = vec![Some((10.0, 10.0)); cats.len()];
             let found = candidates(&dets, &sky, &placed, [0.0, 20.0, 0.0, 20.0], &settings);

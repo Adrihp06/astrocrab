@@ -1464,3 +1464,134 @@ fn no_export_can_overwrite_an_image() {
     ok(&[&image, "--offline", "--csv", csv.to_str().unwrap()]);
     assert!(csv.is_file());
 }
+
+#[test]
+fn offline_field_lists_keep_unique_and_ambiguous_evidence_on_replay() {
+    use serde_json::json;
+    let f = field("saved-multi", 21.0, false);
+    let p = |name: &str| f.dir.join(name).display().to_string();
+    let (a, b) = f.wcs.to_sky(60.3, 70.6);
+    let (c, d) = f.wcs.to_sky(200.7, 80.2);
+    let (e, g) = f.wcs.to_sky(100., 150.);
+    let header = "name,ra,dec,source,kind,z,mag,band,error_arcsec\n";
+    std::fs::write(
+        p("a.csv"),
+        format!("{header}Near,{a},{b},blue,galaxy,0.12,16,B,0.1\nTwin,{c},{d},blue,star,,14,B,0.2\n"),
+    )
+    .unwrap();
+    std::fs::write(
+        p("b.csv"),
+        format!("{header}Twin,{c},{d},infrared,star,,13,J,0.1\nAlone,{e},{g},infrared,star,,12,J,0.2\n"),
+    )
+    .unwrap();
+    let result = Command::new(env!("CARGO_BIN_EXE_astrocrab"))
+        .args([
+            "field",
+            &f.image,
+            "--offline",
+            "--threads",
+            "1",
+            "--catalogue",
+            &p("a.csv"),
+            "--catalogue",
+            &p("b.csv"),
+            "--save-catalogue",
+            &p("both.json"),
+        ])
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    let args = [
+        &*f.image,
+        "--offline",
+        "--threads",
+        "1",
+        "--catalogue",
+        &p("both.json"),
+        "--report",
+        &p("first.json"),
+        "--csv",
+        &p("marks.csv"),
+    ];
+    let table = String::from_utf8(ok(&args).stdout).unwrap();
+    assert!(
+        table.contains("Local catalogue only") && table.contains("1 measured detection and 2 catalogue rows"),
+        "{table}"
+    );
+    for name in ["[blue] record 1", "[blue] record 2", "[infrared] record 3", "[infrared] record 4"] {
+        assert!(table.contains(name), "{table}");
+    }
+    let report: Value = serde_json::from_slice(&std::fs::read(p("first.json")).unwrap()).unwrap();
+    assert_eq!(report["catalogue"]["summary"]["saved"]["services"][1]["source"], "infrared");
+    assert_ne!(report["catalogue"]["complete"], true);
+    assert!(!report["notes"].to_string().contains("every mark is a detection"));
+    let marks = report["objects"].as_array().unwrap();
+    let near = marks.iter().find(|r| r["catalogue_match"]["name"] == "Near").unwrap();
+    assert!(near["redshift"].is_null());
+    let m = &near["catalogue_match"];
+    assert_eq!(m["sources"], json!(["blue"]));
+    assert_eq!(m["redshift_source"], "blue");
+    assert_eq!(m["magnitude"]["service"], "blue");
+    assert_eq!(m["field_origin"], json!({"service_id":1,"id":1,"row":1}));
+    assert!((m["ra"].as_f64().unwrap() - a).abs() < 1e-10);
+    let csv = csv_rows(&std::fs::read_to_string(p("marks.csv")).unwrap());
+    let r = csv.iter().find(|r| r["match_name"] == "Near").unwrap();
+    assert_eq!(r["match_sources"], "blue");
+    assert_eq!(r["match_redshift_source"], "blue");
+    assert_eq!(r["match_mag_source"], "blue");
+    assert_eq!(r["match_error_arcsec"], "0.1");
+    assert!(!has(r, "redshift") && !has(r, "catalogue_sources"));
+    let group: Vec<_> = csv.iter().filter(|r| r["class"] == "ambiguous").collect();
+    assert_eq!(group.len(), 3);
+    assert!(group.iter().all(|r| r["group"] == "1" && !has(r, "match_name")));
+    assert!(group.iter().all(|r| r["group_catalogue_rows"] == "2" && r["group_catalogue_positions"] == "1"));
+    assert!(table.contains("2 rows at 1 position"));
+    assert!(table.contains("Marks      6 detections") && table.contains("14.00 B") && table.contains("13.00 J"));
+    assert_eq!(report["counts"]["displayed_detections"], 6);
+    let blue = marks.iter().find(|r| r["field_origin"]["id"] == 2).unwrap();
+    assert_eq!(blue["magnitude"]["band"], "B");
+    assert_eq!(blue["magnitude"]["service"], "blue");
+    assert!(group.iter().any(|r| r["catalogue_band"] == "J" && r["catalogue_mag_source"] == "infrared"));
+    for (id, source) in [("2", "blue"), ("3", "infrared")] {
+        assert!(
+            group.iter().any(|r| r["name"] == "Twin" && r["field_record_id"] == id && r["catalogue_sources"] == source)
+        );
+    }
+    let replay = ok(&[&f.image, "--catalogue", &p("first.json"), "--offline", "--format", "csv"]);
+    assert_eq!(csv_rows(&String::from_utf8(replay.stdout).unwrap()), csv);
+    assert!(!String::from_utf8_lossy(&replay.stderr).contains("every mark is a detection"));
+
+    // A cut service may still return valid rows. Retain its status and do
+    // not let omission of an undated moving row shift the other row IDs.
+    let mut cut: Value = serde_json::from_slice(&std::fs::read(p("both.json")).unwrap()).unwrap();
+    cut["catalogue"]["services"][0]["status"] = json!("truncated");
+    cut["catalogue"]["services"][0]["reason"] = json!("row limit");
+    cut["catalogue"]["objects"][0]["proper_motion"] =
+        json!({"reference":{"ra":a,"dec":b},"ref_epoch":2000.0,"pmra":12.0,"pmdec":0.0});
+    cut["catalogue"]["objects"][1]["reliable"] = json!(false);
+    std::fs::write(p("cut.json"), cut.to_string()).unwrap();
+    let result = run(&[&f.image, "--offline", "--catalogue", &p("cut.json"), "--format", "json"]);
+    assert_eq!(result.status.code(), Some(3));
+    let doc: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(doc["catalogue"]["complete"], false);
+    assert_eq!(doc["catalogue"]["summary"]["saved"]["services"][0]["reason"], "row limit");
+    assert!(doc["notes"].to_string().contains("truncated"));
+    let twin = doc["catalogue"]["objects"].as_array().unwrap().iter().find(|o| o["field_origin"]["id"] == 2).unwrap();
+    assert_eq!(twin["name"], "Twin");
+    assert_eq!(twin["reliable"], false);
+    assert_eq!(doc["catalogue"]["summary"]["proper_motion"]["without_image_epoch"], 1);
+    let partial = run(&[&f.image, "--offline", "--catalogue", &p("cut.json")]);
+    assert_eq!(partial.status.code(), Some(3));
+    assert!(String::from_utf8_lossy(&partial.stdout).contains("Saved blue response truncated"));
+    let shifted = f.wcs.to_sky(200.9, 80.4);
+    cut["catalogue"]["objects"][2]["ra"] = json!(shifted.0);
+    cut["catalogue"]["objects"][2]["dec"] = json!(shifted.1);
+    std::fs::write(p("offset.json"), cut.to_string()).unwrap();
+    let result = run(&[&f.image, "--offline", "--catalogue", &p("offset.json"), "--format", "json"]);
+    let doc: Value = serde_json::from_slice(&result.stdout).unwrap();
+    let groups: Vec<_> = doc["objects"].as_array().unwrap().iter().filter(|o| o["class"] == "ambiguous").collect();
+    assert_eq!(groups.len(), 3);
+    assert!(groups.iter().all(|o| o["ambiguity"]["catalogue_rows"] == 2 && o["ambiguity"]["catalogue_positions"] == 2));
+    let det = groups.iter().find(|o| o["position"]["basis"] == "measured").unwrap();
+    assert!(det["catalogue_match"].is_null() && det["magnitude"].is_null());
+}

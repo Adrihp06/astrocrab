@@ -1,0 +1,17 @@
+{
+  "title": "Astrocrab",
+  "upload_type": "software",
+  "creators": [
+    { "name": "Adrihp06" }
+  ],
+  "description": "Astrocrab inspects FITS images, compares detections with astronomical catalogues and measures changes across exposures. The repository includes crabfits, a Rust library for reading FITS images and tables.",
+  "license": "MIT",
+  "keywords": ["astronomy", "FITS", "photometry", "catalogue matching", "Rust"],
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/Adrihp06/astrocrab",
+      "scheme": "url",
+      "relation": "isVersionOf"
+    }
+  ]
+}

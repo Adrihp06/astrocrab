@@ -5,6 +5,7 @@
   "type": "object",
   "anyOf": [
     {"$ref": "#/$defs/outcome"},
+    {"$ref": "#/$defs/host"},
     {"$ref": "#/$defs/region"},
     {"$ref": "#/$defs/image"},
     {"$ref": "#/$defs/detection"},
@@ -19,11 +20,279 @@
     {"$ref":"#/$defs/moving"},
     {"$ref":"#/$defs/view_selection"},
     {"$ref":"#/$defs/view_session"},
+    {"$ref":"#/$defs/view_aperture"},
+    {"$ref":"#/$defs/view_review"},
+    {"$ref":"#/$defs/view_object"},
     {"$ref":"#/$defs/investigate"},
     {"$ref":"#/$defs/photometry"},
+    {"$ref":"#/$defs/calibrate"},
+    {"$ref":"#/$defs/stack"},
+    {"$ref":"#/$defs/restore"},
+    {"$ref":"#/$defs/solve"},
+    {"$ref":"#/$defs/field"},
+    {"$ref":"#/$defs/field_catalogue"},
+    {"$ref":"#/$defs/view_analysis"},
     {"$ref":"#/$defs/deep"}
   ],
   "$defs": {
+    "frameIdentity": {
+      "type": "object",
+      "required": ["file", "part", "plane", "sha256"],
+      "properties": {
+        "file": {"type": "string"},
+        "part": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "plane": {"type": "integer", "minimum": 1},
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "plateEvidence": {
+      "type": "object",
+      "required": ["schema", "version", "status", "reference", "output", "quality", "matches", "wcs"],
+      "properties": {
+        "schema": {"const": "astrocrab.solve"},
+        "version": {"const": 1},
+        "status": {"const": "solved"},
+        "output": {
+          "type": "object",
+          "required": ["part", "plane", "sha256"],
+          "properties": {
+            "file": {"type": "string"},
+            "part": {
+              "type": ["integer", "null"],
+              "minimum": 0
+            },
+            "plane": {"type": "integer", "minimum": 1},
+            "sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        },
+        "reference": {
+          "type": "object",
+          "required": ["kind", "sha256"]
+        },
+        "wcs": {
+          "type": "object",
+          "required": ["projection", "arcsec_per_pixel"]
+        },
+        "quality": {
+          "type": "object",
+          "required": ["fit_stars", "held_out", "held_out_rms_arcsec", "coverage_fraction", "footprint_pixels"],
+          "properties": {
+            "fit_stars": {"type": "integer", "minimum": 1},
+            "held_out": {"type": "integer", "minimum": 1},
+            "held_out_rms_arcsec": {"type": "number", "minimum": 0},
+            "coverage_fraction": {"type": "number", "minimum": 0, "maximum": 1},
+            "footprint_pixels": {"type": "array", "minItems": 3}
+          }
+        },
+        "matches": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["role", "x", "y", "ra", "dec", "residual_arcsec"],
+            "properties": {
+              "role": {
+                "enum": ["fit", "held_out"]
+              },
+              "residual_arcsec": {"type": "number", "minimum": 0}
+            }
+          }
+        }
+      }
+    },
+    "solve": {
+      "allOf": [
+        {"$ref": "#/$defs/plateEvidence"},
+        {
+          "type": "object",
+          "required": ["input", "limitations"],
+          "properties": {
+            "input": {"$ref": "#/$defs/frameIdentity"},
+            "output": {"$ref": "#/$defs/frameIdentity"},
+            "wcs": {
+              "type": "object",
+              "required": ["crpix", "crval", "cd", "parity"]
+            },
+            "limitations": {"$ref": "#/$defs/strings"}
+          }
+        }
+      ]
+    },
+    "fieldData": {
+      "type": "object",
+      "required": ["image", "field", "units", "catalogue", "astrocrab_version", "generated_utc"],
+      "properties": {
+        "image": {
+          "anyOf": [
+            {"type": "null"},
+            {"$ref": "#/$defs/frameIdentity"}
+          ]
+        },
+        "field": {
+          "type": "object",
+          "required": ["ra", "dec", "radius_arcsec"]
+        },
+        "catalogue": {
+          "type": "object",
+          "required": ["mode", "complete", "objects", "services", "rejected"],
+          "properties": {
+            "complete": {"type": "boolean"},
+            "objects": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["id", "service_id", "source", "ra", "dec", "name"]
+              }
+            },
+            "services": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["id", "source", "status", "coverage", "records"],
+                "properties": {
+                  "status": {
+                    "enum": ["ok", "empty", "partial", "failed", "truncated", "not_asked"]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "field_catalogue": {
+      "allOf": [
+        {"$ref": "#/$defs/fieldData"},
+        {
+          "type": "object",
+          "required": ["schema", "version", "catalogue"],
+          "properties": {
+            "schema": {"const": "astrocrab.field.catalogue"},
+            "version": {"const": 1}
+          }
+        }
+      ]
+    },
+    "field": {
+      "allOf": [
+        {"$ref": "#/$defs/fieldData"},
+        {
+          "type": "object",
+          "required": ["schema", "version", "settings", "counts", "detections", "notes"],
+          "properties": {
+            "schema": {"const": "astrocrab.field"},
+            "version": {"const": 1},
+            "calibration": {"$ref": "#/$defs/plateEvidence"},
+            "discover": {
+              "type": ["object", "null"],
+              "required": ["summary", "review_ids", "held", "blocked_by", "catalogues", "scope"],
+              "properties": {
+                "review_ids": {"type": "array", "uniqueItems": true, "items": {"type": "integer", "minimum": 1}},
+                "blocked_by": {"type": "array", "items": {"type": "string"}},
+                "held": {"type": "integer", "minimum": 0},
+                "catalogues": {"type": "array", "items": {"type": "string"}},
+                "scope": {"type": "string"},
+                "summary": {"type": "string"}
+              }
+            },
+            "plate_check": {
+              "type": "object", "required": ["status", "summary", "checks", "eligible_services", "compact_sources", "search_arcsec", "tolerance_pixels"],
+              "properties": {
+                "status": {"enum": ["consistent", "conflict", "unverified"]},
+                "checks": {"type": "array", "maxItems": 8, "items": {"type": "object", "required": ["service_id", "title", "source", "summary", "status"]}}
+              }
+            },
+            "counts": {
+              "type": "object",
+              "required": ["detections", "matched", "ambiguous", "unmatched", "unobserved", "responses", "pairs"]
+            },
+            "settings": {
+              "type": "object",
+              "required": ["threshold", "min_size", "wcs_error_arcsec", "match_radius_arcsec"]
+            },
+            "detections": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["id", "name", "x", "y", "ra", "dec", "status", "matches", "source_count"],
+                "properties": {
+                  "status": {
+                    "enum": ["matched", "ambiguous", "unmatched", "unobserved"]
+                  },
+                  "discovery": {
+                    "type": "object", "required": ["state", "rank", "reasons"],
+                    "properties": {
+                      "state": {"enum": ["review", "hold", "matched", "ambiguous", "unobserved"]},
+                      "rank": {"type": ["integer", "null"], "minimum": 1},
+                      "reasons": {"type": "array", "items": {"type": "string"}}
+                    }
+                  },
+                  "extrapolated": {"type": "boolean"},
+                  "matches": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["record_id", "offset_arcsec", "group"],
+                      "properties": {
+                        "offset_arcsec": {"type": "number", "minimum": 0},
+                        "record_id": {"type": "integer", "minimum": 1}
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "view_analysis": {
+      "type": "object",
+      "required": ["schema", "version", "method", "online", "original", "active", "report", "pairs", "commands"],
+      "properties": {
+        "schema": {"const": "astrocrab.view.analysis"},
+        "version": {"const": 1},
+        "online": {"type": "boolean"},
+        "extended": {"type": "boolean"},
+        "original": {"$ref": "#/$defs/frameIdentity"},
+        "active": {"$ref": "#/$defs/frameIdentity"},
+        "commands": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/strings"}
+        }
+      }
+    },
+    "host": {
+      "type":"object", "required":["schema","version","position","candidate","catalogue_evidence","context_limits","spectra","association","review_required"],
+      "properties":{
+        "schema":{"const":"astrocrab.host"}, "version":{"const":1}, "position":{"$ref":"#/$defs/position"},
+        "candidate":{"type":["string","null"]}, "association":{"const":"unconfirmed"}, "review_required":{"const":true},
+        "catalogue_evidence":{"$ref":"#/$defs/hostEvidence"},
+        "action":{"type":"string"}, "review":{"$ref":"#/$defs/strings"},
+        "context_limits":{"type":"array","items":{"type":"object","required":["test","state"],"properties":{
+          "state":{"enum":["outside_footprint","footprint_unknown","too_shallow","within_reported_limit","no_answer"]}}}},
+        "spectra":{"type":["object","null"],"required":["measurements","separation_sigma","state"],"properties":{
+          "state":{"enum":["consistent","tension"]},"separation_sigma":{"type":"number","minimum":0}}}
+      }
+    },
+    "hostEvidence": {
+      "type":"object","required":["geometry","association","action","large_galaxy_catalogues","depth","review"],
+      "properties":{"geometry":{"enum":["no_candidate","preferred","uncertain","legacy_unverified"]},
+        "association":{"const":"unconfirmed"},"depth":{"const":"unknown"},"action":{"type":"string"},
+        "large_galaxy_catalogues":{"type":"array","minItems":2,"maxItems":2,"items":{
+          "type":"object","required":["source","coverage","rows","supports_preferred"],
+          "properties":{"source":{"enum":["pgc","sga"]},"coverage":{"enum":["inside","footprint_unknown","outside","unavailable","pending","not_asked"]},
+            "rows":{"type":["null","integer"],"minimum":0},"supports_preferred":{"type":"boolean"}}}},
+        "review":{"type":"array","items":{"type":"string"}}}
+    },
     "observingFrame": {
       "type": "object",
       "required": ["file","sha256","part","plane","frame","width","height","counts_for_repetition"],
@@ -106,6 +375,66 @@
         "exit_code": {"type":"integer","minimum":0}
       }
     },
+    "digest": {"type":"string","pattern":"^[a-fA-F0-9]{64}$"},
+    "observerClass": {"enum":["Pending","Follow up","Known source","Variable","Mover","Artefact","Dismissed"]},
+    "view_aperture": {
+      "type":"object",
+      "required":["schema","version","file","sha256","part","plane","x","y","sky_deg","aperture","origin","distance_px","separation_arcsec","pa_deg"],
+      "properties":{
+        "schema":{"const":"astrocrab.view.aperture"},"version":{"const":1},
+        "file":{"type":"string"},"sha256":{"$ref":"#/$defs/digest"},
+        "part":{"type":"integer","minimum":0},"plane":{"type":"integer","minimum":1},
+        "x":{"type":"number"},"y":{"type":"number"},
+        "sky_deg":{"anyOf":[{"$ref":"#/$defs/shiftPair"},{"type":"null"}]},
+        "distance_px":{"type":["number","null"],"minimum":0},
+        "separation_arcsec":{"type":["number","null"],"minimum":0},
+        "pa_deg":{"type":["number","null"]},
+        "aperture":{"type":"object","required":["radius_px","area_px","sky_inner_px","sky_outer_px","sky_pixels","sky","sky_sigma","flux","flux_error","snr","flags"],"properties":{
+          "radius_px":{"type":"number","exclusiveMinimum":0},"area_px":{"type":"number","minimum":0},
+          "sky_pixels":{"type":"integer","minimum":0},"flux":{"type":["number","null"]},
+          "flux_error":{"type":["number","null"],"minimum":0},"flags":{"$ref":"#/$defs/strings"}
+        }}
+      }
+    },
+    "view_review": {
+      "type":"object",
+      "required":["schema","version","astrocrab","utc","sha256","target","classification","decision","evidence"],
+      "properties":{
+        "schema":{"const":"astrocrab.view.review"},"version":{"const":1},
+        "astrocrab":{"type":"string"},"utc":{"type":"string","format":"date-time"},
+        "sha256":{"$ref":"#/$defs/digest"},"classification":{"$ref":"#/$defs/observerClass"},
+        "target":{"type":"object","required":["scan_sha256","object","ra_deg","dec_deg","part","plane","files_sha256","catalogue_sha256","state","catalogue"],"properties":{
+          "scan_sha256":{"$ref":"#/$defs/digest"},"object":{"type":"integer","minimum":1},
+          "part":{"type":"integer","minimum":0},"plane":{"type":"integer","minimum":1},
+          "ra_deg":{"type":"string"},"dec_deg":{"type":"string"},
+          "files_sha256":{"type":"array","minItems":1,"items":{"$ref":"#/$defs/digest"}},
+          "catalogue_sha256":{"anyOf":[{"$ref":"#/$defs/digest"},{"type":"null"}]}
+        }},
+        "decision":{"type":"object","required":["class","note"],"properties":{
+          "class":{"type":"integer","minimum":0,"maximum":6},"note":{"type":"string","maxLength":4096}
+        }},
+        "evidence":{"type":"object","required":["previous_comparison","previous_curve","aperture_px","comparison","comparison_stars"],"properties":{
+          "previous_comparison":{"type":"boolean"},"previous_curve":{"type":"boolean"},"aperture_px":{"type":["string","null"]}
+        }}
+      }
+    },
+    "view_object": {
+      "type":"object",
+      "required":["schema","version","astrocrab","scan_sha256","controls","inputs","frames","skipped","catalogue","incomplete","position","motion_screen","track","nearby_track_ids","decision"],
+      "properties":{
+        "schema":{"const":"astrocrab.view.object"},"version":{"const":1},"astrocrab":{"type":"string"},
+        "scan_sha256":{"$ref":"#/$defs/digest"},"incomplete":{"type":"boolean"},
+        "inputs":{"type":"array","minItems":1,"items":{"type":"object","required":["file","sha256"],"properties":{"file":{"type":"string"},"sha256":{"$ref":"#/$defs/digest"}}}},
+        "position":{"type":"object","required":["id","ra","dec","state","review","records"],"properties":{
+          "id":{"type":"integer","minimum":1},"ra":{"type":"number"},"dec":{"type":"number"},"review":{"type":"boolean"}
+        }},
+        "decision":{"type":"object","required":["classification","note","saved"],"properties":{
+          "classification":{"$ref":"#/$defs/observerClass"},"note":{"type":"string"},"saved":{"type":"boolean"}
+        }},
+        "photometry":{"type":"object","required":["previous_result","points","groups"],"properties":{"previous_result":{"type":"boolean"},"points":{"type":"array"}}},
+        "comparison":{"type":"object","required":["previous_result","nearby"],"properties":{"previous_result":{"type":"boolean"}}}
+      }
+    },
     "view_selection": {
       "type": "object",
       "required": ["schema","version","file","sha256","part","plane","clicked","target_pixel","sky","saved_reports"],
@@ -117,6 +446,8 @@
         "plane": {"type":"integer","minimum":1},
         "sha256": {"type":"string","pattern":"^[a-fA-F0-9]{64}$"},
         "clicked": {"type":"object","required":["x","y"],"properties":{"x":{"type":"number"},"y":{"type":"number"}}},
+        "pixel": {"type":"object","required":["x","y","value"],"properties":{
+          "x":{"type":"integer","minimum":1},"y":{"type":"integer","minimum":1},"value":{"type":["number","null"]}}},
         "target_pixel": {"type":"object","required":["x","y"],"properties":{"x":{"type":"number"},"y":{"type":"number"}}},
         "sky": {"anyOf":[{"$ref":"#/$defs/position"},{"type":"null"}]},
         "saved_reports": {"type":"array","items":{"type":"object"}}
@@ -173,14 +504,94 @@
         "comparison_stars": {"type":"array","items":{"type":"object"}}
       }
     },
+    "shiftPair": {"type":"array","minItems":2,"maxItems":2,"items":{"type":"number"}},
+    "calibrate": {
+      "type":"object","required":["schema","version","width","height","file","output","calibration","masters"],
+      "properties":{
+        "schema":{"const":"astrocrab.calibrate"},"version":{"const":1},
+        "width":{"type":"integer","minimum":1},"height":{"type":"integer","minimum":1},
+        "file":{"type":"string"},"output":{"type":"string"},
+        "calibration":{"type":"object","required":["masked","dark_factor","flat_median"],"properties":{"masked":{"type":"integer","minimum":0}}},
+        "masters":{"type":"array","minItems":1,"maxItems":3,"items":{"type":"object","required":["role","path","sha256","hdu"]}}
+      }
+    },
+    "stack": {
+      "type": "object",
+      "required": ["schema","version","width","height","output","combine","min_count","inputs","finite_pixels","full_support","overlap","warnings"],
+      "properties": {
+        "schema": {"const":"astrocrab.stack"},
+        "version": {"const":1},
+        "width": {"type":"integer","minimum":1},
+        "height": {"type":"integer","minimum":1},
+        "output": {"type":"string"},
+        "combine": {"enum":["mean","median","clipped"]},
+        "retained":{"type":"integer","minimum":2},"rejected_samples":{"type":"integer","minimum":0},
+        "weight":{"enum":["equal","sharpness","inverse_variance"]},"weight_hdu":{"const":2},
+        "drizzle":{"type":["object","null"],"required":["phases","scale","pixfrac","flux_factor"],
+          "properties":{"scale":{"type":"integer","minimum":2,"maximum":4},"pixfrac":{"type":"number","minimum":0.1,"maximum":1}}},
+        "min_count": {"type":"integer","minimum":1},
+        "finite_pixels": {"type":"integer","minimum":0},
+        "full_support": {"type":"integer","minimum":0},
+        "overlap": {"type":"integer","minimum":0},
+        "warnings": {"type":"array","items":{"type":"string"}},
+        "inputs": {
+          "type":"array","minItems":2,
+          "items": {
+            "type":"object","required":["file","part","plane","method"],
+            "properties": {
+              "file":{"type":"string"},
+              "part":{"type":"integer","minimum":0},
+              "plane":{"type":"integer","minimum":1},
+              "method":{"enum":["reference","target","wcs","none","stars","discarded"]},
+              "shift_px":{"$ref":"#/$defs/shiftPair"},
+              "applied_px":{"$ref":"#/$defs/shiftPair"},
+              "rms_px":{"type":["number","null"],"minimum":0},
+              "matches":{"type":"integer","minimum":1},
+              "grid_error_px":{"type":"number","minimum":0},
+              "checked":{"type":"integer","minimum":1}
+            }
+          }
+        }
+      }
+    },
+    "restore": {
+      "type":"object",
+      "required":["schema","version","output","display_only","unfiltered_hdu","input_part","input_plane","region","method","fwhm_px","amount","iterations","noise","damping","background","warnings"],
+      "properties":{
+        "schema":{"const":"astrocrab.restore"},
+        "version":{"const":1},
+        "output":{"type":"string"},
+        "display_only":{"const":true},
+        "unfiltered_hdu":{"const":1},
+        "input_part":{"type":"integer","minimum":0},
+        "input_plane":{"type":"integer","minimum":1},
+        "region":{"type":"array","minItems":4,"maxItems":4,"items":{"type":"integer","minimum":1}},
+        "method":{"enum":["Unsharp mask","Richardson-Lucy"]},
+        "fwhm_px":{"type":"number","minimum":0.5,"maximum":64},
+        "amount":{"type":"number","minimum":0,"maximum":3},
+        "iterations":{"type":"integer","minimum":0,"maximum":50},
+        "noise":{"type":"number","minimum":0},
+        "damping":{"type":"number","minimum":0,"maximum":10},
+        "background":{"type":["number","null"]},
+        "warnings":{"type":"array","items":{"type":"string"}}
+      }
+    },
     "deep": {
       "type": "object",
       "required": ["schema","version","astrocrab","image","settings","background","coverage","counts","regions","warnings","limits"],
+      "if": {"properties":{"image":{"properties":{"sha256":{"type":"null"}}}}},
+      "then": {"required":["joint"],"properties":{"image":{"properties":{"file":{"const":"in-memory coadd"}}}}},
       "properties": {
         "schema": {"const":"astrocrab.deep"},
         "version": {"const":1},
-        "image": {"type":"object","required":["file","sha256","width","height","part","plane"],"properties":{"file":{"type":"string"},"part":{"type":"integer","minimum":0},"plane":{"type":"integer","minimum":1},"sha256":{"type":"string","pattern":"^[a-fA-F0-9]{64}$"},"width":{"type":"integer","minimum":1},"height":{"type":"integer","minimum":1}}},
+        "image": {"type":"object","required":["file","sha256","width","height","part","plane"],"properties":{"file":{"type":"string"},"part":{"type":"integer","minimum":0},"plane":{"type":"integer","minimum":1},"sha256":{"type":["string","null"],"pattern":"^[a-fA-F0-9]{64}$"},"width":{"type":"integer","minimum":1},"height":{"type":"integer","minimum":1}}},
         "settings": {"type":"object"},
+        "joint": {"type":"object","required":["reference","frames","used","groups","regions","supported_pixels","group_searches"],"properties":{"used":{"type":"integer","minimum":2},"groups":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"integer","minimum":1}},"regions":{"type":"array","items":{"type":"object","required":["region_id","same_sign","split_test","group_flux"],"properties":{"split_test":{"enum":["detected_in_both","halo_model_required","not_repeated","unavailable"]}}}}}},
+        "sky_scales": {"type":"object","required":["grids","max_difference_in_local_sigma"]},
+        "depth": {"type":"object","required":["sigma","aperture_side_px","sky_boxes","valid_cells","median_mag_arcsec2"]},
+        "halos": {"type":"object","required":["stars","sha256","core_pixels","incomplete_profiles"]},
+        "streams": {"type":"object","required":["filters","threshold","positive","negative","segments"]},
+        "injections": {"type":"object","required":["seed","requested","placed","skipped","recovered","trial"]},
         "regions": {"type":"array","items":{"type":"object","required":["id","sign","x","y","runs","area_px","flags"],"properties":{"id":{"type":"integer","minimum":1},"sign":{"enum":["positive","negative"]},"x":{"type":"number"},"y":{"type":"number"},"area_px":{"type":"integer","minimum":1},"flags":{"$ref":"#/$defs/strings"},"runs":{"type":"array","items":{"type":"array","items":{"type":"integer","minimum":1},"minItems":3,"maxItems":3},"minItems":1}}}},
         "warnings": {"$ref":"#/$defs/strings"},
         "limits": {"$ref":"#/$defs/strings"}
@@ -206,12 +617,25 @@
         "chance": {"type": ["number", "null"], "minimum": 0, "maximum": 1}
       }
     },
+    "hostCandidate": {
+      "type": "object",
+      "properties": {
+        "redshift":{"type":["number","null"]},
+        "separation_kpc":{"type":["number","null"]},
+        "merged_from":{"type":"array","items":{"type":"object","properties":{
+          "source":{"type":"string"},"name":{"type":"string"},"redshift":{"type":["number","null"]},
+          "from_merged_position_arcsec":{"type":"number","minimum":0}}}}
+      }
+    },
     "outcome": {
       "type": "object",
       "required": ["schema_version", "position", "error_arcsec", "date", "verdict", "reason", "explanations", "counts", "essential_unanswered", "warning", "complete", "pending", "filter", "matches", "host", "possible_hosts", "sources", "sweep"],
       "properties": {
         "schema_version": {"const": 4},
         "position": {"$ref": "#/$defs/position"},
+        "host_evidence": {"$ref":"#/$defs/hostEvidence"},
+        "host": {"anyOf":[{"type":"null"},{"$ref":"#/$defs/hostCandidate"}]},
+        "possible_hosts":{"type":"array","items":{"$ref":"#/$defs/hostCandidate"}},
         "error_arcsec": {"type": "number"},
         "verdict": {"$ref": "#/$defs/verdict"},
         "complete": {"type": "boolean"},
@@ -223,7 +647,10 @@
           "items": {
             "type": "object",
             "required": ["source", "title", "country", "essential", "status", "detail", "coverage_known", "last_good_check", "ms"],
-            "properties": {"status": {"enum": ["match", "empty", "not_covered", "failed", "quarantined", "pending"]}}
+            "properties": {
+              "inside_footprint": {"type":"boolean"},
+              "status": {"enum": ["match", "empty", "not_covered", "failed", "quarantined", "pending"]}
+            }
           }
         }
       }

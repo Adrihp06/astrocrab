@@ -603,3 +603,103 @@ async fn services_that_cannot_be_reached_never_say_not_found() {
     assert!(a["coverage"]["no_answer"].as_u64().unwrap() >= 2);
     assert!(!a["warnings"].as_array().unwrap().is_empty());
 }
+
+#[test]
+fn an_extended_position_query_stays_separate_from_standard_catalogue_evidence() {
+    let dir = scratch(&format!("extended-{}", std::process::id()));
+    let mut doc = answer();
+    let mut row = doc["matches"][0].clone();
+    row["source"] = json!("vizier:sample/table");
+    row["name"] = json!("VizieR sample <row>");
+    // Standard record fields are independent of a nearby VO candidate.
+    doc["matches"][0]["published"] = json!({"magnitude":{"value":15.714, "band":"example G"},
+        "redshift":0.01491,"error_arcsec":0.015,
+        "outline":{"diameter_arcmin":0.54,"axis_ratio":0.37,"angle":13.75}});
+    doc["sweep"] = json!({"asked":3, "with_records":1,"empty":1,"failed":1,"seconds":12,
+        "records":[row],"missing_parts":["Stale registry"],
+        "failures":[{"service":"Unavailable table","reason":"Time limit"}]});
+    let source = dir.join("answer.json");
+    std::fs::write(&source, doc.to_string()).unwrap();
+    let (page, md, report) = (dir.join("e.html"), dir.join("e.md"), dir.join("e.json"));
+    let r = run(&[
+        SKY,
+        "--pixel",
+        "50",
+        "35",
+        "--replay",
+        source.to_str().unwrap(),
+        "--report",
+        page.to_str().unwrap(),
+        "--report",
+        md.to_str().unwrap(),
+        "--report",
+        report.to_str().unwrap(),
+    ]);
+    assert!(r.status.success(), "{}", text(&r));
+    let saved: Value = serde_json::from_slice(&std::fs::read(&report).unwrap()).unwrap();
+    assert_eq!(saved["sky"]["outcome"]["matches"], doc["matches"]);
+    assert_eq!(saved["sky"]["outcome"]["sweep"], doc["sweep"]);
+    for path in [page, md] {
+        let s = std::fs::read_to_string(path).unwrap();
+        assert!(s.contains("Catalogue measurements") && s.contains("15.714 mag") && s.contains("example G"));
+        assert!(s.contains("0.01491") && s.contains("Major diameter") && s.contains("13.75"));
+        assert!(s.contains("Extended position search") && s.contains("VizieR sample"));
+        assert!(s.contains("Stale registry") && s.contains("Unavailable table") && s.contains("Time limit"));
+        assert!(!s.contains("VizieR sample <row>"));
+    }
+    let html = dir.join("view.html");
+    let r = Command::new(env!("CARGO_BIN_EXE_astrocrab"))
+        .args([
+            "view",
+            SKY,
+            "--offline",
+            "--identify",
+            report.to_str().unwrap(),
+            "--no-open",
+            "-o",
+            html.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(r.status.success(), "{}", text(&r));
+    let content = std::fs::read_to_string(html).unwrap();
+    assert!(content.contains("vizier:sample/table") && content.contains("Stale registry"));
+    assert!(!content.contains("VizieR sample <row>"));
+    assert_eq!(content.matches("15.714 mag").count(), 1);
+    assert!(content.contains("Redshift z") && content.contains("0.01491"));
+    for problem in ["coordinates", "counts"] {
+        let mut bad = saved.clone();
+        let data = &mut bad["sky"]["outcome"];
+        if problem == "coordinates" {
+            data["sweep"]["records"][0]["position"] = json!({"ra": 0.1, "dec": 84.});
+            data["sweep"]["records"][0]["separation_arcsec"] = json!(0.001);
+        } else {
+            data["sweep"]["empty"] = json!(0);
+        }
+        let wrong = dir.join(format!("wrong-{problem}.json"));
+        std::fs::write(&wrong, data.to_string()).unwrap();
+        let bad_lookup = run(&[SKY, "--pixel", "50", "35", "--replay", wrong.to_str().unwrap()]);
+        assert!(!bad_lookup.status.success() && text(&bad_lookup).contains("sweep"), "{}", text(&bad_lookup));
+        std::fs::write(&wrong, bad.to_string()).unwrap();
+        let output = dir.join(format!("bad-{problem}.html"));
+        let r = Command::new(env!("CARGO_BIN_EXE_astrocrab"))
+            .args([
+                "view",
+                SKY,
+                "--offline",
+                "--identify",
+                wrong.to_str().unwrap(),
+                "--no-open",
+                "-o",
+                output.to_str().unwrap(),
+            ])
+            .output()
+            .unwrap();
+        assert!(r.status.success());
+        let v = std::fs::read_to_string(output).unwrap();
+        assert!(v.contains("sweep") && v.contains("\"joined\":false") && !v.contains("vizier:sample/table"));
+    }
+    assert!(!run(&[SKY, "--pixel", "50", "35", "--offline", "--all"]).status.success());
+    assert!(!run(&[SKY, "--pixel", "50", "35", "--replay", source.to_str().unwrap(), "--all"]).status.success());
+    std::fs::remove_dir_all(dir).unwrap();
+}

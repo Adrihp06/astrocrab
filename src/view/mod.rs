@@ -1,12 +1,24 @@
 //! `astrocrab view`: one local HTML page to look at a FITS image, pick a source and see what is known about it. The method and
 //! its limits are in docs/view.md.
+mod counterparts;
+mod depth;
+mod evidence;
+mod field_data;
 mod footprints;
 pub(crate) mod grid;
+mod layers;
 pub(crate) mod merge;
 #[cfg(feature = "desktop")]
 mod native;
 mod page;
+mod photometry;
 mod png;
+#[cfg(feature = "desktop")]
+mod pointing;
+mod raster;
+mod scale;
+use raster::Raster;
+use scale::{Stats, Stretch};
 
 use crate::annotate;
 use crate::detect::{self, Frame, Settings};
@@ -19,15 +31,25 @@ use std::time::Instant;
 
 /// The pixel values are kept in the page up to this many pixels; beyond it the page shows no value.
 const VALUES_UP_TO: usize = 1_000_000;
-/// The most pixels that the picture inside the page may have. A larger image is shown in blocks.
-const PICTURE_PIXELS: usize = 16_000_000;
-const PICTURE_SIDE: usize = 16_384;
 const MAX_JSON: u64 = 64 << 20;
 
 #[derive(clap::Args, Clone)]
 pub struct Options {
     /// FITS file, or a folder of FITS files in the desktop viewer. Original images are read only
     image: String,
+    /// Compare a local FITS layer on this WCS. Inspect forced flux, local 5σ limits and evidence at detections. Repeatable
+    #[arg(long, value_name = "FITS", conflicts_with = "tiles")]
+    overlay: Vec<PathBuf>,
+    /// Fetch a comparison layer, e.g. legacy:g, ps1:y or decaps:z. Sends the field centre and size. Repeatable
+    #[arg(long, value_name="NAME:BAND", conflicts_with_all=["offline","tiles","session"])]
+    survey: Vec<String>,
+    /// Read visible FITS regions on demand in the desktop window (automatic from 32 million pixels per plane).
+    /// Skips whole-field detection, catalogue overlays and processing
+    #[arg(long, conflicts_with_all = ["html", "output", "no_open", "full"])]
+    tiles: bool,
+    /// Load the complete plane for desktop analysis, even on large images. Can require several GB of RAM
+    #[arg(long, conflicts_with_all = ["html", "output", "no_open"])]
+    full: bool,
     /// Restore a saved desktop session against this file or folder, checking file identity and sky position
     #[arg(long, value_name="JSON", conflicts_with_all=["online","part","html","no_open","output"])]
     session: Option<PathBuf>,
@@ -55,13 +77,33 @@ pub struct Options {
     no_open: bool,
     /// A catalogue saved before, to use instead of the services: the JSON of `astrocrab region --json` or of
     /// `annotate --report`, or a CSV with the columns ra and dec in degrees and, if there are, name, kind or type, class,
-    /// mag, band, z, diameter (arcmin), axis_ratio, angle, error_arcsec and source
+    /// mag, band, z, diameter (arcmin), axis_ratio, angle, error_arcsec and source.
+    /// Repeat in the desktop window to start Field with multiple lists (implies --analyse)
     #[arg(long, value_name = "FILE")]
-    catalogue: Option<PathBuf>,
+    catalogue: Vec<PathBuf>,
+    /// Show the matches and per-service coverage of a saved field report. Rechecks the original file,
+    /// slice, measured positions and catalogue associations. Works in the window and in offline HTML
+    #[arg(long, value_name="JSON", conflicts_with_all=["catalogue","online","analyse","reference","index_dir","tiles","threshold","min_size","match_radius","wcs_error"])]
+    field_report: Option<PathBuf>,
+    /// Start the desktop Field workflow immediately. Use --catalogue for a local list
+    /// and --online only to request public catalogues. No internet access by default
+    #[arg(long, conflicts_with_all = ["html", "output", "no_open", "tiles", "session"])]
+    analyse: bool,
+    /// Fit to an overlapping FITS in the desktop viewer. Repeat for up to eight
+    /// references with a trusted WCS in one coordinate frame. Implies --analyse
+    #[arg(long,value_name="FITS",conflicts_with_all=["index_dir","html","output","no_open","tiles","session"])]
+    reference: Vec<PathBuf>,
+    /// Solve in the desktop viewer with local Astrometry.net indexes. Implies --analyse
+    #[arg(long,value_name="DIR",conflicts_with_all=["html","output","no_open","tiles","session"])]
+    index_dir: Option<PathBuf>,
     /// Ask catalogue services once for the whole field during analysis. By default the window asks only when you press
     /// Query, and the HTML page never makes requests. Missing replies are shown and can leave an object unexplained
     #[arg(long, conflicts_with = "offline")]
     online: bool,
+    /// Extend --online to VizieR tables covering the field centre and registered VO
+    /// cone services. May contact many additional servers. Implies desktop --analyse
+    #[arg(long, requires="online",conflicts_with_all=["offline","html","output","no_open","tiles","session"])]
+    all: bool,
     /// Disable catalogue queries. Copied and saved identify commands also use --offline. Conflicts with --online
     #[arg(long)]
     offline: bool,
@@ -85,18 +127,68 @@ pub struct Options {
     /// Systematic error of the image's position in the sky, in arcseconds (1 sigma): an assumption [default: 0.5]
     #[arg(long, value_name = "ARCSEC")]
     wcs_error: Option<String>,
-    /// Show the picture in blocks of this many pixels each way, to make a smaller page [default: none, or the least that keeps
-    /// the picture under 16 megapixels]. Positions are always those of the pixels of the file
+    /// Average N by N pixels for display only. By default, zoom reaches every original pixel
     #[arg(long, value_name = "N", value_parser = clap::value_parser!(u16).range(1..=64))]
     bin: Option<u16>,
+    /// Display only. Auto protects bright extended surfaces. ZScale fits the background, minmax spans all finite pixels
+    #[arg(long, value_enum, conflicts_with = "session")]
+    stretch: Option<Stretch>,
+    /// ZScale contrast from 0.01 to 10 [default: 0.25]. Larger values narrow the interval
+    #[arg(long,conflicts_with_all=["limits","session"])]
+    contrast: Option<f64>,
+    /// Display black and white levels in image units. Implies linear unless log or asinh was requested
+    #[arg(long,value_name="BLACK,WHITE",value_parser=scale::limits,allow_hyphen_values=true,conflicts_with="session")]
+    limits: Option<[f32; 2]>,
+    /// Open on a one-based FITS position, X from the left and Y from the bottom. Defaults to 1:1 here
+    #[arg(long,value_name="X,Y",value_parser=scale::pair,conflicts_with="session")]
+    center: Option<[f64; 2]>,
+    /// Initial physical screen pixels per image pixel, 0.001 to 128. Defaults to fitting the field
+    #[arg(long, conflicts_with = "session")]
+    zoom: Option<f64>,
     /// Threads for FITS reading and source measurement, including Query. By default, all available CPUs
     #[arg(long, value_parser = clap::value_parser!(u16).range(1..))]
     threads: Option<u16>,
 }
 
+impl Options {
+    fn start_field(&self) -> bool {
+        self.analyse || self.all || !self.reference.is_empty() || self.index_dir.is_some() || self.catalogue.len() > 1
+    }
+
+    fn display(&self) -> Stretch {
+        self.stretch.unwrap_or(if self.limits.is_some() {
+            Stretch::Linear
+        } else if self.contrast.is_some() {
+            Stretch::ZScale
+        } else {
+            Stretch::Auto
+        })
+    }
+
+    fn validate_display(&self) -> Result<(), String> {
+        if self.limits.is_some() && !matches!(self.display(), Stretch::Linear | Stretch::Log | Stretch::Asinh) {
+            return Err("--limits expects a linear, log or asinh stretch".into());
+        }
+        if self.contrast.is_some_and(|c| !(0.01..=10.).contains(&c) || self.display() != Stretch::ZScale) {
+            return Err("--contrast must be between 0.01 and 10 and applies only to zscale".into());
+        }
+        if self.zoom.is_some_and(|z| !(0.001..=128.).contains(&z)) {
+            return Err("--zoom must be between 0.001 and 128".into());
+        }
+        Ok(())
+    }
+}
+
 /// Marks, width, height, pixels, scale, projection, sky grid, catalogue summary, counts and the reason there is no sky.
 type Analysed =
     (Vec<Value>, usize, usize, Vec<f32>, Option<f64>, Option<String>, Option<grid::Grid>, Value, Value, Option<String>);
+
+fn detection_label(d: &Value) -> String {
+    d["detection_status"]
+        .as_str()
+        .map(str::to_owned)
+        .unwrap_or_else(|| count(d["detections"].as_u64().unwrap_or_default() as usize, "detection"))
+}
 
 fn count(n: usize, unit: &str) -> String {
     format!("{n} {unit}{}", if n == 1 { "" } else { "s" })
@@ -136,7 +228,9 @@ fn output_path(o: &Options) -> Result<PathBuf, String> {
         .iter()
         .map(|p| ("--catalogue", p))
         .chain(o.identify.iter().map(|p| ("--identify", p)))
+        .chain(o.overlay.iter().map(|p| ("--overlay", p)))
         .chain(o.deep.iter().map(|p| ("--deep", p)))
+        .chain(o.field_report.iter().map(|p| ("--field-report", p)))
     {
         if fits::same_file(&out, other) {
             return Err(format!(
@@ -239,63 +333,6 @@ fn round(v: f64, d: i32) -> f64 {
     (v * k).round() / k
 }
 
-/// The picture: blocks of `bin` pixels, the stretch of `annotate`, rows from the top (FITS y = height) and columns from x = 1.
-struct Picture {
-    bin: usize,
-    width: usize,
-    height: usize,
-    /// Grey level and whether there is a value, for the window (rows from the top).
-    grey: Vec<u8>,
-    solid: Vec<bool>,
-}
-
-fn picture(pixels: &[f32], w: usize, h: usize, wanted: Option<u16>) -> Picture {
-    let mut bin = usize::from(wanted.unwrap_or(1));
-    while (w.div_ceil(bin)) * (h.div_ceil(bin)) > PICTURE_PIXELS || w.div_ceil(bin).max(h.div_ceil(bin)) > PICTURE_SIDE
-    {
-        bin += 1;
-    }
-    let (dw, dh) = (w.div_ceil(bin), h.div_ceil(bin));
-    let tone = crate::cutout::picture::tone(pixels);
-    let (mut grey, mut solid) = (vec![0u8; dw * dh], vec![false; dw * dh]);
-    if bin == 1 {
-        if let Some(t) = tone {
-            for ((g, s), v) in grey.iter_mut().zip(&mut solid).zip(pixels.chunks_exact(w).rev().flatten()) {
-                if v.is_finite() {
-                    *g = t.grey(*v);
-                    *s = true;
-                }
-            }
-        }
-        return Picture { bin, width: dw, height: dh, grey, solid };
-    }
-    for j in 0..dh {
-        // Display row j covers FITS rows (h - (j + 1) * bin, h - j * bin], that is, array rows from the bottom.
-        let top = h.saturating_sub(j * bin);
-        let bottom = h.saturating_sub((j + 1) * bin);
-        for i in 0..dw {
-            let (x0, x1) = (i * bin, ((i + 1) * bin).min(w));
-            let (mut sum, mut n) = (0.0f64, 0u32);
-            for row in bottom..top {
-                for v in &pixels[row * w + x0..row * w + x1] {
-                    if v.is_finite() {
-                        sum += f64::from(*v);
-                        n += 1;
-                    }
-                }
-            }
-            if n > 0
-                && let Some(t) = &tone
-            {
-                grey[j * dw + i] = t.grey((sum / f64::from(n)) as f32);
-                solid[j * dw + i] = true;
-            }
-        }
-    }
-    // The array is by rows from y = 1: display row 0 is the last one. `top` and `bottom` above are array rows from y = 1 too.
-    Picture { bin, width: dw, height: dh, grey, solid }
-}
-
 fn values(pixels: &[f32]) -> String {
     let mut bytes = Vec::with_capacity(pixels.len() * 4);
     for v in pixels {
@@ -364,12 +401,16 @@ fn mark(mut o: Value) -> Value {
 pub struct Built {
     pub data: Value,
     #[cfg(feature = "desktop")]
+    large: Option<Box<native::large::Large>>,
+    #[cfg(feature = "desktop")]
+    pointing: Option<pointing::Hint>,
+    #[cfg(feature = "desktop")]
     diffuse: Option<footprints::Layer>,
     /// The native viewer reuses this for live queries and selection exports.
     pub sha256: Option<String>,
     pub pixels: Vec<f32>,
-    pub grey: Vec<u8>,
-    pub solid: Vec<bool>,
+    #[cfg(feature = "desktop")]
+    stats: Stats,
     pub threads: usize,
     pub grid: Option<grid::Grid>,
     pub part: usize,
@@ -381,8 +422,25 @@ pub struct Built {
     pub bin: usize,
 }
 
+fn command(o: &Options, name: &str, part: usize) -> Option<String> {
+    shell_word(name).map(|n| {
+        let offline = if o.offline { " --offline" } else { "" };
+        let threads = o.threads.map_or_else(String::new, |t| format!(" --threads {t}"));
+        let hdu = if o.part.is_some() || part > 0 { format!(" --part {part}") } else { String::new() };
+        let plane = if o.plane != 1 { format!(" --plane {}", o.plane) } else { String::new() };
+        let error = o
+            .wcs_error
+            .as_deref()
+            .and_then(|v| crate::annotate::error(v).ok())
+            .filter(|&v| v != 0.5)
+            .map(|v| format!(" --wcs-error {v}"))
+            .unwrap_or_default();
+        format!("astrocrab identify {n}{offline}{threads}{hdu}{plane}{error} --pixel ")
+    })
+}
+
 fn build(o: &Options, verbose: bool, for_page: bool, on_pixels: detect::OnPixels<'_>) -> Result<Built, String> {
-    build_with_spare(o, verbose, for_page, on_pixels, Vec::new())
+    build_with_spare(o, verbose, for_page, on_pixels, Vec::new(), None)
 }
 
 fn build_with_spare(
@@ -391,8 +449,19 @@ fn build_with_spare(
     for_page: bool,
     on_pixels: detect::OnPixels<'_>,
     spare: Vec<f32>,
+    pinned: Option<fits::Opened>,
 ) -> Result<Built, String> {
     let started = Instant::now();
+    // Avoid a second cone search when a native analysis is requested.
+    let mut local = o.clone();
+    if o.start_field() {
+        local.online = false;
+        local.all = false;
+        local.analyse = true;
+        local.catalogue.clear();
+    }
+    let mut field = field_data::read(&mut local)?;
+    let o = &local;
     let threads = o.threads.map_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()), usize::from);
     let name = basename(&o.image);
     for (what, p) in o.catalogue.iter().map(|p| ("--catalogue", p)).chain(o.identify.iter().map(|p| ("--identify", p)))
@@ -411,7 +480,23 @@ fn build_with_spare(
 
     // 1. The image and what is measured and listed in it. The pixels are read once, and the detection and the pairing are
     // those of `annotate`, which is called as it is.
-    let file = crabfits::open(&o.image).map_err(|e| format!("{}: {e}", o.image))?;
+    // Upgrading a region uses the descriptor that supplied the displayed pixels.
+    let open = || match pinned {
+        Some(file) => Ok(file),
+        None => crabfits::open(&o.image).map_err(|e| format!("{}: {e}", o.image)),
+    };
+    #[cfg(feature = "desktop")]
+    let automatic = !o.full && !o.html && !o.no_open && o.output.is_none();
+    #[cfg(feature = "desktop")]
+    let (file, origin) = if automatic {
+        let (file, origin) = native::large::open(o)?;
+        (file, Some(origin))
+    } else {
+        (open()?, None)
+    };
+    #[cfg(not(feature = "desktop"))]
+    let file = open()?;
+    let products: Vec<_> = file.parts().iter().map(|p| p.header.text("ACPROD")).collect();
     let parts: Vec<_> = (0..file.parts().len())
         .filter_map(|i| {
             if file.parts()[i].content() != crabfits::Content::Image {
@@ -425,21 +510,47 @@ fn build_with_spare(
         })
         .collect();
     let image = fits::image_at(&file, o.part, o.plane);
+    #[cfg(feature = "desktop")]
+    let pointing = if !for_page && image.is_err() && !o.offline {
+        parts
+            .iter()
+            .find(|(i, ..)| o.part.is_none_or(|p| p == *i))
+            .and_then(|&(i, w, h, _)| pointing::estimate(&file.parts()[i].header, w, h))
+    } else {
+        None
+    };
+    #[cfg(feature = "desktop")]
+    if let Some(origin) = origin
+        && let Some(part) = native::large::select(o, &file, image.as_ref().ok())
+    {
+        if for_page {
+            return Err("Large FITS plane. Region reads need a desktop window. Use --html explicitly for full analysis with enough memory.".into());
+        }
+        return native::large::build(o, (file, origin), image, parts, part, started, threads);
+    }
     let part;
+    let mut detector_padding = None;
+    let mut margins = detect::Margins::default();
+    let mut psf = None;
     let (marks, w, h, pixels, spp, wcs, sky_grid, catalogue, counts, no_sky): Analysed;
     let sha;
     let mut asked_at = None;
     match &image {
         Ok(im) => {
             part = im.part;
+            if let Some(why) = fits::display_notice(products[part].as_deref())
+                && (o.online || !o.identify.is_empty() || o.deep.is_some())
+            {
+                return Err(why.into());
+            }
             let mut args: Vec<String> = vec![o.image.clone()];
-            if o.catalogue.is_none() && !o.online {
+            if o.catalogue.is_empty() && !o.online {
                 args.push("--offline".into());
             }
             if o.online {
                 args.push("--online".into());
             }
-            if let Some(c) = &o.catalogue {
+            if let Some(c) = o.catalogue.first() {
                 args.extend(["--catalogue".into(), c.to_string_lossy().into_owned()]);
             }
             for (flag, v) in [
@@ -460,19 +571,37 @@ fn build_with_spare(
                 asked_at = Some(chrono::Utc::now().format("%Y-%m-%dT%H:%MZ").to_string());
             }
             let mut rows = Vec::new();
+            let bind = field.is_some();
+            let check_sources = &mut |found: &detect::Found, zero: Option<(f64, &'static str)>| {
+                crate::field::check_measurements(field.as_mut().unwrap(), im, found, zero)
+                    .map_err(|why| format!("--field-report: {why}"))
+            };
             let input = annotate::ViewInput {
                 file,
+                check_sources: if bind { Some(check_sources) } else { None },
                 image: im.clone(),
                 spare,
-                checksum: !for_page || !o.identify.is_empty() || o.deep.is_some(),
+                checksum: !for_page || !o.identify.is_empty() || o.deep.is_some() || bind,
                 on_pixels,
                 on_object: &mut |row| rows.push(mark(row)),
             };
             let cap = annotate::analyse_open(&options, verbose, Some(input))?;
             lap("analysis (read, detect, pair)", &mut steps);
             let doc = &cap.doc;
+            notes.extend(
+                doc["notes"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .filter(|s| s.starts_with("Detection unavailable:"))
+                    .map(str::to_owned),
+            );
             w = cap.width;
             h = cap.height;
+            detector_padding = cap.padding;
+            margins = cap.margins;
+            psf = cap.psf;
             pixels = cap.pixels;
             marks = rows;
             let centre = ((w as f64 + 1.0) / 2.0, (h as f64 + 1.0) / 2.0);
@@ -498,7 +627,7 @@ fn build_with_spare(
                 .as_array()
                 .map_or_else(Vec::new, |a| a.iter().map(|f| json!({"source": f["source"], "why": f["why"]})).collect());
             // A saved list that is the report of `annotate` says if it was complete when it was made; any other file does not.
-            let saved = o.catalogue.as_ref().map(|p| saved_list(p));
+            let saved = o.catalogue.first().map(|p| saved_list(p));
             let (failed, complete) = match (mode, &saved) {
                 ("file", Some(Some((complete, f)))) => (f.clone(), Some(*complete)),
                 ("file", _) => (vec![], None),
@@ -506,7 +635,7 @@ fn build_with_spare(
             };
             catalogue = json!({
                 "mode": mode,
-                "file": o.catalogue.as_ref().map(|p| basename(&p.to_string_lossy())),
+                "file": o.catalogue.first().map(|p| basename(&p.to_string_lossy())),
                 "objects": k["objects_read"].as_u64().or(k["services"]["objects"].as_u64()),
                 "asked": k["services"]["asked"], "failed": failed,
                 "complete": complete, "at": asked_at,
@@ -519,7 +648,7 @@ fn build_with_spare(
             sha = doc["image"]["sha256"].as_str().map(String::from);
         }
         Err(e) => {
-            if o.catalogue.is_some() || o.online || !o.identify.is_empty() {
+            if !o.catalogue.is_empty() && for_page || o.online || !o.identify.is_empty() || field.is_some() {
                 return Err(format!(
                     "{}: --catalogue, --online and --identify need a place in the sky, and {e}",
                     o.image
@@ -540,7 +669,7 @@ fn build_with_spare(
             if let Some(show) = on_pixels {
                 show(&frame);
             }
-            let found = detect::detect_preserving(
+            let found = detect::display_sources(
                 &mut frame,
                 &Settings {
                     threshold: o.threshold.as_deref().map(annotate::sigmas).transpose()?.unwrap_or(5.0),
@@ -553,12 +682,15 @@ fn build_with_spare(
                     fwhm: None,
                     threads,
                 },
+                products[part].as_deref(),
+                true,
+                &mut notes,
             )
             .map_err(|e| format!("{}: {e}", o.image))?;
+            let sources = found.map(|f| f.sources).unwrap_or_default();
             pixels = data.pixels;
             lap("reading and detection", &mut steps);
-            marks = found
-                .sources
+            marks = sources
                 .iter()
                 .enumerate()
                 .map(|(n, s)| {
@@ -579,7 +711,7 @@ fn build_with_spare(
             counts = json!({"detections": marks.len()});
             no_sky = Some(e.clone());
             sha = if for_page && o.deep.is_none() { None } else { Some(crate::identify::sha256(&o.image)?) };
-            notes.push("This image has no usable place in the sky, so only pixels and detections are shown.".into());
+            notes.push("No supported sky coordinates. Positions are in FITS pixels.".into());
         }
     }
 
@@ -631,7 +763,10 @@ fn build_with_spare(
                 })
                 .and_then(|()| std::fs::read(p).map_err(|e| e.to_string()))
                 .and_then(|b| serde_json::from_slice::<Value>(&b).map_err(|e| format!("it is not JSON: {e}")));
-            let verdict = read.and_then(|doc| merge::merge(&doc, &file, &field));
+            let verdict = read.and_then(|doc| {
+                let im = image.as_ref().map_err(Clone::clone)?;
+                merge::attach(&doc, &file, &field, im, &pixels)
+            });
             match verdict {
                 Ok((target, rep)) => match target {
                     merge::Target::Mark(i) => {
@@ -654,66 +789,107 @@ fn build_with_spare(
         lap("reports", &mut steps);
     }
 
+    // Keep product provenance visible even when the file is opened on its
+    // own, outside the process that wrote it.
+    let product = products.get(part).and_then(Option::as_deref);
+    if let Some(why) = fits::display_notice(product) {
+        notes.push(why.into());
+    }
+    match product {
+        Some("STACK") => notes.push("Stacked pixels. HDU 1 gives the input count at each position.".into()),
+        Some("SOURCE") => notes.push("Unfiltered input pixels from the restoration file.".into()),
+        _ => (),
+    }
     // 3. The picture and the page.
-    let pic = picture(&pixels, w, h, o.bin);
-    if pic.bin > 1 {
+    if let Some([x, y]) = o.center
+        && (!(1.0..=w as f64).contains(&x) || !(1.0..=h as f64).contains(&y))
+    {
+        return Err(format!("--center lies outside the {w} x {h} image"));
+    }
+    let bin = usize::from(o.bin.unwrap_or(1));
+    let stats = Stats::new(&pixels, w);
+    let mapping = stats.mapping(o.display(), o.limits, o.contrast.unwrap_or(scale::CONTRAST));
+    if bin > 1 {
         notes.push(format!(
-            "The picture is shown in blocks of {0} x {0} pixels because the image is large. Positions are still those of the \
-             pixels of the file.",
-            pic.bin
+            "Display averaged in blocks of {bin} x {bin} by --bin. Positions use the original FITS pixels."
         ));
     }
-    let keep_values = pic.bin == 1 && w * h <= VALUES_UP_TO;
+    let keep_values = bin == 1 && w * h <= VALUES_UP_TO;
     // Both viewers use this prefix, including the native selection JSON. Keep
     // an explicit network or thread limit when the command is run elsewhere.
-    let prefix = shell_word(&name).filter(|_| spp.is_some()).map(|n| {
-        let offline = if o.offline { " --offline" } else { "" };
-        let threads = o.threads.map_or_else(String::new, |t| format!(" --threads {t}"));
-        let hdu = if o.part.is_some() || part > 0 { format!(" --part {part}") } else { String::new() };
-        let plane = if o.plane != 1 { format!(" --plane {}", o.plane) } else { String::new() };
-        format!("astrocrab identify {n}{offline}{threads}{hdu}{plane} --pixel ")
-    });
-    if spp.is_some() && prefix.is_none() {
+    let prefix = (spp.is_some() && fits::display_notice(product).is_none()).then(|| command(o, &name, part)).flatten();
+    if spp.is_some() && fits::display_notice(product).is_none() && prefix.is_none() {
         notes.push(
             "The file name has characters that cannot be copied safely into a command, so none is offered.".into(),
         );
     }
+    let skipped = if fits::display_notice(product).is_some() {
+        Some("Detection off")
+    } else if notes.iter().any(|note| note.starts_with("Detection unavailable:")) {
+        Some("Detection unavailable")
+    } else {
+        None
+    };
+    let field = field
+        .map(|r| {
+            field_data::join(
+                r,
+                image.as_ref().map_err(Clone::clone)?,
+                sha.as_deref().ok_or("Missing FITS checksum")?,
+                &mut marks,
+            )
+        })
+        .transpose()
+        .map_err(|why| format!("--field-report: {why}"))?;
     let detections = marks.iter().filter(|m| m["measured"].is_object()).count();
     let mut data = json!({
         "version": 1, "astrocrab": env!("CARGO_PKG_VERSION"),
         "file": name, "part": part, "plane": o.plane, "width": w, "height": h, "arcsec_per_pixel": spp.map(|s| round(s, 5)), "projection": wcs,
         "no_sky": no_sky.map(|e| clean(&e.replace(&o.image, &name))),
-        "picture": {"bin": pic.bin, "width": pic.width, "height": pic.height},
-        "command": prefix, "detections": detections, "notes": notes,
+        "display":{"stretch":mapping.how,"limits":mapping.cuts,"contrast":o.contrast.unwrap_or(scale::CONTRAST),
+        "center":o.center,"zoom":o.zoom},
+        "point_wcs_error_arcsec":o.wcs_error.as_deref().and_then(|v|crate::annotate::error(v).ok()).unwrap_or(0.5),
+        "command": prefix, "detections": detections, "detection_status":skipped, "notes": notes, "product":product,
     });
     // Move the existing rows into the document. Serialising them through json!
     // would build another complete copy of the field catalogue.
     data["catalogue"] = catalogue;
     data["counts"] = counts;
+    if let Some(r) = field {
+        field_data::attach(&mut data, r);
+    }
+    data["detector_margins"] = json!(margins);
+    data["detector_psf"] = json!(psf);
+    if let Some(pad) = detector_padding {
+        data["detector_padding"] = json!(pad);
+    }
     data["marks"] = Value::Array(marks);
     data["pins"] = Value::Array(pins);
     data["reports"] = Value::Array(reports);
     // The window consumes the pixels and the stretch directly. Only the standalone
     // page needs their portable representations, and can let go of the originals.
-    let (pixels, grey, solid) = if for_page {
+    let pixels = if for_page {
         if let Some(layer) = &diffuse {
             data["diffuse"] = serde_json::to_value(layer).map_err(|e| e.to_string())?;
         }
+        layers::embed(&mut data, image.as_ref().ok(), o, threads, &pixels)?;
         data["values"] = if keep_values { Value::String(values(&pixels)) } else { Value::Null };
+        data["picture"] = Raster { pixels: &pixels, w, h, bin, map: mapping }.page()?;
         drop(pixels);
-        let png = png::grey_alpha(pic.width, pic.height, &pic.grey, &pic.solid).map_err(|e| e.to_string())?;
-        drop((pic.grey, pic.solid));
-        data["picture"]["png"] = Value::String(annotate::draw::base64(&png));
         data["sky"] = sky_grid.as_ref().map_or(Value::Null, |g| json!({
             "nx": g.nx, "ny": g.ny, "ra0": g.ra0, "dra": g.dra, "dec": g.dec, "error_arcsec": round(g.error_arcsec, 5),
         }));
-        (vec![], vec![], vec![])
+        vec![]
     } else {
-        (pixels, pic.grey, pic.solid)
+        pixels
     };
     lap("picture and data", &mut steps);
     Ok(Built {
         data,
+        #[cfg(feature = "desktop")]
+        large: None,
+        #[cfg(feature = "desktop")]
+        pointing,
         #[cfg(feature = "desktop")]
         diffuse,
         plane: o.plane,
@@ -721,23 +897,32 @@ fn build_with_spare(
         parts,
         sha256: sha,
         pixels,
-        grey,
-        solid,
+        #[cfg(feature = "desktop")]
+        stats,
         threads,
         grid: sky_grid,
         part,
         steps,
         started,
-        bin: pic.bin,
+        bin,
     })
 }
 
 pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
+    o.validate_display()?;
+    layers::sources(o)?;
     let to_html = o.html || o.output.is_some() || o.no_open;
+    if o.catalogue.len() > 1 && (to_html || o.session.is_some() || o.tiles) {
+        return Err("Multiple --catalogue files need a full desktop Field analysis. For HTML run field --report field.json, then view --field-report field.json --html.".into());
+    }
     if o.deep.is_some() && Path::new(&o.image).is_dir() {
         return Err("select one FITS file to match the --deep report".into());
     }
-    let desktop = o.window || o.session.is_some() || Path::new(&o.image).is_dir();
+    if (o.start_field() || o.field_report.is_some()) && Path::new(&o.image).is_dir() {
+        return Err("select one FITS file to start an analysis or load a field report".into());
+    }
+    let desktop =
+        o.window || o.tiles || o.full || o.session.is_some() || o.start_field() || Path::new(&o.image).is_dir();
     if desktop && to_html {
         return Err("a folder or session needs the desktop window. Choose a single file for HTML".into());
     }
@@ -773,8 +958,16 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
     println!("{}", shown.display());
     eprintln!(
         "{} and {} in a page of {:.1} MB, {:.2} s{}",
-        count(detections, "detection"),
-        count(data["marks"].as_array().map_or(0, Vec::len) - detections, "catalogue mark"),
+        detection_label(data),
+        if let Some(n) = data["field"]["counts"]["records"].as_u64() {
+            format!(
+                "{} · {}",
+                count(n as usize, "catalogue record"),
+                count(data["marks"].as_array().map_or(0, Vec::len) - detections, "catalogue-only mark")
+            )
+        } else {
+            count(data["marks"].as_array().map_or(0, Vec::len) - detections, "catalogue mark")
+        },
         size as f64 / 1e6,
         started.elapsed().as_secs_f64(),
         if b.bin > 1 { format!("; picture in blocks of {0} x {0}", b.bin) } else { String::new() }
@@ -822,6 +1015,7 @@ mod tests {
                 checksum: true,
                 spare: Vec::new(),
                 on_pixels: None,
+                check_sources: None,
                 on_object: &mut |object| rows.push(mark(object)),
             };
             let actual = annotate::analyse_open(&o, false, Some(input)).unwrap();
@@ -861,16 +1055,5 @@ mod tests {
         assert_eq!(v["x"], 50.263);
         assert_eq!(v["measured"]["flux"], 0.194136);
         assert_eq!(v["measured"]["snr"], 12.1235);
-    }
-
-    #[test]
-    fn the_picture_is_in_blocks_only_when_it_has_to_be_and_rows_start_at_the_top() {
-        let (w, h) = (4usize, 3usize);
-        // Row 0 of the array is FITS y = 1, the bottom: the last row of the picture
-        let pixels: Vec<f32> = (0..w * h).map(|i| (i / w) as f32 * 100.0).collect();
-        let p = picture(&pixels, w, h, None);
-        assert_eq!((p.bin, p.width, p.height), (1, 4, 3));
-        let b = picture(&pixels, w, h, Some(2));
-        assert_eq!((b.bin, b.width, b.height), (2, 2, 2));
     }
 }

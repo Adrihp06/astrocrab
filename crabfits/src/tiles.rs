@@ -32,8 +32,9 @@ type Place = Option<(usize, usize)>;
 
 #[derive(Debug, Clone)]
 pub(crate) struct Tiles {
+    pub(crate) exact: bool,
     codec: Codec,
-    tile: Vec<usize>,
+    pub(crate) tile: Vec<usize>,
     start: u64,
     row: usize,
     heap: (u64, u64),
@@ -135,6 +136,8 @@ pub(crate) fn open<'a, S: ReadAt + ?Sized>(
     let bitpix = h.int("ZBITPIX")?.ok_or_else(|| Error::Damaged("ZBITPIX is missing".into()))?;
     let blank = each("ZBLANK")?.or(h.float("BLANK")?.map(Each::All));
     let constant = match blank {
+        // Preserve integer sentinels outside the exact range of f64.
+        Some(Each::All(_)) if bitpix > 0 => h.int("ZBLANK")?.or(h.int("BLANK")?),
         Some(Each::All(b)) => Some(b as i64),
         _ => None,
     };
@@ -148,6 +151,17 @@ pub(crate) fn open<'a, S: ReadAt + ?Sized>(
         "SUBTRACTIVE_DITHER_2" => (true, Dither::Two),
         other => return unsupported(format!("quantization {other:?}")),
     };
+    // Restrict byte-preserving export to codecs with a proved inverse,
+    // a single null convention, and no ambiguous quantization parameters.
+    let exact = matches!(method.trim(), "" | "NONE")
+        && scale.is_none()
+        && zero.is_none()
+        && !matches!(blank, Some(Each::Column { .. }))
+        && match codec {
+            Codec::Rice { width, .. } => matches!(bitpix, 8 | 16 | 32) && width == bitpix as usize / 8,
+            Codec::Gzip { .. } | Codec::Nothing => true,
+            _ => false,
+        };
     let scale = scale.zip(zero).filter(|_| rounded && bitpix < 0);
     let (row, rows) = (h.need("NAXIS1")?, h.need("NAXIS2")?);
     let tiles = count(&shape.iter().zip(&tile).map(|(n, t)| n.div_ceil(*t)).collect::<Vec<_>>())?;
@@ -160,6 +174,7 @@ pub(crate) fn open<'a, S: ReadAt + ?Sized>(
     let seed = h.int("ZDITHER0")?.unwrap_or(1);
     let seed = seed.checked_sub(1).and_then(|s| usize::try_from(s).ok()).filter(|s| *s < 10_000);
     let t = Tiles {
+        exact,
         codec,
         tile,
         start,
@@ -282,27 +297,38 @@ impl Tiles {
                 at + i * stride
             })
         };
-        // Descriptors first, all of them at once.
+        // A region one pixel high can span thousands of storage tiles.
+        // Bound both kinds of coalesced read independently of the requested
+        // area. Sparse descriptor rows may also have large gaps between them.
+        const TABLE_BATCH: usize = 1 << 20;
+        const HEAP_BATCH: u64 = 8 << 20;
         let ends = slabs.first().zip(slabs.last()).map(|(a, z)| (number(a, 0), number(z, many - 1)));
         let Some((low, high)) = ends else { return Ok(true) };
         let mut table = std::mem::take(&mut desk.rows);
-        table.resize((high - low + 1) * self.row, 0);
-        source.read_at(&mut table, self.start + (low * self.row) as u64)?;
-        let row = |tile: usize| &table[(tile - low) * self.row..][..self.row];
-
-        // Then the packed bytes, together if they are together in the file.
-        let (mut from, mut to, mut sum) = (u64::MAX, 0, 0);
-        for s in &slabs {
-            for n in 0..many {
-                let (_, at) = self.locate(row(number(s, n)))?;
-                (from, to, sum) = (from.min(at.start), to.max(at.end), sum + at.end - at.start);
-            }
-        }
-        let together = to.saturating_sub(from) <= sum * 2 + 65_536;
         let mut heap = std::mem::take(&mut desk.heap);
-        if together && from < to {
-            heap.resize((to - from) as usize, 0);
-            source.read_at(&mut heap, self.heap.0 + from)?;
+        let batch = (high - low + 1).saturating_mul(self.row) <= TABLE_BATCH;
+        let mut packed_from = None;
+        if batch {
+            table.resize((high - low + 1) * self.row, 0);
+            source.read_at(&mut table, self.start + (low * self.row) as u64)?;
+            let (mut from, mut to, mut sum) = (u64::MAX, 0, 0u64);
+            for s in &slabs {
+                for n in 0..many {
+                    let i = (number(s, n) - low) * self.row;
+                    let (_, at) = self.locate(&table[i..i + self.row])?;
+                    from = from.min(at.start);
+                    to = to.max(at.end);
+                    sum = sum.saturating_add(at.end - at.start);
+                }
+            }
+            let span = to.saturating_sub(from);
+            if span > 0 && span <= HEAP_BATCH && span <= sum.saturating_mul(2).saturating_add(65_536) {
+                heap.resize(span as usize, 0);
+                source.read_at(&mut heap, self.heap.0 + from)?;
+                packed_from = Some(from);
+            }
+        } else {
+            table.resize(self.row, 0);
         }
         let mut fits = true;
         let mut corner = vec![0; k + 1];
@@ -311,8 +337,15 @@ impl Tiles {
         for slab in slabs {
             for n in 0..many {
                 let tile = number(&slab, n);
-                let (way, at) = self.locate(row(tile))?;
-                let packed = if together {
+                let row = if batch {
+                    let i = (tile - low) * self.row;
+                    &table[i..i + self.row]
+                } else {
+                    source.read_at(&mut table, self.start + (tile * self.row) as u64)?;
+                    &table[..]
+                };
+                let (way, at) = self.locate(row)?;
+                let packed = if let Some(from) = packed_from {
                     &heap[(at.start.max(from) - from) as usize..][..(at.end - at.start) as usize]
                 } else {
                     heap.resize((at.end - at.start) as usize, 0);
@@ -342,7 +375,7 @@ impl Tiles {
                 } else {
                     pixels
                 };
-                let mut data = self.unpack(way, packed, row(tile), tile, scaling, count, desk)?;
+                let mut data = self.unpack(way, packed, row, tile, scaling, count, desk)?;
                 if whole {
                     fits &= data.write(0, slab.out);
                 } else if k == 0 {
@@ -596,5 +629,57 @@ mod tests {
         assert!(!tile.write(8, &mut tail));
         assert!(tile.write(9, &mut tail));
         assert_eq!(tail, [127, 255]);
+    }
+    #[test]
+    fn one_row_across_a_virtual_gibibyte_never_batches_the_whole_heap() {
+        const SIDE: usize = 1024;
+        const WIDTH: usize = 256 * SIDE;
+        const BYTES: usize = SIDE * SIDE * 4;
+        const TABLE: usize = 256 * 8;
+        struct Virtual;
+        impl ReadAt for Virtual {
+            fn size(&self) -> std::io::Result<u64> {
+                Ok((TABLE + 256 * BYTES) as u64)
+            }
+            fn read_at(&self, buf: &mut [u8], offset: u64) -> std::io::Result<()> {
+                assert!(buf.len() <= 8 << 20);
+                if offset == 0 {
+                    for (i, p) in buf.as_chunks_mut::<8>().0.iter_mut().enumerate() {
+                        p[..4].copy_from_slice(&(BYTES as u32).to_be_bytes());
+                        p[4..].copy_from_slice(&((i * BYTES) as u32).to_be_bytes());
+                    }
+                } else {
+                    let first = (offset as usize - TABLE) / BYTES;
+                    // Only the requested first line of each tile is populated.
+                    for (i, block) in buf.chunks_mut(BYTES).enumerate() {
+                        for (x, p) in block[..SIDE * 4].as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                            *p = (((first + i) * SIDE + x) as i32).to_be_bytes();
+                        }
+                    }
+                }
+                Ok(())
+            }
+        }
+        let tiles = Tiles {
+            exact: true,
+            codec: Codec::Nothing,
+            tile: vec![SIDE, SIDE],
+            start: 0,
+            row: 8,
+            heap: (TABLE as u64, (256 * BYTES) as u64),
+            packed: Some((0, 8)),
+            gzipped: None,
+            plain: None,
+            scale: None,
+            blank: None,
+            dither: Dither::None,
+            seed: 0,
+            bitpix: 32,
+            linear: None,
+        };
+        let mut line = vec![0i32; WIDTH];
+        let scaling = Scaling::new(32, 1., 0., None).unwrap();
+        assert!(tiles.region(&Virtual, 1, &[WIDTH, SIDE], &scaling, &[0..WIDTH, 0..1], &mut line).unwrap());
+        assert!(line.iter().enumerate().all(|(i, &v)| v == i as i32));
     }
 }

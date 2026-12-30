@@ -7,6 +7,10 @@
     "astrocrab look 210.910675 +54.311651 --error 0.5 --json",
     "The error is one sigma, 0.01–60 arcseconds. Separate kinds with commas. Filtering affects the display after the decision. [Read the verdict and host](answers.html)."
   ],
+  "host": [
+    "astrocrab host answer.json --context limits.json --json",
+    "Review the evidence from one saved answer offline. See [field depth and spectra](host.html) for the optional context."
+  ],
   "find": [
     "astrocrab find 'SN 2023ixf' --partial 0",
     "Quote multiword names. Tries local copies, Sesame and NED for resolution, then runs the same lookup as [look](cli-look.html), including its error limits. The JSON starts at the resolved position."
@@ -33,7 +37,7 @@
   ],
   "deep": [
     "astrocrab deep diffuse.fits --sky-level 100 --scales 9,17,33 --map mask.fits --report layer.json",
-    "Find connected regions of excess light and deficits at several scales. The known sky of 100 applies only to the [synthetic example](deep.html#try-the-example). Use `view diffuse.fits --deep layer.json --offline` to inspect the footprint."
+    "Find connected regions of excess light and deficits at several scales. The known sky of 100 applies only to the [synthetic example](deep.html#try-the-example). Use `view diffuse.fits --deep layer.json --offline` to inspect the footprint. A [joint field](deep.html#test-a-faint-patch-across-exposures) can also be measured with a folder or repeated `--add`."
   ],
   "cutout": [
     "astrocrab cutout sky.fits 150.1 2.2 --size 45 --no-survey -o local.png",
@@ -41,15 +45,35 @@
   ],
   "identify": [
     "astrocrab identify sky.fits --pixel 50.263 34.660 --report d6.json",
-    "One pixel, FITS convention by default (first pixel 1,1; `--origin 0` for NumPy indices). Measures the source, asks the services and exits 3 if some could not answer. `--ds9` takes the pixel from a click in DS9. [Reading the report](identify.html)."
+    "One pixel, FITS convention by default (first pixel 1,1; `--origin 0` for NumPy indices). Measures the source, asks the services and exits 3 if some could not answer. `--ds9` takes the pixel from a click in DS9. `--all` includes the nearest candidate from each additional VizieR or VO table when available. [Reading the report](identify.html)."
   ],
   "annotate": [
     "astrocrab annotate sky.fits --png marks.png --ds9 marks.reg --siril marks.csv",
     "Marks what is detected, what only a catalogue lists and what cannot be told apart. Exits 3 if some catalogue did not answer. [Marks, formats and replay](annotate.html)."
   ],
+  "solve": [
+    "astrocrab solve target.fits --catalogue atlas.csv --offline --output solved.fits --report solution.json",
+    "Fit a sky solution with a local star catalogue, reference FITS or local Astrometry.net indexes. Writes a new 2D exposure with the original samples. Inspect held-out errors, reference quality and the supported area in the [solution](solve.html). [Practice files](field-guide.html)."
+  ],
+  "field": [
+    "astrocrab field solved.fits --offline --solution solution.json --catalogue atlas.csv --catalogue infrared.csv --report field.json --csv pairs.csv",
+    "Measure one plane and retain the evidence from every supplied list. Use `--online` to request the sky region. `--all` additionally contacts VizieR and VO servers. Exit 3 preserves usable results and reports gaps. [Matching rules](field.html) and [interactive review](field-guide.html)."
+  ],
   "view": [
     "astrocrab view sky.fits --no-open -o sky.view.html",
-    "With the `desktop` feature, `view sky.fits` opens a [native viewer](desktop.html) and `view night --offline` opens a [folder](series.html). Use `--window` to require the window. `--html`, `-o` or `--no-open` create an [interactive page](view.html) for one image. `--offline` prevents queries. `--deep` overlays saved diffuse regions."
+    "With the `desktop` feature, `view sky.fits` opens a [native viewer](desktop.html) and `view night --offline` opens a [folder](series.html). Press G for [Field](field-guide.html) or A for [Tools](view-actions.html). `--analyse` starts Field with this image. `--field-report field.json` reopens a saved analysis in the window or in an HTML export. Use `--window` to require the window. `--html`, `-o` or `--no-open` create an [interactive page](view.html) for one image. `--offline` prevents queries. `--deep` overlays saved diffuse regions. `--stretch zscale` fits a brightness interval. `--limits BLACK,WHITE` sets one directly. Use `--center X,Y --zoom 1` for the original pixel grid."
+  ],
+  "calibrate": [
+    "astrocrab calibrate raw.fits --bias bias.fits --dark dark.fits --flat flat.fits -o calibrated.fits",
+    "Dark current must already be bias-subtracted. Use a calibrated flat in the same band. [Calibration and stacking](stack.html)"
+  ],
+  "stack": [
+    "astrocrab stack night/ --combine clipped -o field.fits --json",
+    "Register exposures on the first frame and combine them. The second HDU records support after rejection. Use the [five-frame stack](stack.html) to check alignment and counts."
+  ],
+  "restore": [
+    "astrocrab restore field.fits --method unsharp --fwhm 3 --amount 0.6 -o visible.fits",
+    "The [detail guide](restore.html) covers unsharp masking, damped Richardson–Lucy, noise estimates and assumptions. Use HDU 1 for the unfiltered input."
   ],
   "doctor": [
     "astrocrab doctor sky.fits",

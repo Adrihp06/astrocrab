@@ -9,13 +9,17 @@
 <nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
 <a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
 <a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
-<div class="layout"><aside><strong>On this page</strong><a href="#options">Options</a><a href="#what-it-writes">What it writes</a><a href="#how">How</a><a href="#how-well-it-finds">How well it finds</a><a href="#how-fast">How fast</a><a href="#what-not-to-trust">What not to trust</a></aside><main id="content"><p class="edition">Astrocrab 0.7.0</p><h1>Source detection</h1>
+<div class="layout"><aside><strong>On this page</strong><a href="#faint-stars-and-close-pairs">Faint stars and close pairs</a><a href="#options">Options</a><a href="#what-it-writes">What it writes</a><a href="#how">How</a><a href="#how-well-it-finds">How well it finds</a><a href="#how-fast">How fast</a><a href="#what-not-to-trust">What not to trust</a></aside><main id="content"><p class="edition">Astrocrab 0.7.12</p><h1>Source detection</h1>
 <p><code>astrocrab detect image.fits</code> finds the sources of an image and measures them. It uses no network and opens no database.</p>
 <pre><code class="language-console">$ astrocrab detect image.fits &gt; sources.csv
 </code></pre>
 <p>It reads <code>.fits</code>, <code>.fits.fz</code> and <code>.fits.gz</code>. The table goes to the standard output, and what was found out about the image to the standard error.</p>
 <p><strong>It is made for compact sources: stars and small galaxies</strong>, which are what Astrocrab can look up. It does not look for faint and extended
 light, such as the halo of a galaxy: that is what NoiseChisel, of <a href="https://www.gnu.org/software/gnuastro/">Gnuastro</a>, is for.</p>
+<h2 id="faint-stars-and-close-pairs">Faint stars and close pairs</h2>
+<p>Run <code>astrocrab detect image.fits --sensitive --json</code> for a second pass. This uses a threshold of 4.65. Give <code>--sensitive --threshold 5</code> to test the extra pair search at the usual threshold. An explicit threshold always takes precedence.</p>
+<p>For an elongated island with one surviving maximum, the extra check compares a single Gaussian template with two overlapping templates. It requires support for both centres and a dip on the less smoothed image. It skips very bright, large or crowded islands and widths outside 1–4 pixels in Gaussian sigma. Check the <code>blended</code> flag and inspect the original pixels. A lower threshold admits more noise peaks, and an extended object can resemble a pair.</p>
+<p>In 20 simulated 768 × 768 fields with Gaussian stars and white noise, the optional mode recovered 1,097 of 2,000 isolated stars at ideal signal-to-noise 5 and both components of 401 of 800 pairs at 1.25 FWHM. The default recovered 793 stars and 273 pairs. Matching was one to one within two pixels. Four blank fields gave one detection with the option and zero by default. These examples were used during development. Performance depends on the field and the PSF.</p>
 <h2 id="options">Options</h2>
 <div aria-label="Source detection table 1" class="scroll" role="region" tabindex="0"><table>
 <thead>
@@ -25,6 +29,10 @@ light, such as the halo of a galaxy: that is what NoiseChisel, of <a href="https
 </tr>
 </thead>
 <tbody>
+<tr>
+<td><code>--sensitive</code></td>
+<td>search for faint stars and close pairs</td>
+</tr>
 <tr>
 <td><code>--threshold 5</code></td>
 <td>least signal to noise of a source, from 2 to 1000</td>

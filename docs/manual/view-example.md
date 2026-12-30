@@ -2,7 +2,9 @@ This page opens a saved example of the field of [sky.fits](../sky.fits), the Leg
 
 [Open the offline view of sky.fits](../examples/view/sky.html)
 
-It is **one static file** (619 kB) made with `astrocrab view sky.fits --catalogue field.json --identify d6.json`. The page makes no request when
+To inspect **all measured sources** with match status, offsets and contributing services, [open the field analysis](../examples/view/field.html) of the same exposure. [How to read the evidence](field-guide.html#inspect-the-real-sky).
+
+The first example is **one static file** made with `astrocrab view sky.fits --catalogue field.json --identify d6.json`. The page makes no request when
 it opens or when you click: its content security policy (`default-src 'none'`) makes the browser refuse any. Your own images never
 come to this site. This example is only the one that is already published here.
 

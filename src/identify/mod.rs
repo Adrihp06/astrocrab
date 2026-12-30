@@ -1,5 +1,5 @@
 //! `astrocrab identify`: what is at one pixel of a FITS image. The method and its limits are in docs/identify.md.
-mod measure;
+pub(crate) mod measure;
 mod sky;
 
 use crate::cutout;
@@ -63,6 +63,10 @@ pub struct Options {
     /// Show only these kinds. Every source is still asked and the verdict does not change
     #[arg(long = "type", value_enum, value_delimiter = ',')]
     kinds: Vec<Kind>,
+    /// Extend this one position to VizieR and registered VO cone services, as in look --all.
+    /// Slow. Only the nearest candidate from each additional table is kept
+    #[arg(long, conflicts_with_all=["offline","replay"])]
+    all: bool,
     /// Do not ask any service: only measure the image. The report says that the sky was not asked
     #[arg(long, conflicts_with = "replay")]
     offline: bool,
@@ -100,14 +104,17 @@ fn side(s: &str) -> Result<f64, String> {
 
 /// Arcseconds that a pixel takes where it is: the square root of its area.
 pub(crate) fn scale(sky: &crabfits::Sky, x: f64, y: f64) -> f64 {
-    let ((ra, dec), a, b) = (sky.to_sky(x, y), sky.to_sky(x + 1.0, y), sky.to_sky(x, y + 1.0));
-    let from = |p: (f64, f64)| (((p.0 - ra + 540.0) % 360.0 - 180.0) * dec.to_radians().cos(), p.1 - dec);
-    let ((ax, ay), (bx, by)) = (from(a), from(b));
-    (ax * by - ay * bx).abs().sqrt() * 3600.0
+    sky.arcsec_per_pixel(x, y)
 }
 
 pub(crate) fn sha256(path: &str) -> Result<String, String> {
+    sha256_checked(path, || Ok(()))
+}
+
+/// Allow a viewer to cancel a large file read between blocks.
+pub(crate) fn sha256_checked(path: &str, mut check: impl FnMut() -> Result<(), String>) -> Result<String, String> {
     use std::io::Read;
+    check()?;
     let mut f = std::fs::File::open(path).map_err(|e| format!("{path}: {e}"))?;
     let mut ctx = aws_lc_rs::digest::Context::new(&aws_lc_rs::digest::SHA256);
     let mut buf = vec![0u8; 1 << 20];
@@ -117,6 +124,7 @@ pub(crate) fn sha256(path: &str) -> Result<String, String> {
             break;
         }
         ctx.update(&buf[..n]);
+        check()?;
     }
     Ok(ctx.finish().as_ref().iter().map(|b| format!("{b:02x}")).collect())
 }
@@ -168,6 +176,7 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
     }
     let place = |e: String| format!("{}: {e}", o.image);
     let (file, image) = fits::open_at(&o.image, o.part, o.plane)?;
+    fits::require_science(&image.header, &o.image)?;
     if o.ds9.is_some() && file.image(image.part).is_ok_and(|im| im.shape().iter().skip(2).any(|n| *n > 1)) {
         return Err("DS9 cannot verify which cube plane was clicked. Use --plane and --pixel".into());
     }
@@ -293,7 +302,7 @@ pub fn run(o: &Options, verbose: bool) -> Result<ExitCode, String> {
         (report::Sky::Replayed, Some(note), Some(outcome), false)
     } else {
         let q = sky::Query { pos, error: err, date, observatory: obs, kinds: o.kinds.clone() };
-        let (outcome, unanswered) = ask(&q, verbose)?;
+        let (outcome, unanswered) = sky::search(&q, verbose, o.all)?;
         (report::Sky::Asked, None, Some(outcome), unanswered)
     };
     // What the Solar System services said, and for which night. A replayed answer is of the night it was asked.
@@ -533,6 +542,9 @@ fn print_hosts(a: &Value) {
     let hosts = a["possible_hosts"].as_array().filter(|h| !h.is_empty());
     let Some(hosts) = hosts else { return };
     let h = &a["host"];
+    if let Some(coverage) = a["host_coverage"].as_str() {
+        println!("  {coverage}");
+    }
     println!(
         "\nNearby galaxies that could hold the position (candidates by distance in galaxy radii; below 1 the position is inside the galaxy):"
     );
@@ -553,15 +565,19 @@ fn print_hosts(a: &Value) {
         );
         for p in g["merged_from"].as_array().into_iter().flatten() {
             println!(
-                "      read as part of it by position: {} {} ({}\" from the merged position)",
+                "      {} {}{} ({}\" from the merged position)",
                 p["source"].as_str().unwrap_or("-"),
                 p["name"].as_str().unwrap_or("-"),
+                p["redshift"].as_f64().map_or_else(String::new, |z| format!(", z = {z}")),
                 p["from_merged_position_arcsec"].as_f64().map_or("-".into(), |x| format!("{x:.2}"))
             );
         }
     }
     if h.is_object() {
         match h["doubt"].as_str() {
+            Some(d) if h["saved_answer_unverified"] == true => {
+                println!("  Saved host {}. {d}.", h["name"].as_str().unwrap_or("-"))
+            }
             Some(d) => println!("  Host preferred by geometry: {}. Not sure: {d}.", h["name"].as_str().unwrap_or("-")),
             None => println!(
                 "  Host preferred by geometry: {}. No other listed galaxy holds the position inside its extent. This is a position coincidence, not an identification.",

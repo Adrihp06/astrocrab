@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Align and stack exposures — Astrocrab manual</title>
+<link rel="icon" href="../logo.svg"><link rel="stylesheet" href="../style.css">
+<script defer src="../app.js"></script></head>
+<body class="manual" id="top">
+<a class="skip" href="#content">Skip to content</a>
+<nav aria-label="Manual"><a class="brand" href="../index.html"><img src="../logo.svg" width="46" height="42" alt="">astrocrab</a>
+<a href="index.html">Manual index</a><a href="cli.html">Commands</a><a href="install.html">Install</a>
+<a href="https://github.com/Adrihp06/astrocrab">GitHub</a></nav>
+<div class="layout"><aside><strong>On this page</strong><a href="#try-five-exposures">Try five exposures</a><a href="#choose-a-registration-method">Choose a registration method</a><a href="#combine-and-inspect">Combine and inspect</a><a href="#calibrate-a-single-frame-or-a-series">Calibrate a single frame or a series</a><a href="#choose-sharp-exposures">Choose sharp exposures</a><a href="#combine-dithered-samples">Combine dithered samples</a><a href="#limits">Limits</a></aside><main id="content"><p class="edition">Astrocrab 0.7.12</p><h1>Align and stack exposures</h1>
+<p>Use <code>astrocrab stack</code> to combine repeated exposures of the same field. The first file sets the pixel grid. The output contains the combined image and an exposure count for each pixel. Processing stays on this computer.</p>
+<h2 id="try-five-exposures">Try five exposures</h2>
+<p>Extract the ZIP from the <a href="night.html">five-frame lesson</a> and open a terminal in its <code>practice</code> directory. Write the result outside the directory of input images.</p>
+<pre><code class="language-sh">astrocrab stack night/ <span class="flag">--combine</span> clipped <span class="flag">-o</span> field.fits <span class="flag">--json</span>
+astrocrab view field.fits <span class="flag">--offline</span>
+astrocrab view field.fits <span class="flag">--part</span> 1 <span class="flag">--offline</span>
+</code></pre>
+<p>The exercise produces a 208 × 208 image. All 43,264 pixels have a finite result. At 28,988 positions all five samples contribute. A lower count can mean a shift at the edge, a missing value or a rejected sample. A transient can be rejected too. Check the original frames separately when looking for change.</p>
+<p>On the desktop, run <code>astrocrab view night/ --offline</code>. Choose the reference exposure, open <strong>Process → Stack</strong> and check the files to include. Pick the registration and combination rules. <strong>Stack exposures</strong> creates a new file in the current directory. Use <strong>Open result</strong> and the HDU menu to inspect the image and the exposure count at the same location.</p>
+<h2 id="choose-a-registration-method">Choose a registration method</h2>
+<div aria-label="Align and stack exposures table 1" class="scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th>Input</th>
+<th>Option</th>
+<th>What to check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Similar images with trustworthy sky coordinates</td>
+<td><code>--align wcs</code></td>
+<td>Check the stars first with <a href="doctor.html">doctor</a>. A small interpolation error only checks the coordinate calculation.</td>
+</tr>
+<tr>
+<td>Several common stars and only a translation</td>
+<td><code>--align stars</code></td>
+<td>Inspect the number of matches and the residuals. Rotation, scale changes and optical distortion require a different solution.</td>
+</tr>
+<tr>
+<td>A moving or very bright isolated object</td>
+<td><code>--target X,Y</code></td>
+<td>Click its centre in the first frame. The background may trail. A single target cannot verify rotation.</td>
+</tr>
+<tr>
+<td>Already registered arrays</td>
+<td><code>--align none</code></td>
+<td>Every array index must refer to the same location. No alignment is checked.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Without an override, <strong>Auto</strong> uses the first image's supported celestial WCS when available. It then requires a suitable WCS on each other frame, with a centre scale ratio between 0.99 and 1.01. Otherwise it looks for a dominant extended source or a group of common stars. A failed fit stops the stack. Choose a method explicitly when the headers are unreliable. The WCS method maps coordinates with bilinear interpolation and requires a sampled interpolation error below 0.02 pixel. It makes no correction for pixel area or the instrumental point spread function.</p>
+<p>The translation search measures centres above the local frame's estimated sky and keeps up to 128 bright, compact or round components away from the border. The star fit requires at least three one-to-one pairs, at least a quarter of the smaller list and a residual RMS of at most 0.6 pixel. A competing translation with similar support causes a refusal. On the example above, <code>--align stars</code> independently puts frame 02 on frame 01 with 15 pairs, a shift close to (−7, +4) pixels and an RMS of 0.017 pixel.</p>
+<p>For a planet, use the centre in the first image. FITS pixel (1,1) is at the lower left. Keep <code>--target</code> separate from <code>--align</code>.</p>
+<pre><code class="language-sh">astrocrab stack first.fits second.fits third.fits <span class="flag">--target</span> 512,490 <span class="flag">--max-shift</span> 24 <span class="flag">--integer</span> <span class="flag">-o</span> planet.fits
+astrocrab view planet.fits <span class="flag">--center</span> 512,490 <span class="flag">--zoom</span> 3 <span class="flag">--offline</span>
+</code></pre>
+<p>Translations default to bilinear resampling. <strong>Whole-pixel translations</strong> or <code>--integer</code> rounds the measured shifts and avoids that smoothing. It forces the translation path in Auto and cannot be combined with WCS or None. Positive shifts move the input towards increasing FITS X and Y. The search radius defaults to 128 pixels. Reduce it to exclude a similar neighbour. There is no wrap at the borders. Record <code>shift_px</code> and <code>applied_px</code> separately if you need to quantify rounding.</p>
+<h2 id="combine-and-inspect">Combine and inspect</h2>
+<ul>
+<li><strong>Mean</strong> averages finite values in float64 with equal weights. It processes one input at a time and is the usual choice for a few clean exposures.</li>
+<li><strong>Median</strong> takes the middle of the finite samples. For an even count it averages the middle two. This avoids giving a single extreme value much influence.</li>
+<li><strong>Clipped mean</strong> needs at least three input frames. It discards samples beyond <code>--sigma</code> times 1.4826 times the median absolute deviation from the median, then averages the survivors. The default is 3.5. If the deviation is zero only samples at the median survive. Where fewer than three samples are available, all finite values are used. With small stacks, inspect rejections individually.</li>
+</ul>
+<p>The last two methods hold the registered frames in memory. Their sample array is limited to 512 MiB, in addition to the current input and working storage. Increase <code>--min-count</code> to require more support. Positions below it become NaN while the count remains available. The default is one.</p>
+<p>HDU 0 (<code>STACK</code>) holds the float32 result. HDU 1 (<code>NEXP</code>) holds counts after rejection. Provenance includes the input file hashes, HDUs, planes and registration history. The stack has no single observation date. <code>--json</code> writes an <code>astrocrab.stack</code> summary with file paths, shifts or WCS checks, coverage and warnings. Review the paths before sharing it.</p>
+<h2 id="calibrate-a-single-frame-or-a-series">Calibrate a single frame or a series</h2>
+<p>Place the masters outside the science directory. Use a combined bias, a bias-subtracted dark current master and an already calibrated flat. Match detector geometry, gain, readout mode, temperature and filter where applicable. A master dark which still includes bias would subtract the bias twice. <a href="https://www.astropy.org/ccd-reduction-and-photometry-guide/notebooks/01-05-Calibration-overview.html">The CCD reduction guide</a> explains how to prepare the masters.</p>
+<pre><code class="language-sh">astrocrab calibrate raw.fits <span class="flag">--bias</span> bias.fits <span class="flag">--dark</span> dark.fits <span class="flag">--flat</span> flat.fits <span class="flag">-o</span> calibrated.fits
+astrocrab stack raw/ <span class="flag">--bias</span> bias.fits <span class="flag">--dark</span> dark.fits <span class="flag">--flat</span> flat.fits <span class="flag">--cosmic-rays</span> <span class="flag">-o</span> combined.fits
+</code></pre>
+<p>Use one command or the other for a given calibration. Each requested correction is applied before registration. For a raw value R, bias B, dark current D, exposure ratio t and flat F the result is <code>(R − B − t D) × median(F) / F</code>. The dark is scaled by the ratio of exposure lengths in seconds. Use <code>--dark-seconds</code> only if the dark header lacks EXPTIME. Scaling assumes linear dark current and does not model glow or temperature changes. Omitted corrections are skipped. The median uses finite positive flat samples and requires a majority of valid samples. During calibration nonpositive flat values, non-finite results and input samples at a known saturation level become NaN. The program checks available header metadata and prevents reapplying masters to a calibrated output. Science inputs marked as combined exposures are refused for calibration. Master images may themselves be combined. Exposure identifiers are retained on single-frame output so repeat checks can still recognise two reductions of the same acquisition.</p>
+<p>Bias and dark subtraction accept integrated detector units such as ADU, DN, counts or electrons. A rate such as ADU/s would already contain an exposure-time correction and is refused. When BUNIT is missing check the units yourself, including on the masters. In the native stack panel, leave the dark exposure blank to read EXPTIME or enter a positive duration in seconds if the keyword is absent.</p>
+<h2 id="choose-sharp-exposures">Choose sharp exposures</h2>
+<p>For short planetary exposures, select the disk in the first frame and set a realistic motion limit. A full reference frame can supply the grid even if its pixels are later dropped. Inspect the selected samples before drawing conclusions about small features.</p>
+<pre><code class="language-sh">astrocrab stack planet/ <span class="flag">--target</span> 512,490 <span class="flag">--max-shift</span> 20 <span class="flag">--keep-fraction</span> 0.3 <span class="flag">--weight</span> sharpness <span class="flag">-o</span> selected.fits <span class="flag">--json</span>
+</code></pre>
+<p>The optional <code>--keep-fraction</code> (also <code>--lucky</code>) ranks frames by gradient power relative to signal power above the sky, after a 3 × 3 median for isolated defects and a noise correction. It rounds the retained number upwards. At least two exposures must remain. This is a whole-frame sharpness score. It can select a bright, noisy or rapidly changing scene. It makes no claim to diffraction-limited imaging. Use equal weights to avoid weighting by appearance, or <code>--weight inverse-variance</code> to weight by the reciprocal of the measured sky noise variance on comparable calibrated frames. The greatest weight is 1.</p>
+<p>With <code>--cosmic-rays</code> a mean rejects positive contributions more than six times the larger of the robust temporal scatter and the frame noise above the median. It needs three contributors at that location. A small numerical floor protects constant regions. The rule can discard a real transient, a moving object or a sharp core. Keep a second unclipped series for transient searches. Use <code>--combine clipped</code> instead for two-sided rejection. The JSON count is the number of rejected contributions on the output grid, not the number of physical particles.</p>
+<h2 id="combine-dithered-samples">Combine dithered samples</h2>
+<pre><code class="language-sh">astrocrab stack dither/ <span class="flag">--align</span> stars <span class="flag">--drizzle</span> 2 <span class="flag">--pixfrac</span> 0.8 <span class="flag">-o</span> finer.fits <span class="flag">--json</span>
+astrocrab view finer.fits <span class="flag">--part</span> 1 <span class="flag">--offline</span>
+astrocrab view finer.fits <span class="flag">--part</span> 2 <span class="flag">--offline</span>
+</code></pre>
+<p>Drizzle distributes a square drop of side <code>--pixfrac</code> (0.1 to 1 detector pixels) over an output grid 2, 3 or 4 times finer per axis. The first frame supplies the sky grid. The input must show fractional shifts on both axes. Rotation, scale changes and non-translational WCS mappings outside the 0.01 input-pixel tolerance at the control points are refused. A smaller drop can leave holes. The reported phase count groups shifts within 0.05 pixels modulo whole-pixel motion. Axis diversity alone cannot guarantee well-sampled detail.</p>
+<p>For each output pixel the overlap area divided by the drop area sets the contribution. The program first combines all overlapping pixels of a single exposure. Each exposure then counts at most once in NEXP. For linear flux per pixel the weighted mean is divided by the square of the scale. Integrated aperture flux is directly comparable in a well-sampled region. The same assumption applies to per-pixel rates and inputs with no BUNIT. For surface brightness in explicitly recognised units such as MJy/sr or Jy arcsec-2, the mean stays in the original units. All exposures must then carry the same BUNIT. Convert logarithmic brightness, temperatures or flux per beam to supported linear units before use. Check <code>ACFACTOR</code> in the primary header and <code>drizzle.quantity</code> and <code>drizzle.flux_factor</code> in the JSON record. The factor should be 1 for a solid-angle density. Masked edges and spatially varying coverage can change aperture sums. Neighbouring pixel errors can be correlated. See the <a href="https://www.stsci.edu/files/live/sites/www/files/home/scientific-community/software/drizzlepac/_documents/drizzlepac-handbook.pdf">DrizzlePac handbook</a> for background on drop size and sampling.</p>
+<p>The advanced path also writes HDU 2 (<code>WEIGHT</code>), the sum of relative weights after overlap and rejection. It is not a calibrated inverse variance. HDU 1 still counts distinct usable exposures. The retained set, per-frame diagnostics and input hashes are in the JSON record. In the native window, open <strong>Process → Stack</strong> and expand <strong>Selection and drizzle</strong> or <strong>Calibration masters</strong> to access the controls. <strong>Clipped mean</strong> exposes its sigma threshold. The stack button checks the retained count after selection and shows an explanation for incompatible settings.</p>
+<h2 id="limits">Limits</h2>
+<p>Use calibrated, equally exposed frames of the same size, band, units and scale. Known conflicting filters, units or positive exposure times are refused. Missing values produce a warning. A header can be wrong. Check pixel scale yourself for a translation. By default the command assumes calibrated inputs. It does not match backgrounds or infer a photometric scale. Duplicate paths and aliases are refused. Keep only independent exposures in the input folder.</p>
+<p>Directories are read in filename order without recursion. <code>--part</code> selects a zero-based HDU. <code>--plane</code> selects a one-based plane consistently across inputs. Use new uncompressed <code>.fits</code>, <code>.fit</code> or <code>.fts</code> output names. Stacking improves the signal relative to random noise. Interpolation also correlates the noise. Neither result establishes higher angular resolution. For a separate, labelled visual enhancement, use <a href="restore.html">restore</a>.</p>
+<p>See <a href="imaging-checks.html">image processing controls</a> for the calibration checks, measured input noise and flux and coverage tests across four drizzle grids.</p>
+</main></div>
+<footer><a href="index.html">Manual index</a><a href="../index.html">Downloads</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

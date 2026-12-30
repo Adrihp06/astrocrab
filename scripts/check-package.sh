@@ -25,6 +25,14 @@ dir="$work/x/$name"
 [[ $(ls "$work/x") == "$name" ]] || { echo "top level is not just $name" >&2; exit 1; }
 [[ $(ls "$dir" | sort | tr '\n' ' ') == "$(printf '%s\n' LICENSE README.md "$exe" | sort | tr '\n' ' ')" ]] \
   || { echo "unexpected contents: $(ls "$dir")" >&2; exit 1; }
+# Verify both the project license and the complete notice for the embedded fonts.
+{
+  cat "$root/LICENSE"
+  printf '\nDejaVu Sans (desktop builds only)\n\n'
+  cat "$root/assets/fonts/LICENSE-DejaVu.txt"
+  printf "\n"
+  cat "$root/assets/fonts/LICENSE-epaint.txt"
+} | cmp - "$dir/LICENSE"
 bin="$dir/$exe"
 # Modes as a user gets them (Unix archives): program 755, text files 644.
 if [[ $exe == astrocrab ]]; then

@@ -11,6 +11,8 @@ The position can come from an [exported desktop selection](series.md). Include t
 
 ## Reading the result
 
+For a quick check at the same sky coordinate in several bands, use [forced photometry in the viewer](view.md#local-depth-and-evidence). It uses the header calibration when available. Use this light-curve workflow for differential photometry with comparison stars.
+
 - There is one forced measurement per readable image, including a signed flux at positions where source extraction found nothing. Inspect `points[].target.aperture`, the flags and `frames` before using any magnitudes.
 - Times are in UTC, in chronological order with unknown times last. Frame numbers retain input order. The JSON includes skipped inputs, exposure provenance and each comparison. Adjacent copies of the same exposure cannot supply independent evidence.
 - A zero point for the integrated flux gives `aperture_mag = zero_point − 2.5 log10(flux)` for positive flux only. Check the recorded keyword. `--zero-point` overrides it for the whole series. Convert a per-second calibration to the right units first. No aperture correction, extinction, colour term or barycentric time correction is applied.

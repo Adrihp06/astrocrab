@@ -26,7 +26,7 @@ mod remote;
 mod report;
 mod spatial;
 mod stamps;
-mod warp;
+pub(crate) mod warp;
 
 use crate::geo::Position;
 use analysis::{Analysis, Config, Rejected, Warning};
@@ -557,6 +557,11 @@ fn write_products(o: &Options, dir: &Path, ctx: &mut report::Ctx, a: &Analysis, 
     ));
     cards.push(fitsout::float("FLUXSCAL", a.flux_scale_sci_over_ref, "science flux per reference flux (kernel)"));
     cards.push(fitsout::float("NOISEINF", a.inflation, "noise inflation applied to the significance"));
+    cards.push(fitsout::card(
+        "CALVER",
+        fitsout::Value::Bool(a.unverified.is_none()),
+        "scale and PSF calibration verified",
+    ));
     cards.push(fitsout::text("SIGN", "science minus reference", "a positive pixel is brighter in the science image"));
     if sim {
         cards.push(fitsout::card(
@@ -592,7 +597,7 @@ fn write_products(o: &Options, dir: &Path, ctx: &mut report::Ctx, a: &Analysis, 
             name: "SIGNIFICANCE",
             w: a.w,
             h: a.h,
-            cards: with("sigma", "matched filter, calibrated"),
+            cards: with("sigma", "matched filter, see CALVER"),
             data: fitsout::Data::F32(&a.z),
         },
         fitsout::Hdu {

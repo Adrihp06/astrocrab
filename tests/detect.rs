@@ -416,3 +416,21 @@ fn a_bad_line_is_found_after_others_without_data() {
     assert!(said(&o).starts_with("note: the first 6 rows were"), "{}", said(&o));
     assert_eq!(table(&o).len(), 0);
 }
+
+#[test]
+fn sensitive_checks_a_compact_pair_and_keeps_isolated_stars_single() {
+    let file =
+        sky(300, 300).with_stars().star(100.1, 120.3, 850.).star(104.81, 120.3, 850.).star(145.0, 170., 850.).file(&[]);
+    let one = run("sensitive", &file, &["--sensitive", "--threads", "1"]);
+    let rows = table(&one);
+    assert_eq!(one.stdout, run("sensitive", &file, &["--threads", "4", "--sensitive", "--threshold", "4.65"]).stdout);
+    assert_eq!(near(&rows, 145., 170., 6.).len(), 1);
+    assert_eq!(near(&rows, 102.45, 120.3, 6.).len(), 2);
+    for x in [100.1, 104.81] {
+        let pair = near(&rows, x, 120.3, 1.5);
+        assert_eq!(pair.len(), 1);
+        assert!(has(pair[0], "blended"));
+    }
+    let high = table(&run("sensitive", &file, &["--threshold", "100", "--sensitive"]));
+    assert!(near(&high, 102.45, 120.3, 6.).is_empty());
+}

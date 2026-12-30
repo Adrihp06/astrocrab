@@ -30,6 +30,8 @@ pub struct Record {
     pub angle_deg: Option<f64>,
     pub mag: Option<f64>,
     pub mag_error: Option<f64>,
+    pub catalogue_band: Option<String>,
+    pub catalogue_mag_source: Option<String>,
     pub mag_from: Option<String>,
     pub redshift: Option<f64>,
     pub redshift_source: Option<String>,
@@ -38,7 +40,10 @@ pub struct Record {
     pub position_angle: Option<f64>,
     pub sources: Vec<String>,
     pub matched: Option<Matched>,
+    pub origin: super::saved::Origin,
     pub group: Option<usize>,
+    pub group_rows: usize,
+    pub group_positions: usize,
     pub members: Vec<String>,
     pub flags: Vec<String>,
     pub glyph: Glyph,
@@ -53,6 +58,10 @@ pub struct Record {
 /// The one catalogue object that lies near a detection, as a coincidence of positions.
 #[derive(Debug, Clone)]
 pub struct Matched {
+    pub ra: f64,
+    pub dec: f64,
+    pub error_arcsec: Option<f64>,
+    pub redshift_source: Option<String>,
     pub name: String,
     pub sources: Vec<String>,
     pub kind: Option<String>,
@@ -134,6 +143,19 @@ pub const CSV_HEAD: &[&str] = &[
     "label_missing",
     "notes",
     "match_mag_source",
+    "match_sources",
+    "match_redshift_source",
+    "match_ra",
+    "match_dec",
+    "match_error_arcsec",
+    "field_record_id",
+    "field_service_id",
+    "field_row",
+    "classification_reliable",
+    "group_catalogue_rows",
+    "group_catalogue_positions",
+    "catalogue_band",
+    "catalogue_mag_source",
 ];
 
 /// The full table, one row for each mark, with the geometry that the picture was drawn with.
@@ -204,6 +226,19 @@ pub fn csv(records: &[Record]) -> Result<String, String> {
             r.label_missing.unwrap_or("").into(),
             r.notes.join(" | "),
             m.and_then(|m| m.magnitude_source.clone()).unwrap_or_default(),
+            m.map(|m| m.sources.join(";")).unwrap_or_default(),
+            m.and_then(|m| m.redshift_source.clone()).unwrap_or_default(),
+            g(m.map(|m| m.ra)),
+            g(m.map(|m| m.dec)),
+            g(m.and_then(|m| m.error_arcsec)),
+            r.origin.record.map(|i| i.to_string()).unwrap_or_default(),
+            r.origin.service.map(|i| i.to_string()).unwrap_or_default(),
+            r.origin.row.map(|i| i.to_string()).unwrap_or_default(),
+            r.origin.reliable.map(|v| v.to_string()).unwrap_or_default(),
+            r.group.map(|_| r.group_rows.to_string()).unwrap_or_default(),
+            r.group.map(|_| r.group_positions.to_string()).unwrap_or_default(),
+            r.catalogue_band.clone().unwrap_or_default(),
+            r.catalogue_mag_source.clone().unwrap_or_default(),
         ];
         w.write_record(row).map_err(|e| e.to_string())?;
     }
@@ -348,7 +383,14 @@ pub fn json_of(r: &Record) -> Value {
     if r.basis == "measured" {
         o.insert("measured".into(), Value::Object(measured));
     }
-    put(&mut o, "magnitude", r.mag.map(|m| json!({"value": m, "error": r.mag_error, "from": r.mag_from})));
+    if let Some(m) = r.mag {
+        let mut mag = json!({"value":m,"error":r.mag_error,"from":r.mag_from});
+        if r.basis == "catalogue" {
+            mag["band"] = json!(r.catalogue_band);
+            mag["service"] = json!(r.catalogue_mag_source);
+        }
+        o.insert("magnitude".into(), mag);
+    }
     put(&mut o, "redshift", r.redshift.map(|z| json!({"value": z, "source": r.redshift_source})));
     let mut shape = Map::new();
     put(&mut shape, "diameter_arcmin", r.diameter_arcmin.map(Value::from));
@@ -364,6 +406,10 @@ pub fn json_of(r: &Record) -> Value {
         let mut v = Map::new();
         v.insert("name".into(), json!(m.name));
         v.insert("sources".into(), json!(m.sources));
+        v.insert("ra".into(), json!(m.ra));
+        v.insert("dec".into(), json!(m.dec));
+        put(&mut v, "error_arcsec", m.error_arcsec.map(Value::from));
+        put(&mut v, "redshift_source", m.redshift_source.clone().map(Value::from));
         put(&mut v, "kind", m.kind.clone().map(Value::from));
         put(&mut v, "class", m.class.clone().map(Value::from));
         put(&mut v, "redshift", m.redshift.map(Value::from));
@@ -383,10 +429,12 @@ pub fn json_of(r: &Record) -> Value {
             "meaning".into(),
             json!("positions coincide within the matching radius; this is not an identification"),
         );
-        o.insert("catalogue_match".into(), Value::Object(v));
+        let mut matched = Value::Object(v);
+        r.origin.attach(&mut matched);
+        o.insert("catalogue_match".into(), matched);
     }
     if let Some(g) = r.group {
-        o.insert("ambiguity".into(), json!({"group": g, "members": r.members}));
+        o.insert("ambiguity".into(), json!({"group": g, "members": r.members,"catalogue_rows":r.group_rows,"catalogue_positions":r.group_positions}));
     }
     if !r.flags.is_empty() {
         o.insert("flags".into(), json!(r.flags));
@@ -411,7 +459,11 @@ pub fn json_of(r: &Record) -> Value {
     if !r.notes.is_empty() {
         o.insert("notes".into(), json!(r.notes));
     }
-    Value::Object(o)
+    let mut result = Value::Object(o);
+    if r.matched.is_none() {
+        r.origin.attach(&mut result);
+    }
+    result
 }
 
 /// A short table for the terminal: the first `limit` marks.
@@ -419,11 +471,11 @@ pub fn text(records: &[Record], limit: usize) -> String {
     let mut s = String::new();
     let _ = writeln!(
         s,
-        "{:>4} {:<9} {:<26} {:>9} {:>9} {:>11} {:>10} {:<10} {:>7} {:>8}  match",
+        "{:>4} {:<9} {:<26} {:>9} {:>9} {:>11} {:>10} {:<10} {:>7} {:>8}  match / group / source",
         "id", "class", "name", "x", "y", "ra", "dec", "kind", "mag", "z"
     );
     for r in records.iter().take(limit) {
-        let m = match (&r.matched, r.group) {
+        let mut m = match (&r.matched, r.group) {
             (Some(m), _) => {
                 format!(
                     "{} ({:.2}\", {})",
@@ -432,9 +484,26 @@ pub fn text(records: &[Record], limit: usize) -> String {
                     m.confidence
                 )
             }
-            (None, Some(g)) => format!("group {g}"),
+            (None, Some(g)) => format!(
+                "group {g} ({}, {} row{} at {} position{})",
+                r.basis,
+                r.group_rows,
+                if r.group_rows == 1 { "" } else { "s" },
+                r.group_positions,
+                if r.group_positions == 1 { "" } else { "s" }
+            ),
             _ => String::new(),
         };
+        let sources = r.matched.as_ref().map_or(&r.sources, |m| &m.sources);
+        if !sources.is_empty() {
+            let _ = write!(m, " [{}]", sources.join(", "));
+        }
+        if let Some(id) = r.origin.record {
+            let _ = write!(m, " record {id}");
+        }
+        if r.origin.reliable == Some(false) {
+            m.push_str(" (uncertain classification)");
+        }
         let _ = writeln!(
             s,
             "{:>4} {:<9} {:<26} {:>9.2} {:>9.2} {:>11.6} {:>+10.6} {:<10} {:>7} {:>8}  {m}",
@@ -446,7 +515,10 @@ pub fn text(records: &[Record], limit: usize) -> String {
             r.ra,
             r.dec,
             r.kind.as_deref().unwrap_or("-"),
-            r.mag.map_or("-".into(), |v| format!("{v:.2}")),
+            r.mag.map_or("-".into(), |v| match &r.catalogue_band {
+                Some(band) => format!("{v:.2} {band}"),
+                None => format!("{v:.2}"),
+            }),
             r.redshift.map_or("-".into(), |v| format!("{v:.4}")),
         );
     }

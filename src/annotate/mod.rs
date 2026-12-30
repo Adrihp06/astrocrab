@@ -1,12 +1,13 @@
 //! `astrocrab annotate`: what is measured in an image, what only a catalogue lists there, and what cannot be told apart.
 //! The method and its limits are in docs/annotate.md.
-mod catalogue;
+pub(crate) mod catalogue;
 mod detections;
 pub(crate) mod draw;
 mod export;
 mod interchange;
 mod layout;
 mod marks;
+mod saved;
 
 use crate::detect::{self, Frame, Settings};
 use crate::fits;
@@ -86,14 +87,14 @@ pub struct Options {
     /// first pixel of the image is 1,1
     #[arg(long, num_args = 4, value_names = ["X0", "Y0", "X1", "Y1"])]
     crop: Vec<f64>,
-    /// Do not ask any catalogue: only the detections, plus those of --catalogue
+    /// Skip service requests. Local rows supplied by --catalogue are still matched
     #[arg(long, conflicts_with = "online")]
     offline: bool,
     /// Ask the services even when --catalogue is given (their objects are added to those of the file)
     #[arg(long)]
     online: bool,
     /// A catalogue saved before, to use instead of the services: the JSON of `astrocrab region --json` or of
-    /// `annotate --report`, or a CSV with the columns ra and dec in degrees and, if there are, name, kind or type, class,
+    /// `annotate --report`, a field report, catalogue or reference sample, or a CSV with the columns ra and dec in degrees and, if there are, name, kind or type, class,
     /// mag, band, z, diameter (arcmin), axis_ratio, angle, error_arcsec and source. Nothing else is invented
     #[arg(long, value_name = "FILE")]
     catalogue: Option<PathBuf>,
@@ -211,6 +212,9 @@ type Ordered = (Vec<u32>, Vec<Option<(f64, f64)>>, Option<(usize, usize)>);
 /// The internal viewer consumes its rows as they are measured and keeps only the
 /// summary fields here.
 pub struct Captured {
+    pub(crate) padding: Option<f32>,
+    pub(crate) margins: detect::Margins,
+    pub(crate) psf: Option<f64>,
     pub doc: Value,
     pub pixels: Vec<f32>,
     pub width: usize,
@@ -235,6 +239,10 @@ pub fn analyse(o: &Options, verbose: bool) -> Result<Captured, String> {
     analyse_open(o, verbose, None)
 }
 
+/// A field review must check full precision detections before export
+/// rounds their measurements for display.
+pub(crate) type CheckSources<'a> = &'a mut dyn FnMut(&detect::Found, Option<(f64, &'static str)>) -> Result<(), String>;
+
 /// A viewer can supply the already opened image. Only the native window
 /// and pages joining saved reports use the image checksum.
 pub(crate) struct ViewInput<'a> {
@@ -243,6 +251,7 @@ pub(crate) struct ViewInput<'a> {
     pub checksum: bool,
     pub spare: Vec<f32>,
     pub on_pixels: detect::OnPixels<'a>,
+    pub check_sources: Option<CheckSources<'a>>,
     pub on_object: &'a mut dyn FnMut(Value),
 }
 
@@ -291,11 +300,12 @@ fn run_with(
     let hash_catalogue = view.is_none();
     let hash_image = view.as_ref().is_none_or(|v| v.checksum);
     let on_pixels = view.as_ref().and_then(|v| v.on_pixels);
-    let (input, image, spare, mut on_object) = match view {
-        Some(v) => (v.file, v.image, v.spare, Some(v.on_object)),
+    let (input, image, spare, mut on_object, check_sources) = match view {
+        Some(v) => (v.file, v.image, v.spare, Some(v.on_object), v.check_sources),
         None => {
             let (file, image) = fits::open_at(&o.image, o.part, o.plane)?;
-            (file, image, Vec::new(), None)
+            fits::require_science(&image.header, &o.image)?;
+            (file, image, Vec::new(), None, None)
         }
     };
     let sky = image.sky();
@@ -347,6 +357,8 @@ fn run_with(
     // The pixels are read when something needs them: the detection, the picture, or the check for pixels with no data.
     let shows_catalogue = o.show.is_empty() || o.show.contains(&Class::Catalogue);
     let needs_pixels = o.detections.is_none() || o.png.is_some() || o.svg.is_some() || shows_catalogue;
+    let mut margins = detect::Margins::default();
+    let mut psf = None;
     let (dets, source_count, nodata_pixels, background_pixels, mag_text): (
         Vec<Det>,
         usize,
@@ -389,18 +401,36 @@ fn run_with(
         if let Some(show) = on_pixels {
             show(&frame);
         }
-        let found = detect::detect_preserving(
-            &mut frame,
-            &Settings { threshold: o.threshold, pixels: o.min_size as usize, fwhm: None, threads },
-        )
-        .map_err(place)?;
+        let settings = Settings { threshold: o.threshold, pixels: o.min_size as usize, fwhm: None, threads };
+        let found = if let Some(check) = check_sources {
+            fits::require_science(&image.header, &o.image)?;
+            let found = detect::detect_preserving(&mut frame, &settings).map_err(place)?;
+            check(&found, data.units.zero)?;
+            Some(found)
+        } else {
+            detect::display_sources(
+                &mut frame,
+                &settings,
+                data.header.text("ACPROD").as_deref(),
+                on_object.is_some(),
+                &mut notes,
+            )
+            .map_err(place)?
+        };
+        let (sources, padding) = if let Some(f) = found {
+            margins = f.left_out;
+            psf = (f.stars >= 3).then_some(f.fwhm);
+            (f.sources, f.padding)
+        } else {
+            (Vec::new(), None)
+        };
         let zero = data.units.zero;
         if zero.is_none() {
             notes.push("no zero point in the header, so the detections have no magnitude".into());
         }
         let mut dets: Vec<Det> = vec![];
         let mut unplaced = 0;
-        for (n, s) in found.sources.iter().enumerate() {
+        for (n, s) in sources.iter().enumerate() {
             let (ra, dec) = sky.to_sky(s.x, s.y);
             let Ok(pos) = Position::new(ra, dec) else {
                 unplaced += 1;
@@ -428,7 +458,7 @@ fn run_with(
             notes.push(format!("{unplaced} detections have no position in the sky and are left out"));
         }
         let text = zero.map(|(_, f)| format!("zero point from the image header ({f})"));
-        (dets, found.sources.len(), found.padding, data.pixels, text)
+        (dets, sources.len(), padding, data.pixels, text)
     };
 
     lap("reading and detection", &mut steps);
@@ -454,6 +484,7 @@ fn run_with(
     let mut cats: Vec<Cat> = vec![];
     let mut catalogue = json!({"mode": "offline", "kinds": kinds});
     let mut incomplete = false;
+    let mut saved = saved::Saved::default();
     // A catalogue file that is only for pairing is not made into objects: only the rows near a detection are
     let lean = o.catalogue.is_some() && !o.online && !in_the_document && !shows_catalogue && o.kinds.is_empty();
     let mut lite: Option<catalogue::Lite> = None;
@@ -475,12 +506,11 @@ fn run_with(
         }
     }
     if let (Some(file), None) = (&o.catalogue, &lite) {
-        let l = catalogue::load(file, threads)?;
-        let sha = if in_the_document && hash_catalogue {
-            Some(crate::identify::sha256(&file.to_string_lossy())?)
-        } else {
-            None
-        };
+        let (l, evidence) = catalogue::load_saved(file, threads, in_the_document && hash_catalogue)?;
+        saved = evidence;
+        let sha = &saved.sha256;
+        incomplete = saved.incomplete;
+        saved.notes(&mut notes);
         catalogue = json!({
             "mode": "file", "file": clean(&file.display().to_string()), "sha256": sha, "format": l.format,
             "objects_read": l.objects.len(),
@@ -493,6 +523,9 @@ fn run_with(
                 l.rejected.len()
             ));
         }
+        if saved.summary.is_object() {
+            catalogue["saved"] = saved.summary.take();
+        }
         cats = l.objects;
     }
     if !o.offline && (o.catalogue.is_none() || o.online) {
@@ -504,7 +537,7 @@ fn run_with(
             )));
         }
         let a = catalogue::ask(middle, field_radius, &kinds)?;
-        incomplete = !a.failed.is_empty();
+        incomplete |= !a.failed.is_empty();
         let got = a.objects.len();
         cats.extend(a.objects);
         let services = json!({"asked": a.asked, "failed": a.failed.iter().map(|(s, e)| json!({"source": s, "why": e})).collect::<Vec<_>>(),
@@ -516,17 +549,29 @@ fn run_with(
         } else {
             catalogue = json!({"mode": "services", "kinds": kinds, "services": services});
         }
-        if incomplete {
+        if !a.failed.is_empty() {
             notes.push(format!(
                 "{} services did not answer, or sent more than a field can hold: the catalogue is incomplete, and an object \
                  missing from it means nothing. Use --crop for a smaller area",
                 a.failed.len()
             ));
         }
-    } else if o.offline {
-        notes.push("no catalogue was asked (--offline): every mark is a detection, and none says what it is".into());
+    } else if o.catalogue.is_some() {
+        notes.push("Only the supplied catalogue was used. No online services were queried.".into());
+    } else {
+        notes.push("No catalogue was supplied or queried. All marks are detections.".into());
     }
-    if let Some(stats) = at_epoch(&mut cats, crate::observations::epoch(&image.header)) {
+    let epoch = crate::observations::epoch(&image.header);
+    if epoch.is_none() {
+        // Keep identifiers aligned with at_epoch's stable removal of moving rows.
+        let mut i = 0;
+        saved.rows.retain(|_| {
+            let keep = cats[i].motion.is_none();
+            i += 1;
+            keep
+        });
+    }
+    if let Some(stats) = at_epoch(&mut cats, epoch) {
         if stats["year"].is_null() {
             incomplete = true;
             notes.push("No reliable UTC epoch. Rows with proper motion were left out.".into());
@@ -538,7 +583,7 @@ fn run_with(
     let settings = marks::Settings { radius_arcsec: match_radius, wcs_error: o.wcs_error, spp, area };
     let (order, placed, census): Ordered = if let Some(l) = &lite {
         let at = |i: usize| (l.items[i].ra, l.items[i].dec);
-        let sky_order = marks::sky_order(l.items.len(), at, |i| l.name(i), threads);
+        let sky_order = marks::sky_order(l.items.len(), at, |i| l.name(i), false, threads);
         lap("catalogue", &mut steps);
         let places = marks::places(sky, l.items.len(), at, threads);
         let c = marks::candidates(&dets, &sky_order, &places, bounds, &settings);
@@ -546,9 +591,14 @@ fn run_with(
         let placed = c.ids.iter().map(|i| places[*i]).collect();
         ((0..cats.len() as u32).collect(), placed, Some((c.inside, c.outside)))
     } else {
-        let order =
-            marks::sky_order(cats.len(), |i| (cats[i].pos.ra, cats[i].pos.dec), |i| cats[i].name.clone(), threads)
-                .order;
+        let order = marks::sky_order(
+            cats.len(),
+            |i| (cats[i].pos.ra, cats[i].pos.dec),
+            |i| cats[i].name.clone(),
+            o.catalogue.is_none(),
+            threads,
+        )
+        .order;
         lap("catalogue", &mut steps);
         let placed = marks::places(sky, cats.len(), |i| (cats[i].pos.ra, cats[i].pos.dec), threads);
         (order, placed, None)
@@ -737,6 +787,8 @@ fn run_with(
             angle_deg: det.map(|d| d.angle),
             mag: det.and_then(|d| d.mag),
             mag_error: det.and_then(|d| d.mag_error),
+            catalogue_band: None,
+            catalogue_mag_source: None,
             mag_from: det.filter(|d| d.mag.is_some()).and(mag_text.clone()),
             redshift: None,
             redshift_source: None,
@@ -744,8 +796,11 @@ fn run_with(
             axis_ratio: None,
             position_angle: None,
             sources: vec![],
+            origin: m.cat.map(|j| saved.origin(j)).unwrap_or_default(),
             matched: None,
             group: m.group,
+            group_rows: m.group_rows,
+            group_positions: m.group_positions,
             members: m.members.clone(),
             flags: det.map(|d| d.flags.iter().map(|s| s.to_string()).collect()).unwrap_or_default(),
             glyph: m.glyph.clone(),
@@ -764,6 +819,8 @@ fn run_with(
             r.kind = kind_word(c.kind);
             r.class_text = c.class.clone();
             r.mag = c.magnitude;
+            r.catalogue_band = c.band.clone();
+            r.catalogue_mag_source = c.magnitude_source.clone();
             r.mag_from = c.magnitude.map(|_| {
                 format!(
                     "catalogue{}{}",
@@ -782,6 +839,10 @@ fn run_with(
         if let (Some(c), Some(l)) = (cat, &m.link) {
             r.matched = Some(Matched {
                 name: c.name.clone(),
+                ra: c.pos.ra,
+                dec: c.pos.dec,
+                error_arcsec: c.error_arcsec,
+                redshift_source: c.redshift_source.clone(),
                 sources: c.sources.clone(),
                 kind: kind_word(c.kind),
                 class: c.class.clone(),
@@ -807,24 +868,33 @@ fn run_with(
     lap("labels and records", &mut steps);
     // 6. Write.
     // The report keeps the catalogue objects of the annotated area: with them it can be read back as a catalogue.
-    let cats_in_view: Vec<&Cat> = if in_the_document && on_object.is_none() {
+    let cats_in_view: Vec<Value> = if in_the_document && on_object.is_none() {
         order
             .iter()
             .filter(|i| {
                 placed[**i as usize]
                     .is_some_and(|(x, y)| x >= bounds[0] && x <= bounds[1] && y >= bounds[2] && y <= bounds[3])
             })
-            .map(|i| &cats[*i as usize])
+            .map(|i| {
+                let j = *i as usize;
+                let mut v = cats[j].json();
+                saved.origin(j).attach(&mut v);
+                v
+            })
             .collect()
     } else {
         vec![]
     };
     let counts = json!({
         "detections": ms.iter().filter(|m| m.class == Class::Detection).count(),
+        "displayed_detections":ms.iter().filter(|m|m.det.is_some()).count(),
         "detections_with_one_catalogue_match": ms.iter().filter(|m| m.link.is_some()).count(),
         "catalogue_only": ms.iter().filter(|m| m.class == Class::Catalogue).count(),
         "ambiguous_marks": ms.iter().filter(|m| m.class == Class::Ambiguous).count(),
         "ambiguous_groups": pairing.groups,
+        "displayed_ambiguous_groups":ms.iter().filter_map(|m|m.group).collect::<std::collections::BTreeSet<_>>().len(),
+        "ambiguous_detections":ms.iter().filter(|m|m.group.is_some() && m.det.is_some()).count(),
+        "ambiguous_catalogue_rows":ms.iter().filter(|m|m.group.is_some() && m.cat.is_some()).count(),
         "catalogue_objects_outside_the_picture": pairing.outside,
         "detections_measured_in_the_whole_image": source_count,
         "marks_not_shown_because_of_the_type_filter": hidden_by_type,
@@ -832,8 +902,9 @@ fn run_with(
     let mut notes_all = notes.clone();
     notes_all.push(format!(
         "A detection is measured in this image at {} sigma. A catalogue-only mark is a position that a catalogue lists where \
-         nothing was detected: it says nothing about what is there. An ambiguous mark is one of several detections or objects \
-         closer than {:.2}\" that cannot be paired one to one. No mark says that something is new or unknown.",
+         nothing was detected. Ambiguity means several detections or catalogue records linked within {:.2}\". \
+         Catalogue positions count distinct coordinate pairs at the comparison epoch. Several rows or positions can \
+         describe one object. No mark says that something is new or unknown.",
         o.threshold, match_radius
     ));
     if hidden_by_type > 0 {
@@ -862,15 +933,24 @@ fn run_with(
                 "origin": "upper left corner, y down; the centre of FITS pixel (x, y) is at ((x - x0) * zoom, (y1 - y) * zoom) with x0 and y1 the edges of the cropped area",
                 "x0": view.x0, "y1": view.y1},
         },
-        "catalogue": {"summary": catalogue, "complete": !incomplete,
-            "objects": cats_in_view.iter().map(|c| c.json()).collect::<Vec<_>>()},
+        "catalogue": {"summary": catalogue,
+            "complete": if incomplete {Some(false)} else if o.catalogue.is_some() || o.offline {None} else {Some(true)},
+            "objects": cats_in_view},
         "counts": counts,
         "objects": if in_the_document { records.iter().map(export::json_of).collect::<Vec<_>>() } else { vec![] },
         "notes": notes_all,
     });
 
     if let Some(out) = capture {
-        *out = Some(Captured { doc, pixels: background_pixels, width: w as usize, height: h as usize });
+        *out = Some(Captured {
+            padding: nodata_pixels,
+            margins,
+            psf,
+            doc,
+            pixels: background_pixels,
+            width: w as usize,
+            height: h as usize,
+        });
         return Ok(ExitCode::SUCCESS);
     }
     // The picture.
@@ -1022,7 +1102,7 @@ fn summary(doc: &Value) -> String {
     );
     let how = match k["mode"].as_str().unwrap_or("") {
         "offline" => "none asked (--offline)".to_string(),
-        "file" => format!("file {} ({} objects)", t(&k["file"]), t(&k["objects_read"])),
+        "file" => format!("file {} ({} rows)", t(&k["file"]), t(&k["objects_read"])),
         m => {
             let sv = &k["services"];
             let mut x = format!(
@@ -1037,16 +1117,36 @@ fn summary(doc: &Value) -> String {
         }
     };
     s.push_str(&format!("Catalogue  {how}\n"));
+    if k["mode"] == "file" {
+        s.push_str("           Local catalogue only. No online requests.\n");
+    }
+    if doc["catalogue"]["complete"] == false {
+        s.push_str("           Incomplete catalogue. Missing matches may reflect gaps in the input.\n");
+    }
+    for note in saved::gap_notes(&k["saved"]) {
+        s.push_str(&format!("           {note}\n"));
+    }
+    if k["saved"]["selection"].is_object() {
+        s.push_str("           Selected reference sample. Other rows may be absent.\n");
+    }
     let n = |v: &Value| v.as_u64().unwrap_or(0);
     let many = |v: &Value, one: &str, more: &str| format!("{} {}", n(v), if n(v) == 1 { one } else { more });
     s.push_str(&format!(
-        "Marks      {} ({} with one catalogue object within {}\"), {} catalogue-only, {} in {}\n\n",
-        many(&c["detections"], "detection", "detections"),
+        "Marks      {} ({} with one catalogue row within {}\", {} ambiguous), {} catalogue-only\n           {} in {}\n\n",
+        many(&c["displayed_detections"], "detection", "detections"),
         t(&c["detections_with_one_catalogue_match"]),
         t(&doc["settings"]["match_radius_arcsec"]),
+        t(&c["ambiguous_detections"]),
         t(&c["catalogue_only"]),
         many(&c["ambiguous_marks"], "ambiguous mark", "ambiguous marks"),
-        many(&c["ambiguous_groups"], "group", "groups"),
+        many(&c["displayed_ambiguous_groups"], "group", "groups"),
     ));
+    if n(&c["ambiguous_marks"]) > 0 {
+        s.push_str(&format!(
+            "Ambiguity  {} and {}. Multiple rows can describe one object.\n\n",
+            many(&c["ambiguous_detections"], "measured detection", "measured detections"),
+            many(&c["ambiguous_catalogue_rows"], "catalogue row", "catalogue rows")
+        ));
+    }
     s
 }

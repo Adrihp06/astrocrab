@@ -1,6 +1,8 @@
 """Validate the static site's local URLs and collect optional external links."""
 
 import csv
+import json
+from math import floor
 from statistics import median
 import sys
 from pathlib import Path
@@ -63,6 +65,50 @@ for r in rows:
     assert any(c[1:3] == [r["median_ms"], r["p95_ms"]] for c in cells), r
 assert all(a["href"].split("/")[-2:][0] != "blob" or "." in a["href"].split("/")[-1]
            for a in readers_page.select('a[href*="github.com/Adrihp06/astrocrab/blob/"]')), "a folder linked with /blob/"
+
+# Require the published evidence and check every reported timing against
+# the raw samples, including the interpolated 95th percentile.
+measurements = root / "manual/imaging-data"
+files = {p.name for p in (root.parent / "docs/imaging-data").glob("*.json")}
+downloads = {Path(a["href"]).name for page in pages.values()
+             for a in page.select('a[href^="imaging-data/"][download]')}
+assert files == downloads == {p.name for p in measurements.glob("*.json")}
+for name in files:
+    assert (measurements / name).read_bytes() == (root.parent / "docs/imaging-data" / name).read_bytes()
+
+def image_samples(name):
+    return json.loads((measurements / f"view-{name}.json").read_bytes())
+
+def verify_interaction(row, summary, samples):
+    n = len(samples)
+    ordered = sorted(samples)
+    rank = (n - 1) * 0.95
+    low = floor(rank)
+    p95 = ordered[low] + (rank - low) * (ordered[min(n-1, low+1)] - ordered[low])
+    assert n == summary["n"] == int(row[1])
+    for key, cell, measured in (("median_ms", row[2], median(samples)), ("p95_ms", row[3], p95)):
+        assert float(cell) == summary[key] and abs(float(cell) - measured) <= 0.0051, (row, key, measured)
+
+large = image_samples("100mp")
+compressed = image_samples("compressed")
+assert large["available_cpus"] == compressed["available_cpus"] and len(large["available_cpus"]) == 1
+assert large["sha256_binary"] == compressed["sha256_binary"]
+view_rows = [[c.get_text() for c in tr.select("td")]
+             for tr in pages[root / "manual/large-images.html"].select("tbody tr")]
+assert len(view_rows) == 5
+for row, doc in ((view_rows[0], large), (view_rows[-1], compressed)):
+    verify_interaction(row, doc["open_at_native_scale"], [r["ready_ms"] for r in doc["startup_runs"]])
+    assert doc["max_open_rss_mib"] == max(r["peak_rss_mib"] for r in doc["startup_runs"])
+    assert doc["max_open_display_error"] == 0
+for row, label in zip(view_rows[1:-1], ("pan", "invert", "contrast"), strict=True):
+    verify_interaction(row, large[label], large["interactions_ms"][label])
+picks = image_samples("picking")
+assert {(p["mode"], p["dpi_scale"]) for p in picks} == {
+    (mode, dpi) for mode in ("full", "tiles") for dpi in (1, 1.25, 1.5, 2)
+}
+assert sum(p["samples"] for p in picks) == 2_500_000
+assert all(p["clicks"] == 5 and p["max_error"] == 0 for p in picks)
+
 # The development page links to small, local copies of the benchmark evidence.
 # Full-read latency and single-process RSS come from different experiments.
 data = root / "manual/reader-latency-data"

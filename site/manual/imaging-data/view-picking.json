@@ -1,0 +1,58 @@
+[
+  {
+    "mode": "tiles",
+    "dpi_scale": 1.0,
+    "clicks": 5,
+    "samples": 312500,
+    "max_error": 0
+  },
+  {
+    "mode": "full",
+    "dpi_scale": 1.0,
+    "clicks": 5,
+    "samples": 312500,
+    "max_error": 0
+  },
+  {
+    "mode": "tiles",
+    "dpi_scale": 1.25,
+    "clicks": 5,
+    "samples": 312500,
+    "max_error": 0
+  },
+  {
+    "mode": "full",
+    "dpi_scale": 1.25,
+    "clicks": 5,
+    "samples": 312500,
+    "max_error": 0
+  },
+  {
+    "mode": "tiles",
+    "dpi_scale": 1.5,
+    "clicks": 5,
+    "samples": 312500,
+    "max_error": 0
+  },
+  {
+    "mode": "full",
+    "dpi_scale": 1.5,
+    "clicks": 5,
+    "samples": 312500,
+    "max_error": 0
+  },
+  {
+    "mode": "tiles",
+    "dpi_scale": 2.0,
+    "clicks": 5,
+    "samples": 312500,
+    "max_error": 0
+  },
+  {
+    "mode": "full",
+    "dpi_scale": 2.0,
+    "clicks": 5,
+    "samples": 312500,
+    "max_error": 0
+  }
+]

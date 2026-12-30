@@ -601,6 +601,10 @@ fn stamps_come_with_a_manifest_that_does_not_pass_for_a_ztf_alert() {
     assert!(o.status.code().is_some_and(|c| c == 0 || c == 2), "{}", String::from_utf8_lossy(&o.stderr));
     let m: Value = serde_json::from_slice(&std::fs::read(out.join("stamps/manifest.json")).unwrap()).unwrap();
     assert_eq!(m["schema"], "astrocrab.compare.stamps");
+    assert_eq!(m["calibration_verified"], true);
+    assert_eq!(m["mask_reject_bits"], 191);
+    assert_eq!(m["identifier"], serde_json::json!(["sign", "residual"]));
+    assert!(m["extensions"][0]["what"].as_str().unwrap().contains("finite"));
     assert_eq!(m["size_pixels"], 63);
     let statement = m["statement"].as_str().unwrap();
     assert!(statement.contains("not ZTF alert packages"), "{statement}");
@@ -615,6 +619,7 @@ fn stamps_come_with_a_manifest_that_does_not_pass_for_a_ztf_alert() {
     for (product, x0, y0) in [(&f, dx, dy), (&out.join("difference.fits"), 0., 0.)] {
         let file = crabfits::open(product).unwrap();
         for i in 0..file.parts().len() {
+            assert!(file.parts()[i].header.is_true("CALVER"));
             let sky = crabfits::Sky::new(&file.parts()[i].header).unwrap();
             for (x, y) in [(1., 1.), (32., 32.), (50., 61.)] {
                 let (a, b) = source.to_sky(x + x0, y + y0);

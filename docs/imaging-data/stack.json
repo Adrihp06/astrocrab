@@ -1,0 +1,49 @@
+{
+  "drizzle": [
+    {
+      "scale": 2,
+      "pixfrac": 0.8,
+      "shifts": 4,
+      "supported": 33701,
+      "pixels": 33792,
+      "flux_ratio": 0.9999999960896929,
+      "max_wcs_error_px": 6.396660978680302e-10
+    },
+    {
+      "scale": 3,
+      "pixfrac": 0.73,
+      "shifts": 6,
+      "supported": 75948,
+      "pixels": 76032,
+      "flux_ratio": 0.9999999951520206,
+      "max_wcs_error_px": 1.0707594810810406e-09
+    },
+    {
+      "scale": 4,
+      "pixfrac": 0.31,
+      "shifts": 6,
+      "supported": 134481,
+      "pixels": 135168,
+      "flux_ratio": 0.999999995573461,
+      "max_wcs_error_px": 1.7518857475806726e-09
+    },
+    {
+      "scale": 2,
+      "pixfrac": 1.0,
+      "shifts": 6,
+      "supported": 33765,
+      "pixels": 33792,
+      "flux_ratio": 0.999999994537784,
+      "max_wcs_error_px": 7.16084969099029e-10
+    }
+  ],
+  "weighted_noise": 1.0088063478469849,
+  "predicted_noise": 1.016001016001524,
+  "selected_widths": [
+    0.6,
+    0.8,
+    1.0,
+    1.5
+  ],
+  "unchanged": 22
+}

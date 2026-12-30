@@ -1,5 +1,5 @@
 //! `astrocrab detect`: from the file to the table.
-use super::{Found, Frame, Settings, Source, detect, each};
+use super::{Found, Frame, Settings, Source, each, run_detector};
 use crabfits::{Content, Header, Sky};
 use std::fmt::Write as _;
 use std::io::Write as _;
@@ -9,8 +9,11 @@ use std::time::{Duration, Instant};
 pub struct Options {
     /// FITS image (.fits, .fits.fz or .fits.gz)
     file: String,
+    /// Search for faint stars and close pairs (default threshold 4.65). Inspect blends and false peaks
+    #[arg(long)]
+    sensitive: bool,
     /// Least signal to noise of a source
-    #[arg(long, default_value_t = 5.0, value_parser = sigmas)]
+    #[arg(long, default_value_t = 5.0, default_value_if("sensitive", "true", "4.65"), value_parser = sigmas)]
     threshold: f32,
     /// Fewest connected pixels of a source, once filtered
     #[arg(long, default_value_t = 3, value_name = "PIXELS", value_parser = clap::value_parser!(u32).range(1..))]
@@ -51,6 +54,7 @@ pub(crate) struct Units {
 }
 
 pub(crate) struct Image {
+    pub(crate) header: Header,
     pub(crate) part: usize,
     pub(crate) width: usize,
     pub(crate) height: usize,
@@ -174,7 +178,7 @@ pub(crate) fn read_plane(
         );
     }
     let sky = crabfits::Sky::new(&header).map_err(text);
-    Ok(Image { part, width, height, pixels, units, sky, notes })
+    Ok(Image { header, part, width, height, pixels, units, sky, notes })
 }
 
 pub fn run(o: &Options, verbose: bool) -> Result<(), String> {
@@ -182,6 +186,7 @@ pub fn run(o: &Options, verbose: bool) -> Result<(), String> {
     let threads = o.threads.map_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()), usize::from);
     let place = |e: String| format!("{}: {e}", o.file);
     let mut image = read(o, threads).map_err(place)?;
+    crate::fits::require_science(&image.header, &o.file)?;
     let reading = start.elapsed();
     let mut frame = Frame {
         width: image.width,
@@ -191,7 +196,7 @@ pub fn run(o: &Options, verbose: bool) -> Result<(), String> {
         saturation: image.units.saturation,
     };
     let settings = Settings { threshold: o.threshold, pixels: o.min_size as usize, fwhm: o.fwhm, threads };
-    let found = detect(&mut frame, &settings).map_err(place)?;
+    let found = run_detector(&mut frame, &settings, false, o.sensitive).map_err(place)?;
     let before = Instant::now();
     write(&image, &found, o.json, threads).map_err(|e| format!("could not write the table: {e}"))?;
     tell(&image, &found, o.fwhm.is_some());
@@ -271,11 +276,7 @@ fn digits(v: f64, n: i32) -> String {
 /// Arcseconds that a pixel takes, in the middle of the image.
 fn scale(i: &Image) -> Option<f64> {
     let sky = i.sky.as_ref().ok()?;
-    let (x, y) = (i.width as f64 / 2.0, i.height as f64 / 2.0);
-    let ((ra, dec), a, b) = (sky.to_sky(x, y), sky.to_sky(x + 1.0, y), sky.to_sky(x, y + 1.0));
-    let from = |p: (f64, f64)| (((p.0 - ra + 540.0) % 360.0 - 180.0) * dec.to_radians().cos(), p.1 - dec);
-    let ((ax, ay), (bx, by)) = (from(a), from(b));
-    Some((ax * by - ay * bx).abs().sqrt() * 3600.0)
+    Some(sky.arcsec_per_pixel((i.width as f64 + 1.) * 0.5, (i.height as f64 + 1.) * 0.5))
 }
 
 fn write(i: &Image, f: &Found, json: bool, threads: usize) -> std::io::Result<()> {
